@@ -1,0 +1,96 @@
+"""SQLite storage. Every time is UTC ISO-8601 with whole seconds and a Z, so text order is time order."""
+from __future__ import annotations
+
+import sqlite3
+from datetime import UTC, datetime, timedelta
+from pathlib import Path
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS prices_daily(
+  symbol TEXT NOT NULL, date TEXT NOT NULL, close REAL NOT NULL CHECK(close > 0), adj_close REAL CHECK(adj_close > 0),
+  volume REAL, currency TEXT NOT NULL CHECK(currency IN ('GBP','USD')),
+  unit TEXT NOT NULL CHECK(unit IN ('pence','pounds','dollars','index')),
+  source TEXT NOT NULL, fetched_at TEXT NOT NULL, PRIMARY KEY(symbol, date));
+CREATE TABLE IF NOT EXISTS quotes(
+  symbol TEXT PRIMARY KEY, price REAL NOT NULL CHECK(price > 0), prev_close REAL,
+  currency TEXT NOT NULL CHECK(currency IN ('GBP','USD')),
+  unit TEXT NOT NULL CHECK(unit IN ('pence','pounds','dollars','index')),
+  price_time TEXT NOT NULL, fetched_at TEXT NOT NULL, source TEXT NOT NULL,
+  delay_label TEXT NOT NULL CHECK(delay_label IN ('Live (IEX only)','Delayed','End of day')));
+CREATE TABLE IF NOT EXISTS stories(
+  id TEXT PRIMARY KEY, source TEXT NOT NULL, source_story_id TEXT, url TEXT, domain TEXT, title TEXT NOT NULL,
+  summary TEXT, published_at TEXT, seen_at TEXT NOT NULL, credibility REAL NOT NULL,
+  may_send_to_ai INTEGER NOT NULL DEFAULT 0, cluster_id TEXT NOT NULL,
+  kind TEXT NOT NULL CHECK(kind IN ('news','filing','official')));
+CREATE INDEX IF NOT EXISTS ix_stories_published ON stories(published_at);
+CREATE INDEX IF NOT EXISTS ix_stories_seen ON stories(seen_at);
+CREATE INDEX IF NOT EXISTS ix_stories_cluster ON stories(cluster_id);
+CREATE TABLE IF NOT EXISTS story_tickers(story_id TEXT NOT NULL REFERENCES stories(id), ticker TEXT NOT NULL, PRIMARY KEY(story_id, ticker));
+CREATE INDEX IF NOT EXISTS ix_story_tickers ON story_tickers(ticker);
+CREATE TABLE IF NOT EXISTS story_categories(story_id TEXT NOT NULL REFERENCES stories(id), category TEXT NOT NULL, PRIMARY KEY(story_id, category));
+CREATE INDEX IF NOT EXISTS ix_story_categories ON story_categories(category);
+CREATE TABLE IF NOT EXISTS labels(
+  cluster_id TEXT PRIMARY KEY, event_type TEXT, category TEXT, tickers TEXT, direction REAL, relevance REAL, novelty REAL,
+  materiality REAL, driver TEXT, reason TEXT, evidence_quote TEXT, labeller_version TEXT NOT NULL, labelled_at TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('ok','rejected')), reject_reason TEXT);
+CREATE TABLE IF NOT EXISTS source_status(
+  source TEXT PRIMARY KEY, last_ok_at TEXT, last_attempt_at TEXT, last_error TEXT, expected_interval_s INTEGER,
+  enabled INTEGER NOT NULL DEFAULT 0, calls_today INTEGER NOT NULL DEFAULT 0, calls_day TEXT);
+CREATE TABLE IF NOT EXISTS forecasts(
+  id INTEGER PRIMARY KEY, ticker TEXT NOT NULL, horizon TEXT NOT NULL CHECK(horizon IN ('1d','1w','1m')),
+  made_at TEXT NOT NULL, official INTEGER NOT NULL DEFAULT 0, base_price REAL NOT NULL, base_price_time TEXT NOT NULL,
+  target_date TEXT NOT NULL, model_version TEXT NOT NULL, payload TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_forecasts ON forecasts(ticker, horizon, made_at);
+CREATE TRIGGER IF NOT EXISTS forecasts_no_update BEFORE UPDATE ON forecasts
+  BEGIN SELECT RAISE(ABORT, 'forecasts are never edited'); END;
+CREATE TRIGGER IF NOT EXISTS forecasts_no_delete BEFORE DELETE ON forecasts
+  BEGIN SELECT RAISE(ABORT, 'forecasts are never deleted'); END;
+-- INSERT OR REPLACE deletes the old row without firing the delete trigger, so it needs its own guard.
+CREATE TRIGGER IF NOT EXISTS forecasts_no_replace BEFORE INSERT ON forecasts
+  WHEN NEW.id IS NOT NULL AND EXISTS(SELECT 1 FROM forecasts WHERE id = NEW.id)
+  BEGIN SELECT RAISE(ABORT, 'forecasts are never replaced'); END;
+CREATE TABLE IF NOT EXISTS app_sessions(id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, last_alive_at TEXT NOT NULL);
+"""
+
+
+def connect(path: str | Path) -> sqlite3.Connection:
+    """Open (and create) the database. Use one connection per thread."""
+    conn = sqlite3.connect(str(path), timeout=15, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode=WAL")
+    conn.execute("PRAGMA synchronous=NORMAL")
+    conn.execute("PRAGMA foreign_keys=ON")
+    conn.executescript(SCHEMA)
+    conn.commit()
+    return conn
+
+
+def utcnow() -> datetime:
+    return datetime.now(UTC)
+
+
+def to_iso(dt: datetime, *, round_up: bool = False) -> str:
+    if dt.tzinfo is None:
+        raise ValueError("A time without a timezone cannot be stored")
+    dt = dt.astimezone(UTC)
+    if round_up and dt.microsecond:
+        dt += timedelta(seconds=1)
+    return dt.replace(microsecond=0).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def from_iso(text: str) -> datetime:
+    dt = datetime.fromisoformat(text)
+    if dt.tzinfo is None:
+        raise ValueError("Stored time has no timezone")
+    return dt.astimezone(UTC)
+
+
+def stories_known_at(conn: sqlite3.Connection, when: str | datetime, ticker: str | None = None) -> list[sqlite3.Row]:
+    """Stories a forecast made at `when` may use: already seen by the app, and not dated after that moment."""
+    t = to_iso(when) if isinstance(when, datetime) else to_iso(from_iso(when))
+    sql = "SELECT s.* FROM stories s WHERE s.seen_at <= ? AND (s.published_at IS NULL OR s.published_at <= ?)"
+    args: list = [t, t]
+    if ticker:
+        sql += " AND EXISTS(SELECT 1 FROM story_tickers x WHERE x.story_id = s.id AND x.ticker = ?)"
+        args.append(ticker)
+    return conn.execute(sql + " ORDER BY COALESCE(s.published_at, s.seen_at) DESC, s.id", args).fetchall()

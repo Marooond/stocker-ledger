@@ -1,0 +1,192 @@
+{
+ "model_version": "1.0.0",
+ "notice": "Every number in this file is a judgement or an assumption, not a proven value. Change model_version whenever any number changes, so old forecasts stay traceable.",
+ "horizon_days": {
+  "1d": 1,
+  "1w": 5,
+  "1m": 21,
+  "why": "Trading days in one day, one week and about one month. A convention."
+ },
+ "half_lives": {
+  "1d": 1,
+  "1w": 3,
+  "1m": 10,
+  "why": "Judgement, not a proven value. Trading days for a story's weight to halve. Longer views let news matter for longer. Set by the brief, never fitted."
+ },
+ "max_event_age": {
+  "1d": 5,
+  "1w": 15,
+  "1m": 50,
+  "why": "Judgement, not a proven value. Trading days, five half-lives, by which time a story keeps about 3% of its weight. Needed because the brief's E does not decay, so without a cut-off very old stories would control the priced-in share for ever."
+ },
+ "weights": {
+  "company_news": {
+   "1d": 0.4,
+   "1w": 0.35,
+   "1m": 0.25,
+   "why": "Judgement, not a proven value. News about the company itself is the most direct cause of a price move, and matters less as it ages."
+  },
+  "sector_news": {
+   "1d": 0.15,
+   "1w": 0.15,
+   "1m": 0.1,
+   "why": "Judgement, not a proven value. Industry news moves the group, but says less about one share."
+  },
+  "geopolitics": {
+   "1d": 0.15,
+   "1w": 0.15,
+   "1m": 0.1,
+   "why": "Judgement, not a proven value. World events hit prices fast and their effect is hard to size."
+  },
+  "economy": {
+   "1d": 0.1,
+   "1w": 0.1,
+   "1m": 0.1,
+   "why": "Judgement, not a proven value. Rates, oil, metals and sterling matter at every timeframe, with modest weight because sensitivities are noisy."
+  },
+  "reversal": {
+   "1d": 0.15,
+   "1w": 0.1,
+   "1m": 0.05,
+   "why": "Judgement, not a proven value. Published studies find short-term reversal is mostly a days-to-weeks effect, and trading costs often remove it."
+  },
+  "trend": {
+   "1d": 0.05,
+   "1w": 0.1,
+   "1m": 0.2,
+   "why": "Judgement, not a proven value. Published studies find momentum works over months, not days, with occasional severe crashes."
+  },
+  "quality": {
+   "1d": 0,
+   "1w": 0.05,
+   "1m": 0.2,
+   "why": "Judgement, not a proven value. Quality and value work slowly, so they have no weight at one day. Not calculated in Stage 1."
+  }
+ },
+ "params": {
+  "ic": {
+   "value": 0.03,
+   "why": "Judgement, not a proven value. Forecasting skill assumed before there is any track record. The app has not shown this skill."
+  },
+  "ic_max": {
+   "value": 0.05,
+   "why": "Judgement, not a proven value. Ceiling on assumed skill. Higher values are rarely sustained and would make the app overconfident."
+  },
+  "daily_drift": {
+   "value": 0.0002,
+   "why": "Judgement, not a proven value. Assumed usual daily log return, about 5% a year. The same for every share, which is a simplification."
+  },
+  "t_df": {
+   "value": 5,
+   "why": "Judgement, not a proven value. Degrees of freedom of the Student-t, chosen for fatter tails than a normal curve. Not fitted to each share."
+  },
+  "ewma_decay": {
+   "value": 0.94,
+   "why": "Judgement, not a proven value. Common industry default for daily volatility. Not tuned here."
+  },
+  "attention_widening": {
+   "value": 0.15,
+   "why": "Judgement, not a proven value. Each unit of attention widens the range by 15%."
+  },
+  "attention_cap": {
+   "value": 3,
+   "why": "Judgement, not a proven value. Stops a burst of headlines widening the range by more than 45%."
+  },
+  "z_cap": {
+   "value": 3,
+   "why": "Judgement, not a proven value. No factor may score beyond -3 or +3, so one bad input cannot dominate."
+  },
+  "effect_per_event": {
+   "value": 0.1,
+   "why": "Judgement, not a proven value. The brief treats materiality 1 as a 10% move in value. Used only to estimate how much news is already priced in."
+  },
+  "e_zero_tolerance": {
+   "value": 1e-09,
+   "why": "Judgement, not a proven value. Expected effects smaller than this are rounding error and count as zero."
+  },
+  "p_up_guard_low": {
+   "value": 0.4,
+   "why": "Judgement, not a proven value. A chance below this triggers a warning, because the assumed skill cannot normally produce it."
+  },
+  "p_up_guard_high": {
+   "value": 0.6,
+   "why": "Judgement, not a proven value. A chance above this triggers a warning, because the assumed skill cannot normally produce it."
+  },
+  "min_vol_days": {
+   "value": 20,
+   "why": "Judgement, not a proven value. Fewest daily returns before a volatility is shown."
+  },
+  "min_beta_days": {
+   "value": 60,
+   "why": "Judgement, not a proven value. Fewest shared daily returns before a market sensitivity is used."
+  },
+  "history_window": {
+   "value": 250,
+   "why": "Judgement, not a proven value. About one trading year for sensitivities and scales."
+  },
+  "economy_min_days": {
+   "value": 120,
+   "why": "Judgement, not a proven value. A driver with fewer shared days than this is dropped from the regression."
+  },
+  "economy_ridge": {
+   "value": 0.05,
+   "why": "Judgement, not a proven value. Ridge strength as a fraction of sample size. Shrinks unstable sensitivities when drivers move together."
+  },
+  "recent_days": {
+   "value": 5,
+   "why": "Judgement, not a proven value. Trading days counted as the recent move, for reversal and economy."
+  },
+  "trend_start": {
+   "value": 252,
+   "why": "Judgement, not a proven value. Trading days back where the trend window begins, about 12 months."
+  },
+  "trend_end": {
+   "value": 21,
+   "why": "Judgement, not a proven value. Trading days back where the trend window ends, about one month, to keep it apart from short-term reversal."
+  },
+  "max_lag_days": {
+   "value": 3,
+   "why": "Judgement, not a proven value. Trading days a comparison series may lag the share before it is treated as out of date."
+  },
+  "attention_days": {
+   "value": 60,
+   "why": "Judgement, not a proven value. Days of story counts used as normal."
+  },
+  "attention_min_days": {
+   "value": 20,
+   "why": "Judgement, not a proven value. Fewest recorded days before attention is scored."
+  },
+  "min_earnings_moves": {
+   "value": 4,
+   "why": "Judgement, not a proven value. Fewest past earnings-day moves, about a year, needed to widen the range."
+  },
+  "unusual_z": {
+   "value": 2,
+   "why": "Judgement, not a proven value. Size of own-share move, in standard deviations, that is called unusual."
+  },
+  "signal_threshold": {
+   "value": 0.5,
+   "why": "Judgement, not a proven value. Combined signal needed before any buy or sell lean."
+  },
+  "cost_uk": {
+   "value": 0.006,
+   "why": "Judgement, not a proven value. Assumed UK round-trip cost, including 0.5% stamp duty."
+  },
+  "cost_us": {
+   "value": 0.004,
+   "why": "Judgement, not a proven value. Assumed US round-trip cost, for spread and currency conversion."
+  },
+  "grade_a": {
+   "value": 0.9,
+   "why": "Judgement, not a proven value. Share of factor weight that must be available for grade A."
+  },
+  "grade_b": {
+   "value": 0.7,
+   "why": "Judgement, not a proven value. Share of factor weight that must be available for grade B."
+  },
+  "grade_c": {
+   "value": 0.5,
+   "why": "Judgement, not a proven value. Share of factor weight that must be available for grade C. Below this is D, which gives No view."
+  }
+ }
+}

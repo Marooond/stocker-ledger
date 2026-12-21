@@ -7,7 +7,7 @@
 {"id":"PFE","name":"Pfizer","market":"US","category":"pharma","yahoo":"PFE","alpaca":"PFE","cik":"0000078003","aliases":["Pfizer"]},
 {"id":"FCX","name":"Freeport-McMoRan","market":"US","category":"materials","yahoo":"FCX","alpaca":"FCX","cik":"0000831259","aliases":["Freeport-McMoRan","Freeport McMoRan"]},
 {"id":"NEM","name":"Newmont","market":"US","category":"materials","yahoo":"NEM","alpaca":"NEM","cik":"0001164727","aliases":["Newmont"]},
-{"id":"XOM","name":"Exxon Mobil","market":"US","category":"energy","yahoo":"XOM","alpaca":"XOM","cik":"0000034088","aliases":["Exxon Mobil","ExxonMobil","Exxon"]},
+{"id":"XOM","name":"Exxon Mobil","market":"US","category":"energy","yahoo":"XOM","alpaca":"XOM","cik":"0002115436","aliases":["Exxon Mobil","ExxonMobil","Exxon"]},
 {"id":"LMT","name":"Lockheed Martin","market":"US","category":"defence","yahoo":"LMT","alpaca":"LMT","cik":"0000936468","aliases":["Lockheed Martin"]},
 {"id":"JPM","name":"JPMorgan Chase","market":"US","category":"banks","yahoo":"JPM","alpaca":"JPM","cik":"0000019617","aliases":["JPMorgan","JP Morgan"]},
 {"id":"AMZN","name":"Amazon","market":"US","category":"consumer","yahoo":"AMZN","alpaca":"AMZN","cik":"0001018724","aliases":["Amazon"]},

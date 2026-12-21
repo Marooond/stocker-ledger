@@ -1,0 +1,144 @@
+import { useState } from 'react';
+import type { MiniForecast, Overview, ShareDetail, ShareRow, Story } from './types';
+import { useApi, type Loaded } from './api';
+import { chance, HORIZONS, HORIZON_LABEL, isNum, lean, money, stamp } from './format';
+import { Change, DirectionMark, ErrorBox, Ext, isBreaking, Loading, NA, Outdated, storyAge, Tabs, Term } from './ui';
+import { PriceChart } from './PriceChart';
+import { go, type Route } from './route';
+
+export function PriceNote({ s }: { s: ShareRow }) {
+  if (!isNum(s.price)) return null;
+  return s.stale
+    ? <span className="stale">Stale price, {stamp(s.price_time) ?? 'time not given'}</span>
+    : <span className="meta num">{s.delay_label ?? 'Delay not given'}, {stamp(s.price_time) ?? 'time not given'}</span>;
+}
+
+function Mini({ f, s }: { f: MiniForecast | null | undefined; s: ShareRow }) {
+  if (!f || !isNum(f.p_up)) return <NA reason={s.forecast_reason ?? 'No forecast made.'} />;
+  return (
+    <>
+      <span className="num p">{chance(f.p_up)}</span>
+      <span className="meta num rng">{f.range80 ? `${money(f.range80[0], s.unit)} to ${money(f.range80[1], s.unit)}` : 'Range not available'}</span>
+    </>
+  );
+}
+
+function Lead({ share, chosen, version }: { share: ShareRow; chosen: boolean; version: number }) {
+  const d = useApi<ShareDetail>(`/api/share/${encodeURIComponent(share.ticker)}`, version);
+  const f = share.forecasts?.['1w'];
+  const detail = d.data && d.data.share.ticker === share.ticker ? d.data : null;
+  return (
+    <section className="lead" aria-labelledby="lead-h">
+      <p className="kicker">{chosen ? 'Selected share' : 'Lead forecast'}, {share.ticker}</p>
+      <h2 id="lead-h"><a href={go({ page: 'share', ticker: share.ticker })}>{share.name}: {f && isNum(f.p_up) ? lean(f.p_up, '1w') : 'no forecast available'}</a></h2>
+      <div className="lead-grid">
+        <div className="lead-facts">
+          <dl>
+            <div><dt>Price now</dt><dd className="num">{isNum(share.price) ? money(share.price, share.unit) : <NA reason={share.price_reason ?? 'No price received.'} />}</dd><dd><PriceNote s={share} /></dd></div>
+            <div><dt><Term k="chance">Chance of rising</Term>, 1 week</dt><dd className="num big">{f && isNum(f.p_up) ? chance(f.p_up) : <NA reason={share.forecast_reason ?? 'No forecast made.'} />}</dd></div>
+            {f && isNum(f.mid) && <div><dt><Term k="mid">Middle estimate</Term></dt><dd className="num">{money(f.mid, share.unit)}</dd></div>}
+            {f?.range80 && <div><dt><Term k="range">80% range</Term></dt><dd className="num">{money(f.range80[0], share.unit)} to {money(f.range80[1], share.unit)}</dd></div>}
+            {share.suggestion && <div><dt>Practice suggestion</dt><dd><strong>{share.suggestion.label}</strong></dd></div>}
+          </dl>
+        </div>
+        <div className="lead-chart">
+          {detail ? <PriceChart detail={detail} compact /> : d.error ? <p className="notice amber">The chart could not be loaded. {d.error}</p> : <Loading what="chart" />}
+        </div>
+      </div>
+      <p className="more"><a href={go({ page: 'share', ticker: share.ticker })}>See the full forecast and how it was worked out</a></p>
+    </section>
+  );
+}
+
+function NewsItem({ s, on, select, names }: { s: Story; on: boolean; select: () => void; names: Map<string, string> }) {
+  return (
+    <li className={on ? 'story on' : 'story'}>
+      {isBreaking(s) && <p className="breaking">Breaking</p>}
+      <h3><button type="button" aria-pressed={on} onClick={select}>{s.title}</button></h3>
+      {s.summary && <p className="dek">{s.summary}</p>}
+      <p className="meta">
+        <Ext url={s.url}>Read at {s.source || s.domain || 'the source'}</Ext>, {storyAge(s)}{s.copies > 1 ? `, ${s.copies} reports of this event` : ''}
+      </p>
+      <p className="meta"><DirectionMark s={s} /></p>
+      {s.tickers.length > 0
+        ? <p className="tickers"><span className="sr">Affects </span>{s.tickers.map(t => <a key={t} href={go({ page: 'share', ticker: t })} title={names.get(t)}>{t}</a>)}</p>
+        : <p className="meta">No tracked share named</p>}
+    </li>
+  );
+}
+
+export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Route; version: number }) {
+  const [tab, setTab] = useState<'news' | 'forecasts'>('news');
+  const { cat, share: sel, story } = route;
+  const qs = new URLSearchParams();
+  if (cat) qs.set('category', cat);
+  if (sel) qs.set('ticker', sel);
+  const news = useApi<{ stories: Story[] }>(`/api/news${qs.size ? `?${qs}` : ''}`, version);
+  const o = ov.data;
+  const set = (p: Partial<Route>) => { location.hash = go({ page: 'front', cat, share: sel, story, ...p }).slice(1); };
+
+  const rows = (o?.shares ?? []).filter(s => !cat || s.category === cat);
+  const names = new Map((o?.shares ?? []).map(s => [s.ticker, s.name]));
+  const picked = o?.shares.find(s => s.ticker === sel) ?? null;
+  const lead = picked ?? rows.find(s => s.ticker === o?.lead_ticker) ?? rows.find(s => s.forecasts) ?? rows[0];
+  const stories = news.data?.stories ?? [];
+  const active = stories.find(s => s.id === story);
+  const hit = new Set(active?.tickers ?? []);
+  const catName = o?.categories.find(c => c.key === cat)?.label;
+
+  return (
+    <>
+      <h1 className="sr">{catName ?? 'Top stories'}: news and forecasts</h1>
+      <div className="phone-tabs">
+        <Tabs label="Front page sections" panel="front" value={tab} onChange={setTab} items={[{ key: 'news', label: 'News' }, { key: 'forecasts', label: 'Forecasts' }]} />
+      </div>
+      <div className="front" id="front" data-tab={tab}>
+        <section className="news" aria-labelledby="news-h">
+          <h2 id="news-h" className="sec">{catName ? `${catName} news` : 'Latest news'}</h2>
+          {picked && <p className="filter">Showing news for <strong>{picked.name}</strong>. <button type="button" className="link" onClick={() => set({ share: undefined })}>Show all shares</button></p>}
+          <Outdated error={news.error} at={news.at} />
+          {!news.data ? (news.error ? <ErrorBox what="News" message={news.error} retry={news.reload} /> : <Loading what="news" />)
+            : stories.length === 0 ? <p className="quiet">No stories{picked ? ` about ${picked.name}` : ''}{catName ? ` in ${catName}` : ''} have been collected yet. Check the <a href={go({ page: 'sources' })}>sources page</a> to see whether every source is working.</p>
+            : <><p className="quiet hint">Select a headline to highlight the shares it affects.</p>
+              <ul className={news.busy ? 'stories busy' : 'stories'}>{stories.map(s => <NewsItem key={s.id} s={s} names={names} on={s.id === story} select={() => set({ story: s.id === story ? undefined : s.id })} />)}</ul></>}
+        </section>
+        <div className="fc">
+          {!o ? (ov.error ? <ErrorBox what="Forecasts" message={ov.error} retry={ov.reload} /> : <Loading what="forecasts" />) : (
+            <>
+              {lead && <Lead key={lead.ticker} share={lead} chosen={!!picked} version={version} />}
+              <section aria-labelledby="tbl-h">
+                <h2 id="tbl-h" className="sec">{catName ? `${catName} shares` : 'All shares'}</h2>
+                <p className="quiet" aria-live="polite">
+                  {active ? <><strong>{hit.size ? `This story affects ${[...hit].map(t => names.get(t) ?? t).join(', ')}.` : 'This story names no tracked share.'}</strong> <button type="button" className="link" onClick={() => set({ story: undefined })}>Clear</button></>
+                    : 'Select a share to show only its news. Forecast columns give the chance of rising, with the 80% range below.'}
+                </p>
+                {rows.length > 0 && rows.every(s => s.suggestion?.label === 'No view') && <p className="notice amber">There are no suggestions right now. {rows[0].suggestion?.reason} <a href={go({ page: 'sources' })}>See what is missing</a></p>}
+                {rows.length === 0 ? <p className="quiet">No shares in this category.</p> : (
+                  <table className="shares cards" role="table">
+                    <thead role="rowgroup"><tr role="row">
+                      <th role="columnheader" scope="col">Share</th><th role="columnheader" scope="col">Price</th><th role="columnheader" scope="col">Today</th>
+                      {HORIZONS.map(h => <th role="columnheader" key={h} scope="col">{HORIZON_LABEL[h]}{h === '1d' && <small> <Term k="experimental">Experimental</Term></small>}</th>)}
+                      <th role="columnheader" scope="col">Suggestion</th>
+                    </tr></thead>
+                    <tbody role="rowgroup">{rows.map(s => (
+                      <tr role="row" key={s.ticker} className={`${hit.has(s.ticker) ? 'hit' : ''} ${s.ticker === sel ? 'sel' : ''}`}>
+                        <th role="rowheader" scope="row">
+                          <button type="button" className="pick" aria-pressed={s.ticker === sel} onClick={() => set({ share: s.ticker === sel ? undefined : s.ticker, story: undefined })}>{s.name}</button>
+                          <span className="meta">{s.ticker}, {s.market} <a className="open" href={go({ page: 'share', ticker: s.ticker })}>Full forecast<span className="sr"> for {s.name}</span></a>{hit.has(s.ticker) && <b className="tag">In this story</b>}</span>
+                        </th>
+                        <td role="cell" data-l="Price">{isNum(s.price) ? <span className="num">{money(s.price, s.unit)}</span> : <NA reason={s.price_reason ?? 'No price received.'} />}{s.stale && <PriceNote s={s} />}</td>
+                        <td role="cell" data-l="Today"><Change v={s.change_pct} /></td>
+                        {HORIZONS.map(h => <td role="cell" key={h} data-l={h === '1d' ? '1 day, experimental' : HORIZON_LABEL[h]}><Mini f={s.forecasts?.[h]} s={s} /></td>)}
+                        <td role="cell" data-l="Suggestion">{s.suggestion ? <><strong className="sug">{s.suggestion.label}</strong>{s.suggestion.horizon && <span className="meta">{HORIZON_LABEL[s.suggestion.horizon]} view{s.suggestion.confidence && s.suggestion.confidence !== 'None' ? `, confidence ${s.suggestion.confidence.toLowerCase()}` : ''}</span>}</> : <NA reason="No suggestion made." />}</td>
+                      </tr>))}</tbody>
+                  </table>
+                )}
+                <p className="quiet">Suggestions are for practice only. Most will say "No clear edge" or "Lean", because the model has not yet proved any skill.</p>
+              </section>
+            </>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

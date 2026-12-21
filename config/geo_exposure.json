@@ -1,0 +1,109 @@
+{
+ "notice": "Every exposure is a judgement, not a measurement. Edit freely, and give a reason for each change.",
+ "convention": "The story's direction is multiplied by the exposure. Direction is judged for shareholders in general (the broad market): an escalating war is negative, a ceasefire is positive. Exposure +1 means the category fully shares the market's direction. Exposure -1 means it moves the opposite way, so a defence share with -0.7 gains when conflict news is bad for the market.",
+ "event_types": {
+  "conflict": "Conflict",
+  "sanctions or tariffs": "Sanctions or tariffs",
+  "energy supply": "Energy supply"
+ },
+ "exposures": {
+  "ai_chips": {
+   "conflict": {
+    "value": 0.5,
+    "why": "Judgement. Advanced chip making is concentrated in Taiwan, and chip shares usually fall more than the market when investors avoid risk."
+   },
+   "sanctions or tariffs": {
+    "value": 0.8,
+    "why": "Judgement. Export controls and tariffs directly limit where chips and equipment can be sold."
+   },
+   "energy supply": {
+    "value": 0.3,
+    "why": "Judgement. Data centres use a lot of power, but energy is a small part of cost against these margins."
+   }
+  },
+  "pharma": {
+   "conflict": {
+    "value": 0.1,
+    "why": "Judgement. Demand for medicines barely changes with conflict, so the group is mostly insulated."
+   },
+   "sanctions or tariffs": {
+    "value": 0.4,
+    "why": "Judgement. Drug ingredients and finished medicines cross borders, and pharma tariffs have been threatened."
+   },
+   "energy supply": {
+    "value": 0.2,
+    "why": "Judgement. Energy is a small cost, with a mild effect through the wider market."
+   }
+  },
+  "materials": {
+   "conflict": {
+    "value": 0.2,
+    "why": "Judgement. Mixed: industrial metals suffer with growth, while gold miners often gain from safe-haven demand."
+   },
+   "sanctions or tariffs": {
+    "value": 0.4,
+    "why": "Judgement. Tariffs can cut metal demand and trade, though some producers gain from higher local prices."
+   },
+   "energy supply": {
+    "value": 0.4,
+    "why": "Judgement. Mining and smelting use much fuel and power, so supply shocks raise costs."
+   }
+  },
+  "energy": {
+   "conflict": {
+    "value": -0.5,
+    "why": "Judgement. Conflict often lifts oil and gas prices, which helps producers, although assets in the region can be lost."
+   },
+   "sanctions or tariffs": {
+    "value": -0.2,
+    "why": "Judgement. Sanctions on rival producers can lift prices, partly offset by lost projects and weaker demand."
+   },
+   "energy supply": {
+    "value": -0.7,
+    "why": "Judgement. A supply disruption that hurts the market usually raises the price producers receive."
+   }
+  },
+  "defence": {
+   "conflict": {
+    "value": -0.7,
+    "why": "Judgement. Conflict tends to raise expected military spending, and peace news tends to lower it."
+   },
+   "sanctions or tariffs": {
+    "value": -0.2,
+    "why": "Judgement. Tension supports defence budgets, partly offset by dearer metals and parts."
+   },
+   "energy supply": {
+    "value": 0.1,
+    "why": "Judgement. Little direct link, only a small cost effect."
+   }
+  },
+  "banks": {
+   "conflict": {
+    "value": 0.6,
+    "why": "Judgement. Banks are tied to growth, credit losses and market confidence, all hurt by conflict."
+   },
+   "sanctions or tariffs": {
+    "value": 0.5,
+    "why": "Judgement. Trade barriers slow lending and trade finance and raise compliance costs, notably for banks active in Asia."
+   },
+   "energy supply": {
+    "value": 0.4,
+    "why": "Judgement. Energy shocks squeeze borrowers and growth, partly offset by higher interest rates."
+   }
+  },
+  "consumer": {
+   "conflict": {
+    "value": 0.4,
+    "why": "Judgement. Lower confidence and dearer shipping reduce spending and margins."
+   },
+   "sanctions or tariffs": {
+    "value": 0.7,
+    "why": "Judgement. Many goods sold are imported, so tariffs raise cost or prices directly."
+   },
+   "energy supply": {
+    "value": 0.5,
+    "why": "Judgement. Dearer fuel raises delivery cost and leaves households less to spend."
+   }
+  }
+ }
+}

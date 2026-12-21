@@ -1,0 +1,83 @@
+# Review of the forecast maths, Stage 1
+
+One author wrote and reviewed this code, working through the five roles in SPEC section 3. It is a self-review, not an independent one.
+The brief's formulas were built as written. The problems below are reported, not changed.
+Figures marked (sim) come from random numbers, not market data. No real price has been used to test whether the model forecasts anything.
+
+## Most important findings
+
+1. **The priced-in share is mostly noise when E is small.** Suppose the market has not reacted at all. CAR is then random, about half the time with the wrong sign, so the share priced in is 0 about 50% of the time whatever E is. With 1.5% a day of own-share noise (sim):
+
+   | E | Trading days since news | Priced in = 1, news score erased | Average score kept |
+   |---|---|---|---|
+   | 0.2% | 1 | 45% | 53% |
+   | 1% | 1 | 25% | 63% |
+   | 1% | 5 | 38% | 56% |
+   | 4% | 1 | 0.4% | 85% |
+
+   In the right-hand column 100% would be correct. Small stories behave like a coin toss between a full score and nothing. The app adds a note when E is below one day's volatility, if `sigma_d` is supplied.
+2. **Offsetting stories create a cliff.** Two equal stories of +0.8 and -0.8 (r = c = n = 1, m = 0.6) give E = 0 and no score. Change the second to -0.79 and E is 0.06%. A CAR of +1% then gives z = 0, and a CAR of -1% gives z = 0.28. Reversing the sign of a tiny E reverses that result.
+3. **E does not fade but N does.** An old story counts in full in E and hardly at all in N, so they can have opposite signs. New bad news can then be called "priced in" because the share rose on older good news. The code notes this. A likely better design measures CAR and the priced-in share for each story separately.
+4. **The brief needs a cut-off age.** Without one, old stories would stay in E for ever. This is an addition: 5, 15 and 50 trading days, five half-lives, in `model.json`.
+5. **Buy is close to unreachable.** At IC 0.03 and 1.8% daily volatility, S must exceed these values, when S can never pass 3:
+
+   | | US | UK |
+   |---|---|---|
+   | 1 day | 7.4 | 11.1 |
+   | 1 week | 3.3 | 5.0 |
+   | 1 month | 1.6 | 2.4 |
+
+   This is an honest result of low skill and real costs. The rules should not be loosened. The app should say so.
+6. **The 40% to 60% limit depends on volatility.** With IC 0.05 and every factor at 3, the highest chance at 1.8% daily volatility is 57.8%, 58.5% and 59.7%. It passes 60% when daily volatility is below 0.35%, 0.78% and 1.61%. At 0.5% it reaches 65.8% for one month. The cause is one fixed drift for all shares. Many large, steady shares sit below 1.61%, but passing 60% also needs extreme signals. The app warns when it happens. The brief's "58% to 59%" is slightly low for one month.
+
+## Mathematician
+
+- Checked the worked example. One-month P(up) is 0.526496, which prints as 52.6%, not 52.7%. Everything else matches.
+- Drift plus contributions equals mu within 1e-12, and the code refuses to return a forecast otherwise.
+- sqrt(3/5) gives the t-distribution a standard deviation of sigma_h.
+- News z never reaches 3, because N is always below 1. One perfect fresh story gives at most 1.5.
+- mu is a log return, so the middle estimate is the median price, not the average.
+- Edge (log return) is compared directly with cost (percent). At these sizes the difference is negligible.
+
+## Statistician
+
+- Neither IC nor any weight has been fitted or tested here.
+- Factors are treated as if they had spread 1 and were unrelated. News usually has a smaller spread, and trend, economy and sector news overlap. The real meaning of IC x S therefore differs from the textbook one.
+- **Economy z hides weak links.** Dividing by the fitted spread gives a full-size score even when drivers explain nothing. With five unrelated drivers (sim, 400 runs), z had a spread of 1.04 and passed 1 in 30% of runs. The code flagged 92% as weak, but still uses the score as asked. Scaling by R-squared deserves a later test.
+- Unusual moves: testing about 500 days for each of 20 shares at 2 standard deviations will flag hundreds by chance or fat tails. A flag is a question, not a finding.
+- Attention is unstable for quiet shares. If one story in 60 days is normal, one story today gives z = 7.6 and the full 45% widening. If all past days are identical, it is not available.
+- EWMA with decay 0.94 effectively uses about 30 days, so ranges react late to a change in volatility. The 80% range is not yet checked for calibration.
+
+## Investment banker
+
+- "Materiality 1 = 10%" treats a merger bid and a product launch alike. A bid can move a target 30%.
+- One drift for all shares ignores their different risk and dividends.
+- Conflict stories need a clear meaning of direction. Here it is the effect on the broad market, and exposure -1 means the category moves the opposite way. The labeller must follow this, or defence and energy scores will have the wrong sign.
+- Stories naming a company use the direction for that company and skip the exposure table. A story naming only companies in another category is not counted.
+- "Materials" mixes gold and copper miners, which often react in opposite ways to conflict.
+
+## Quant researcher
+
+- Unusual moves use only earlier days for beta and spread. Changing later data leaves earlier results the same, by test. Calendar weeks and months are used because choosing the largest overlapping window would leak later data.
+- The economy fit excludes the last five days. The reversal scale does too.
+- London, New York and futures prices close at different times. Same-date returns are not simultaneous, which biases UK sensitivities, usually towards zero. Peers in the other market have the same problem.
+- Economy uses share minus market, not share minus beta x market, so a high-beta share keeps some market movement.
+- A sector average of one or two peers is mostly another share's own news. With no usable peer the market is used, and the reason says so. Today that applies to Amazon.
+- Reversal and trend are well known. Any edge may be gone, or smaller than cost.
+- The first proper comparison is with the drift-only forecast.
+
+## Risk officer
+
+- Invalid price, NaN, infinity or zero volatility gives no forecast, with a reason. Missing factors score 0 and are marked.
+- **Edge grows with uncertainty.** Alpha is IC x sigma_h x S, so heavy media attention or earnings raises the edge and makes Buy easier, although attention is not meant to be a signal. Recommendation: test alpha with the unwidened volatility.
+- An unknown earnings date gives a warning rather than silence.
+- Several UK/US pairs will move together. Forecasts are made one share at a time and show no combined risk.
+- A stale comparison series, more than three trading days behind, is dropped.
+
+## Disagreements
+
+| Question | Views | Recommendation |
+|---|---|---|
+| Keep the priced-in step? | Banker: yes, the idea is right. Statistician: no, it adds noise for small E. | Keep it, show the note, and compare it with a no-adjustment version in the Algorithm Lab. |
+| Should a weak economy link count? | Quant: shrink it. Mathematician: follow the definition given. | Follow the definition now and show the weak-link note. |
+| Is "no edge" nearly always acceptable? | Risk: yes. Banker: users may find it unhelpful. | Accept it. Skill has not been shown. |

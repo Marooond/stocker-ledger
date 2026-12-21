@@ -1,0 +1,133 @@
+{
+  "_readme": "Permissions default to no: only an exact true allows something. Permission changes apply at once. The app also has a fixed list of domains (BBC, The Guardian, London Stock Exchange, Investegate and RNS mirrors) that are never sent to AI, whatever this file says.",
+  "sources": {
+    "yahoo": {
+      "name": "Yahoo Finance chart data", "enabled": true,
+      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
+      "delay": "Delayed. UK end-of-day prices are final about 20 minutes after the close.",
+      "daily_limit": 6000, "expected_interval_s": 300, "min_gap_s": 0.1,
+      "terms_url": "https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html", "date_checked": "2026-12-21",
+      "note": "Unofficial and undocumented: it can change or stop without notice. Personal use only. The daily limit is our own, not a published one. The endpoint was checked working on this date; the terms page was not opened. UK prices arrive in pence. Yahoo's own adjusted close for London under-adjusts dividends by a factor of 100, so the app recalculates it from Yahoo's dividend list."
+    },
+    "alpaca": {
+      "name": "Alpaca (IEX prices and news)", "enabled": true, "needs_env": ["ALPACA_KEY_ID", "ALPACA_SECRET_KEY"],
+      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
+      "delay": "Live, from the IEX exchange only", "daily_limit": 20000, "expected_interval_s": 300, "min_gap_s": 0.35,
+      "terms_url": "https://alpaca.markets/disclosures", "date_checked": "2026-12-21",
+      "note": "Stays off until both keys are in .env. Not tested against the live service. AI use: no, because permission to give its news text to an AI model has not been confirmed. Date is that of the brief's notes, not of a reading of the terms."
+    },
+    "edgar": {
+      "name": "SEC EDGAR filings", "enabled": true,
+      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": true},
+      "delay": "Minutes after the SEC accepts a filing", "daily_limit": 5000, "expected_interval_s": 900, "min_gap_s": 0.15,
+      "terms_url": "https://www.sec.gov/os/accessing-edgar-data", "date_checked": "2026-12-21",
+      "note": "AI use: yes, because these are public US government filing records. Only the filing's metadata is read, and the title is our own plain-English wording. The SEC allows 10 requests a second; the app stays under 7. Add SEC_CONTACT to .env so the SEC can reach you.",
+      "backfill_days": 730,
+      "forms": {"8-K": "8-K", "8-K/A": "8-K", "8-K12B": "8-K", "10-Q": "10-Q", "10-Q/A": "10-Q", "10-K": "10-K", "10-K/A": "10-K", "SC 13D": "13D", "SCHEDULE 13D": "13D"},
+      "extra_ciks": {"XOM": ["0000034088"]},
+      "extra_ciks_note": "Exxon Mobil became a subsidiary of ExxonMobil Holdings Corp on 1 July 2026. New filings come under the new number; the old one is kept for history. Found through the SEC's own API on 2026-12-21."
+    },
+    "gdelt": {
+      "name": "GDELT world news index", "enabled": true, "needs_domain": true,
+      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": true},
+      "delay": "Updated every 15 minutes", "daily_limit": 3000, "expected_interval_s": 900, "min_gap_s": 5.5,
+      "terms_url": "https://www.gdeltproject.org/about.html#termsofuse", "date_checked": "2026-12-21",
+      "note": "AI use: yes for headline text only, except for blocked publishers and stories whose publisher is unknown. One request per 5 seconds. The article list gives the time GDELT saw a story, not the publisher's own time, and gives no tone score.",
+      "search_terms": {
+        "BP": ["BP plc", "BP shares", "BP oil", "BP profit"], "AMD": ["Advanced Micro Devices", "AMD shares", "AMD chips"],
+        "GSK": ["GlaxoSmithKline", "GSK plc", "GSK shares", "GSK drug"], "SHEL": ["Shell plc", "Shell shares", "Shell oil"]
+      },
+      "world_queries": [
+        "(sanctions OR tariffs OR \"export controls\" OR ceasefire OR \"missile strike\") (markets OR economy OR oil OR trade)",
+        "(\"interest rates\" OR \"central bank\" OR OPEC OR \"oil supply\" OR \"drug pricing\" OR semiconductor OR \"defence spending\")"
+      ]
+    },
+    "fed": {
+      "name": "Federal Reserve press releases", "enabled": true,
+      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
+      "delay": "At publication", "daily_limit": 300, "expected_interval_s": 900, "min_gap_s": 1,
+      "terms_url": "https://www.federalreserve.gov/disclaimer.htm", "date_checked": null,
+      "note": "Not tested live. AI use: no until someone opens the terms page; US government work is normally public domain, so this can probably become yes.",
+      "feeds": [{"url": "https://www.federalreserve.gov/feeds/press_all.xml", "category": "economy"}], "kind": "official"
+    },
+    "boe": {
+      "name": "Bank of England news", "enabled": true,
+      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
+      "delay": "At publication", "daily_limit": 300, "expected_interval_s": 900, "min_gap_s": 1,
+      "terms_url": "https://www.bankofengland.co.uk/legal", "date_checked": null,
+      "note": "Not tested live. AI use: no, terms not yet read.",
+      "feeds": [{"url": "https://www.bankofengland.co.uk/rss/news", "category": "economy"}], "kind": "official"
+    },
+    "ons": {
+      "name": "Office for National Statistics", "enabled": true,
+      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
+      "delay": "At publication", "daily_limit": 300, "expected_interval_s": 1800, "min_gap_s": 1,
+      "terms_url": "https://www.ons.gov.uk/help/termsandconditions", "date_checked": null,
+      "note": "Not tested live, and the feed address is the least certain one here. AI use: no until someone opens the terms page; the Open Government Licence probably allows it.",
+      "feeds": [{"url": "https://www.ons.gov.uk/releasecalendar?rss", "category": "economy"}], "kind": "official"
+    },
+    "govuk": {
+      "name": "GOV.UK (HM Treasury, Business and Trade)", "enabled": true,
+      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
+      "delay": "At publication", "daily_limit": 300, "expected_interval_s": 900, "min_gap_s": 1,
+      "terms_url": "https://www.gov.uk/help/terms-conditions", "date_checked": null,
+      "note": "Not tested live. AI use: no until someone opens the terms page; the Open Government Licence probably allows it.",
+      "feeds": [{"url": "https://www.gov.uk/government/organisations/hm-treasury.atom", "category": "economy"},
+                {"url": "https://www.gov.uk/government/organisations/department-for-business-and-trade.atom", "category": "economy"}],
+      "kind": "official"
+    },
+    "bbc": {
+      "name": "BBC News headlines", "enabled": true,
+      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
+      "delay": "At publication", "daily_limit": 600, "expected_interval_s": 600, "min_gap_s": 1,
+      "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/", "date_checked": "2026-12-21",
+      "note": "Headline, credit and link only. AI use: no, because copies of its terms say AI or computer analysis needs permission. Not tested live. Date is that of the brief's notes; read the official terms.",
+      "feeds": [{"url": "https://feeds.bbci.co.uk/news/business/rss.xml", "category": null},
+                {"url": "https://feeds.bbci.co.uk/news/world/rss.xml", "category": "world"}],
+      "kind": "news"
+    },
+    "guardian": {
+      "name": "The Guardian headlines", "enabled": true,
+      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
+      "delay": "At publication", "daily_limit": 450, "expected_interval_s": 900, "min_gap_s": 1.1,
+      "terms_url": "https://www.theguardian.com/open-platform/terms-and-conditions", "date_checked": "2026-12-21",
+      "note": "Uses the free API when GUARDIAN_API_KEY is in .env, otherwise the public headline feeds. Headline, credit and link only. AI use: no, because a third-party summary says AI and text mining need written permission. Not tested live. Date is that of the brief's notes; read the official terms.",
+      "feeds": [{"url": "https://www.theguardian.com/uk/business/rss", "category": null},
+                {"url": "https://www.theguardian.com/world/rss", "category": "world"}],
+      "kind": "news"
+    },
+    "rns": {
+      "name": "UK company announcements (RNS)", "enabled": false,
+      "permissions": {"may_display": false, "may_store": false, "may_send_to_ai": false},
+      "delay": null, "daily_limit": 0, "expected_interval_s": null,
+      "terms_url": "https://www.londonstockexchange.com/legal/website-terms-conditions", "date_checked": "2026-12-21",
+      "note": "Link out only; nothing is fetched. From 1 January 2027 London Stock Exchange terms bar giving RNS content to a large language model without written consent. No per-share link is given because no address pattern could be confirmed.",
+      "link_url": "https://www.londonstockexchange.com/news?tab=news-explorer", "per_share_link": null
+    },
+    "x": {
+      "name": "X (Twitter)", "enabled": false,
+      "permissions": {"may_display": false, "may_store": false, "may_send_to_ai": false},
+      "delay": null, "daily_limit": 0, "expected_interval_s": null,
+      "terms_url": "https://developer.x.com/en/developer-terms/agreement-and-policy", "date_checked": "2026-12-21",
+      "note": "Off. Its pricing lists a charge per post read and no free tier. The adapter contains no network code, so turning this on does nothing until one is written. Never scraped."
+    }
+  },
+  "credibility": {
+    "_readme": "Judgements by publisher, 0 to 1. Unlisted publishers get `unknown`.",
+    "unknown": 0.2,
+    "by_domain": {
+      "sec.gov": 1.0, "federalreserve.gov": 1.0, "treasury.gov": 1.0, "fda.gov": 1.0, "whitehouse.gov": 1.0, "bankofengland.co.uk": 1.0,
+      "ons.gov.uk": 1.0, "gov.uk": 1.0, "europa.eu": 1.0, "opec.org": 1.0,
+      "reuters.com": 0.9, "apnews.com": 0.9, "bloomberg.com": 0.9, "afp.com": 0.9, "ft.com": 0.9, "wsj.com": 0.9, "bbc.co.uk": 0.9, "bbc.com": 0.9,
+      "theguardian.com": 0.8, "nytimes.com": 0.8, "washingtonpost.com": 0.8, "economist.com": 0.8, "cnbc.com": 0.8, "thetimes.com": 0.8, "thetimes.co.uk": 0.8,
+      "telegraph.co.uk": 0.8, "news.sky.com": 0.8, "npr.org": 0.8, "aljazeera.com": 0.7, "independent.co.uk": 0.7, "standard.co.uk": 0.7, "cnn.com": 0.7,
+      "cbsnews.com": 0.7, "abcnews.go.com": 0.7, "nbcnews.com": 0.7, "marketwatch.com": 0.7, "barrons.com": 0.7, "cityam.com": 0.7, "france24.com": 0.7, "dw.com": 0.7,
+      "prnewswire.com": 0.6, "businesswire.com": 0.6, "globenewswire.com": 0.6, "statnews.com": 0.6, "endpts.com": 0.6, "oilprice.com": 0.5, "rigzone.com": 0.5,
+      "mining.com": 0.6, "defensenews.com": 0.6, "breakingdefense.com": 0.6, "fiercepharma.com": 0.6, "fiercebiotech.com": 0.6, "semianalysis.com": 0.5, "eetimes.com": 0.6,
+      "tomshardware.com": 0.5, "theregister.com": 0.5, "techcrunch.com": 0.5, "theverge.com": 0.5, "arstechnica.com": 0.6, "benzinga.com": 0.5, "finance.yahoo.com": 0.5,
+      "investing.com": 0.5, "businessinsider.com": 0.5, "forbes.com": 0.4, "thisismoney.co.uk": 0.5, "proactiveinvestors.co.uk": 0.4, "sharecast.com": 0.5,
+      "fool.com": 0.2, "fool.co.uk": 0.2, "seekingalpha.com": 0.2, "zacks.com": 0.2, "marketbeat.com": 0.1, "medium.com": 0.1, "substack.com": 0.1,
+      "x.com": 0.1, "twitter.com": 0.1, "reddit.com": 0.1, "facebook.com": 0.1, "youtube.com": 0.1, "stocktwits.com": 0.0
+    }
+  }
+}
