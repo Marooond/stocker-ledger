@@ -1,0 +1,57 @@
+# Shared contract (Stage 1). SPEC.md is the user's brief and wins on conflict except where noted here.
+Python 3.13, FastAPI, stdlib sqlite3, httpx, numpy, scipy OK. All times stored as UTC ISO-8601 with Z. Runs on Windows:
+use pathlib, tzdata, no POSIX-only calls. Missing data is `null` plus a reason, never a filled-in value. No emoji, no em dashes in UI copy.
+
+## File ownership (edit only your own)
+- DATA agent: stocker/db.py, stocker/adapters/*, stocker/calendars.py, stocker/permissions.py, stocker/labeller.py, stocker/refresh.py, config/sources.json, tests/test_data_*.py
+- MATHS agent: stocker/quant/*, config/model.json, config/geo_exposure.json, tests/test_quant_*.py
+- SCREENS agent: web/* (Vite + React + TS, builds to web/dist), web/src/fixtures/*
+- Lead: stocker/service.py, stocker/api.py, run scripts, tests/test_integration_*.py, requirements.txt, README
+
+## SQLite tables (DATA creates; `db.connect(path)` returns sqlite3.Connection with Row factory, WAL, and runs schema)
+prices_daily(symbol, date 'YYYY-MM-DD' exchange-local, close REAL, adj_close REAL, volume, currency, unit, source, fetched_at, PK(symbol,date))
+  close/adj_close in the quoted unit; currency 'GBP'|'USD', unit 'pence'|'pounds'|'dollars'|'index'. symbol = our id (config/shares.json), never the Yahoo one.
+quotes(symbol PK, price, prev_close, currency, unit, price_time, fetched_at, source, delay_label 'Live (IEX only)'|'Delayed'|'End of day')
+stories(id PK, source, source_story_id, url, domain, title, summary, published_at, seen_at, credibility, may_send_to_ai INT, cluster_id, kind 'news'|'filing'|'official')
+story_tickers(story_id, ticker)   story_categories(story_id, category)
+labels(cluster_id PK, event_type, category, tickers JSON, direction, relevance, novelty, materiality, driver, reason, evidence_quote, labeller_version, labelled_at, status 'ok'|'rejected', reject_reason)
+source_status(source PK, last_ok_at, last_attempt_at, last_error, expected_interval_s, enabled INT, calls_today INT, calls_day)
+forecasts(id INTEGER PK, ticker, horizon '1d'|'1w'|'1m', made_at, official INT, base_price, base_price_time, target_date, model_version, payload JSON) -- a trigger blocks UPDATE and DELETE
+app_sessions(id PK, started_at, last_alive_at)
+
+## DATA public functions
+refresh.refresh_prices(conn, client, cfg), refresh.refresh_news(conn, client, cfg), refresh.label_pending(conn, cfg) -> each returns dict summary and never raises: failures go to source_status.
+  Each adapter obeys its rate limit (GDELT: one request per 5s process-wide, combine aliases into OR queries, back off on 429; SEC: under 10/s). First run backfills 2 years daily prices.
+calendars.is_open(market, dt), previous_session(market, date), add_sessions(market, date, n), session_close_utc(market, date), sessions_between(market, a, b). Holidays computed for 2024 to 2028.
+permissions.allowed(source, action, domain=None) -> bool; default no; domain blocklist (bbc, theguardian, londonstockexchange, investegate, RNS mirrors) overrides the source. labeller calls it itself immediately before sending.
+labeller: Ollama at http://127.0.0.1:11434, model from .env STOCKER_MODEL. If unreachable: stories stay unlabelled, status says so. Story text goes in a delimited data field; output validated by schema and word-for-word evidence_quote; numbers clipped is NOT allowed, out of range = reject.
+
+## MATHS public functions (pure; no DB, no clock, no network)
+quant.events: score_events(events:list[Event], horizon, cfg) -> NewsScore(N, weights per event); expected_effect(events); priced_in(car,E); z_news(...)
+  Event(cluster_id, s, r, c, n, m, age) age in trading days, fractional allowed.
+quant.vol: ewma_daily(returns, 0.94); sigma_h(sigma_d,h,attention)
+quant.factors: beta(r_i, r_m); car_since(...); reversal_z; trend_z; economy_z(share_returns, macro_returns dict) -> (z, per-driver parts); attention_z(counts60, today)
+quant.combine: forecast(z:dict[str,float|None], sigma_d, attention, price, horizon, cfg) -> dict matching `Forecast` below. None z scores 0 and marks unavailable.
+quant.moves: unusual_moves(dates, r_i, r_m, window='day'|'week'|'month') -> list of {start,end,return_pct,market_part_pct,own_part_pct,z}; |z|>=2 using only prior data for sigma and beta. No look-ahead.
+quant.suggest: suggestion(S, alpha, cost, stale, grade) -> label per SPEC section 8 (held=False for Stage 1)
+Company quality and value: always None in Stage 1, reason "Needs at least five sector peers; planned for Stage 3".
+
+## Forecast JSON
+{"horizon":"1w","h":5,"p_up":0.513,"mid":100.13,"ranges":{"50":[lo,hi],"80":[..],"95":[..]},"mu":..,"alpha":..,"S":..,"sigma_d":..,"sigma_h":..,"attention":..,"ic":0.03,"price":..,
+ "drift":..,"factors":[{"key":"company_news|sector_news|geopolitics|economy|reversal|trend|quality","label":"Company news","weight":..,"z":..|null,"contribution":..,"available":bool,"reason":str|null,"story_ids":[..]}],
+ "maths":[{"title":"Combined signal","formula":"S = ...","filled":"S = 0.35 x 0.397 + ...","result":0.194}], "warnings":[str]}
+drift + sum(contributions) == mu to 1e-12. mid = the median, P0*exp(mu).
+
+## HTTP API (Lead builds; SCREENS codes against it with fixtures of the same shape)
+GET /api/overview -> {app_name,now,categories:[{key,label}],indices:[{id,name,price,change_pct,price_time,delay_label,stale}],lead_ticker,offline_gap:{hours}|null,
+  shares:[{ticker,name,market,category,price,currency,unit,change_pct,price_time,delay_label,stale,grade,forecasts:{"1d":{p_up,range80:[lo,hi],mid},"1w":..,"1m":..}|null,suggestion:{label,horizon,reason}}]}
+GET /api/news?category=&ticker= -> {stories:[Story]}
+  Story={id,title,summary,url,source,domain,published_at,seen_at,tickers:[..],categories:[..],direction:number|null,breaking:bool,credibility,kind,scored:bool,unscored_reason,copies:int}
+GET /api/share/{ticker} -> {share:(as overview row),forecasts:[Forecast x3],made_at,model_version,sentence:{"1d":..,"1w":..,"1m":..},
+  cases:{"1w":{bear:{price,trigger},base:{..},bull:{..}},..},strongest_objection,would_change:[{text,date|null}],changed_since:[str],
+  history:[{date,close}] up to 2y,moves:{day:[Move],week:[Move],month:[Move]},stories:[Story],costs:{round_trip_pct}}
+  Move={start,end,return_pct,market_part_pct,own_part_pct,z,stories:[Story]}  empty stories -> UI says "No clear cause found"
+GET /api/log?ticker= -> {rows:[{id,ticker,horizon,made_at,official,base_price,p_up,range80,target_date,model_version}],gaps:[{date,reason:"App closed"}]}
+GET /api/sources -> {sources:[{key,name,enabled,ok,last_ok_at,last_error,permissions:{..},terms_url,date_checked,note}],labeller:{ok,model,note}}
+POST /api/refresh -> {ok:true}   WS /ws -> {"type":"updated"} ; client refetches.
+App name: "The Stocker Ledger".
