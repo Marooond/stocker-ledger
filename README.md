@@ -1,7 +1,8 @@
 # The Stocker Ledger
 
 A private practice app that shows sourced news beside 20 UK and US shares, explains past price moves, and gives fully worked
-1-day, 1-week and 1-month forecasts. It uses pretend money only.
+1-day, 1-week and 1-month forecasts. A pretend £10,000 portfolio follows the suggestions, and a track record checks every
+forecast against what happened. It uses pretend money only.
 
 **Practice tool. Forecasts are often wrong. Not financial advice.**
 
@@ -9,7 +10,8 @@ A private practice app that shows sourced news beside 20 UK and US shares, expla
 
 1. Install [Python 3.13](https://www.python.org/downloads/) and tick "Add python.exe to PATH".
 2. Install [Ollama](https://ollama.com/download), then run `ollama pull qwen2.5:3b` in a terminal. This is the free AI model that
-   labels the news on your own computer. Without it, news is shown but not scored, and the app gives no suggestions.
+   labels the news on your own computer. It reads the most useful stories first. The first catch-up can take 10 to 40 minutes on a
+   computer without a graphics card, and shares show "No view" until enough has been read. Without it, news is shown but not scored, and the app gives no suggestions.
 3. Double-click `start.bat`. The first start takes a few minutes to set up. Your browser then opens http://127.0.0.1:8765.
 
 On Mac or Linux: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cp .env.example .env && .venv/bin/python run.py`
@@ -27,7 +29,11 @@ http://127.0.0.1:8765/?demo=1.
 | `stocker/labeller.py` | Sends allowed stories to the local AI and checks its answers. It never gives a price or a probability |
 | `stocker/quant` | The forecast formulas. `REVIEW.md` lists their weak points |
 | `stocker/ranges.py` | The price-range model |
-| `research` | The test that chose the price-range model, and its results |
+| `research/volatility_study.py` | The test that chose the price-range model, and its results |
+| `research/direction_study.py` | The test of eight ways to guess up or down, and its results |
+| `stocker/shortlist.py` | Which stories the AI reads first, and when a news factor is ready to use |
+| `stocker/portfolio.py`, `quant/sizing.py` | Pretend orders, limits, costs and automatic exits |
+| `stocker/results.py`, `quant/record.py` | Scores for finished forecasts, worked out from the saved log only |
 | `config/model.json` | Every weight and threshold, each with a reason |
 | `web` | The screens. `web/dist` is the built version, so Node is not needed |
 
@@ -35,7 +41,22 @@ http://127.0.0.1:8765/?demo=1.
 
 `python -m pip install pytest` then `python -m pytest -q`. For the screens: `cd web && npm ci && npm run build && npm run test:screens`.
 
+## Check the track record yourself
+
+Press "Download the log" on the Track record page. The file has every official forecast with its inputs and result. Every score on that
+page can be worked out again from that file. Saved forecasts, results and finished orders cannot be edited: the database refuses it.
+
+## Data use
+
+News comes from GDELT's free 15-minute files, about 5 MB each while the app is open. After a day closed, catching up can use up to
+about 450 MB. Set `catch_up_hours` in `config/sources.json` to a smaller number to use less.
+
 ## Limits
+
+- The app's price factors showed a small real skill at 1 day in tests (0.027, where 0 is luck and 1 is perfect). That is too small to
+  cover the cost of trading. The news factors have no test yet, only the track record you build by running the app.
+- The local AI is a small model and makes mistakes. The About page has its test result.
+- Dividends are left out of the pretend portfolio and of the trackers it is compared with.
 
 - The weights, half-lives, thresholds and skill setting are judgements. Nobody has shown that they predict share prices.
 - Yahoo prices are unofficial and for personal use only. They can stop without notice.

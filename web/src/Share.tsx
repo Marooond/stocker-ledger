@@ -4,6 +4,7 @@ import { useApi } from './api';
 import { chance, day, HORIZONS, HORIZON_LABEL, isNum, money, plain, pounds, sig, signedPct, stamp } from './format';
 import { Change, ErrorBox, Loading, NA, Outdated, StoryLine, Tabs, Term, usePersist } from './ui';
 import { BAND, BLUE, PriceChart } from './PriceChart';
+import { TradeBox } from './Trading';
 import { Waterfall } from './Waterfall';
 import { PriceNote } from './Front';
 import { go } from './route';
@@ -128,7 +129,7 @@ function Costs({ d, f }: { d: ShareDetail; f: Forecast | undefined }) {
   );
 }
 
-function BuySell({ d, h }: { d: ShareDetail; h: Horizon }) {
+function BuySell({ d, h, reload }: { d: ShareDetail; h: Horizon; reload: () => void }) {
   const p = d.plan?.[h], u = d.share.unit;
   return (
     <Sec title="When to buy and when to sell" id="plan-h">
@@ -140,16 +141,17 @@ function BuySell({ d, h }: { d: ShareDetail; h: Horizon }) {
             <article><h3>Chance of beating the costs</h3><p className="pmid num">{chance(p.p_beat_cost)}</p><p>The chance that the rise is bigger than the cost of buying and selling. Below 50% means a loss is more likely than a gain.</p></article>
           </div>
           <h3 className="gap">If you were buying</h3>
-          {p.buy ? <p>Pay no more than <strong className="num">{money(p.buy.limit, u)}</strong>. This suggestion lasts until {day(p.buy.valid_until)}.</p>
+          {d.trade?.held ? <p>You already hold it in the pretend portfolio.</p> : p.buy ? <p>Pay no more than <strong className="num">{money(p.buy.limit, u)}</strong>. This suggestion lasts until {day(p.buy.valid_until)}.</p>
             : <p>The app does not suggest buying on this timeframe.</p>}
-          <h3 className="gap">If you already held it</h3>
+          {d.trade?.held ? null : <><h3 className="gap">If you already held it</h3>
           <p>Sell when the first of these happens:</p>
           <ul className="plain">
             <li>The price falls to <strong className="num">{money(p.sell.lower, u)}</strong> or rises to <strong className="num">{money(p.sell.upper, u)}</strong>, the edges of today's 80% range.</li>
             <li>The combined signal for this timeframe falls to {p.sell.signal} or lower.</li>
             <li>The timeframe ends on {day(p.sell.by)}.</li>
           </ul>
-          <p className="quiet">These edges are for a purchase made now. A planned selling price is not guaranteed: a share can jump straight past it. Practice only, with pretend money.</p>
+          <p className="quiet">These edges are for a purchase made now. A planned selling price is not guaranteed: a share can jump straight past it. Practice only, with pretend money.</p></>}
+          <TradeBox key={d.share.ticker + h} d={d} h={h} reload={reload} />
         </>
       )}
     </Sec>
@@ -191,7 +193,7 @@ export function SharePage({ ticker, version, ov }: { ticker: string; version: nu
         <p className="quiet">{h === '1w' ? '' : d.sentence?.[h] ?? ''}{h === '1d' ? ' Experimental.' : ''}</p>
       </div>
 
-      <BuySell d={d} h={h} />
+      <BuySell d={d} h={h} reload={q.reload} />
       <Sec title="What pushes it up and down" id="wf-h">{f ? <Waterfall f={f} stories={d.stories ?? []} /> : <NA block reason={s.forecast_reason ?? 'No forecast has been made for this timeframe.'} />}</Sec>
 
       <Sec title={<Term k="bbb">Bear, base and bull cases</Term>} id="case-h">

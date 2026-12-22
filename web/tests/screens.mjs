@@ -46,7 +46,7 @@ for (const w of [1440, 820, 390]) {
   check((await text(p)).includes('DEMO'), `${w}: demo banner`);
   if (w === 390) await shot(p, `front-forecasts-${w}`, D, p => p.getByRole('tab', { name: 'Forecasts' }).click());
   await shot(p, `share-${w}`, D + 'share/DEMOA', async p => { await p.getByRole('button', { name: /Company news/ }).click(); await p.getByText('Open the formulas').click(); });
-  for (const n of ['log', 'sources', 'about', 'portfolio', 'record', 'lab']) if (w !== 820) await shot(p, `${n}-${w}`, D + n);
+  for (const n of ['log', 'sources', 'about', 'portfolio', 'record', 'lab', 'alerts']) if (w !== 820) await shot(p, `${n}-${w}`, D + n);
   await shot(p, `missing-price-${w}`, D + 'share/DEMOI');
   check(!p.errs.length, `${w}: no console errors ${p.errs}`); check(!p.ext.length, `${w}: no external requests ${p.ext}`);
 }
@@ -59,15 +59,25 @@ for (const w of [1440, 820, 390]) {
   await p.getByRole('link', { name: 'Pharma', exact: true }).click(); await p.waitForTimeout(300);
   check(await p.locator('.shares tbody tr').count() === 2 && await p.locator('.story').count() === 1, 'category filters shares and news');
   await p.goto('about:blank'); await p.goto(base + '?demo=1#/share/DEMOC'); await p.waitForTimeout(900);
-  await p.locator('.fields input').nth(0).fill('2000'); await p.locator('.fields input').nth(2).fill('5');
+  await p.locator('section:has(#cost-h) .fields input').nth(0).fill('2000'); await p.locator('section:has(#cost-h) .fields input').nth(2).fill('5');
   check((await p.locator('.sums').innerText()).includes('£22.00'), 'cost sum: 0.6% of 2000 + 2 x 5 = 22');
-  await p.locator('.fields input').nth(0).fill('abc'); check(await p.getByText('Enter an amount above 0').isVisible(), 'bad amount explained');
+  await p.locator('section:has(#cost-h) .fields input').nth(0).fill('abc'); check(await p.getByText('Enter an amount above 0').isVisible(), 'bad amount explained');
   await p.locator('.chart-box').focus(); await p.keyboard.press('ArrowLeft'); check(/20\d\d/.test(await p.locator('.readout').innerText()), 'chart reads by keyboard');
   await p.locator('.plabel button').first().focus(); check(await p.locator('.tip.open').isVisible(), 'tooltip opens on focus'); await p.keyboard.press('Escape'); check(await p.locator('.tip.open').count() === 0, 'Escape closes tooltip');
   await p.getByRole('tab', { name: 'Day' }).focus(); await p.keyboard.press('ArrowRight'); check(await p.getByRole('tab', { name: 'Week' }).getAttribute('aria-selected') === 'true', 'tabs work by arrow keys');
   await p.goto('about:blank'); await p.goto(base + '?demo=1#/share/DEMOA'); await p.waitForTimeout(900);
   const t = await text(p); check(t.includes('at the same time as') && !/caused by/i.test(t), 'no causal wording'); check(!t.includes('\u2014'), 'no em dashes');
   check(t.includes('Practice tool. Forecasts are often wrong. Not financial advice.'), 'footer');
+}
+{ // pretend trading
+  const p = await page(1440), D = '?demo=1#/';
+  const open = async u => { await p.goto('about:blank'); await p.goto(base + D + u); await p.waitForTimeout(700); };
+  await open('share/DEMOA'); check((await p.locator('.trade').innerText()).includes('You hold') && await p.getByRole('button', { name: 'Sell all of it' }).isVisible(), 'a held share offers a sale');
+  await open('share/DEMOC'); await p.locator('.trade input').fill('-5'); check(await p.getByRole('button', { name: 'Place pretend order' }).isDisabled(), 'a bad amount cannot be sent');
+  await p.locator('.trade input').fill('50'); await p.getByRole('button', { name: 'Place pretend order' }).click(); await p.waitForTimeout(300); check((await p.locator('.trade').innerText()).includes('nothing was placed'), 'the demo places nothing');
+  await open('portfolio'); await p.locator('.growth .scroll-x').focus(); const a = await p.locator('.readout').innerText(); await p.keyboard.press('ArrowLeft'); check(await p.locator('.readout').innerText() !== a, 'portfolio chart reads by keyboard');
+  await open('record'); check((await text(p)).includes('Too early to judge') && (await text(p)).includes('282 right') && (await text(p)).includes('273 wrong'), 'hits and misses are shown together');
+  await p.getByRole('button', { name: '1 week' }).click(); check((await text(p)).includes('has finished yet'), 'an empty record says so'); check(!/NaN|undefined|Infinity/.test(await text(p)), 'no NaN in the record');
 }
 for (const w of [1440, 390]) { // API down
   const p = await page(w, () => undefined);

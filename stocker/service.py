@@ -11,8 +11,8 @@ from pathlib import Path
 import httpx
 from scipy.stats import t as student_t
 
-from stocker import calendars, db, labeller, ranges, refresh
-from stocker.quant import FactorScore, NotAvailable, combine, events, factors, load_config, load_geo, moves, suggest, vol
+from stocker import calendars, db, labeller, portfolio, ranges, refresh, results, shortlist
+from stocker.quant import FactorScore, NotAvailable, combine, events, factors, load_config, load_geo, moves, record, suggest, vol
 
 log = logging.getLogger(__name__)
 HORIZONS = ("1d", "1w", "1m")
@@ -42,10 +42,14 @@ class Service:
         self.bench = self.cfg["shares"]["benchmarks"]
         self.range_model: ranges.RangeModel | None = None
         self.range_error = "it has not been trained yet"
-        self.lock = threading.Lock()
+        self.lock, self.building = threading.Lock(), threading.Lock()
+        self.costs = {m: suggest.round_trip_cost(m, self.model) for m in ("UK", "US")}
+        self.auto_buy = True
+        self.record: dict[str, dict] = results.track_record([], *self._skill())
         self.pages: dict[str, dict] = {}  # ticker -> share page
         self.front: dict | None = None
         self.news: list[dict] = []
+        self.unread: dict[str, float] = {}  # how much of each reading list the AI has not read yet
         self.version = 0                  # goes up whenever the pages change
         self.stop = threading.Event()
         self.fresh = threading.Event()    # something arrived, so rebuild the pages without waiting
@@ -55,6 +59,26 @@ class Service:
 
     def connect(self):
         return db.connect(self.path)
+
+    def _skill(self) -> tuple[float, float]:
+        return self.model["params"]["ic"]["value"], self.model["params"]["ic_max"]["value"]
+
+    def load_settings(self, conn) -> None:
+        got = {r["key"]: json.loads(r["value"]) for r in conn.execute("SELECT * FROM settings")}
+        self.costs = {m: got.get("cost_" + m, suggest.round_trip_cost(m, self.model)) for m in ("UK", "US")}
+        self.auto_buy = got.get("auto_buy", True)
+
+    def save_settings(self, conn, changes: dict) -> None:
+        with conn:
+            conn.executemany("INSERT INTO settings VALUES(?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value",
+                             [(k, json.dumps(v)) for k, v in changes.items()])
+        self.load_settings(conn)
+
+    def book(self, conn, now: datetime | None = None) -> portfolio.Book:
+        now = now or self.now()
+        quotes = {t: q for t, s in self.shares.items() if (q := self._quote(conn, t, s["market"], now))}
+        fx = conn.execute("SELECT price FROM quotes WHERE symbol=?", (self.cfg["shares"].get("macro", {}).get("sterling", {}).get("id"),)).fetchone()
+        return portfolio.Book(conn, self.shares, quotes, fx["price"] if fx else None, self.costs, now)
 
     def model_version(self) -> str:
         return f"{self.model['model_version']}+{RANGE_MODEL_VERSION if self.range_model else 'ewma'}"
@@ -92,6 +116,7 @@ class Service:
         cat: dict[str, set] = {}
         for sid, x in conn.execute("SELECT story_id, ticker FROM story_tickers"):
             tick.setdefault(sid, set()).add(x)
+        tone = dict(tuple(r) for r in conn.execute("SELECT story_id, tone FROM story_tone"))
         for sid, x in conn.execute("SELECT story_id, category FROM story_categories"):
             cat.setdefault(sid, set()).add(x)
         labels = {r["cluster_id"]: dict(r) for r in conn.execute("SELECT * FROM labels WHERE labelled_at <= ?", (db.to_iso(now),))}
@@ -118,9 +143,18 @@ class Service:
                 "categories": sorted(set().union(*(cat.get(r["id"], set()) for r in g))),
                 "direction": lab["direction"] if ok else None, "breaking": strength >= 0.2 and now - when < timedelta(hours=2),
                 "credibility": best["credibility"], "kind": best["kind"], "scored": ok, "unscored_reason": why, "copies": len(g),
-                "reason": lab["reason"] if ok else None,
-                "_when": when, "_label": lab if ok else None, "_waiting": lab is None and may_send})
+                "reason": lab["reason"] if ok else None, "tone": tone.get(best["id"]),
+                "_when": when, "_label": lab if ok else None, "_waiting": lab is None and may_send, "_may_send": may_send})
         out.sort(key=lambda s: s["_when"], reverse=True)
+        lists = shortlist.buckets((shortlist.Group(s["id"], s["_when"], s["credibility"], frozenset(s["tickers"]), frozenset(s["categories"]),
+                                                   s["kind"] == "filing") for s in out if s["_may_send"]
+                                   and s["_when"] >= now - timedelta(days=NEWS_DAYS)), now)
+        chosen = {gid for lst in lists.values() for gid, _ in lst}
+        for s in out:
+            if s["_waiting"] and s["id"] not in chosen:
+                s["unscored_reason"] = "Shown only: the AI reads the most credible and recent stories first"
+        unread = {s["id"] for s in out if s["_waiting"]}
+        self.unread = {k: shortlist.unread_share(lst, unread) for k, lst in lists.items()}
         return out
 
     def _news_status(self, conn, market: str, now: datetime) -> str:
@@ -141,15 +175,12 @@ class Service:
                      sigma: float, now: datetime) -> dict[str, dict[str, FactorScore]]:
         market, cat, me = share["market"], share["category"], share["id"]
         buckets: dict[str, list] = {k: [] for k in NAMES}
-        waiting = dict.fromkeys(NAMES, False)
+        unread = {"company_news": self.unread.get("share:" + me, 0), "sector_news": self.unread.get("sector:" + cat, 0),
+                  "geopolitics": self.unread.get("world", 0)}
         when = {}
         for s in stories:
             if s["_when"] < now - timedelta(days=90):
                 break  # newest first, and nothing older than 50 trading days is ever scored
-            if s["_waiting"]:
-                waiting["company_news"] |= me in s["tickers"]
-                waiting["sector_news"] |= cat in s["categories"] and me not in s["tickers"]
-                waiting["geopolitics"] |= "world" in s["categories"]
             lab = s["_label"]
             if not lab:
                 continue
@@ -172,8 +203,9 @@ class Service:
 
         status, out = self._news_status(conn, market, now), {}
         for key, items in buckets.items():
+            items = events.distinct(items)
             ev = events.geo_events(items, cat, self.geo) if key == "geopolitics" else [e for e, _ in items]
-            st = "not_labelled" if status == "ok" and waiting[key] else status
+            st = "not_labelled" if status == "ok" and unread[key] > shortlist.MAX_WAITING else status
             out[key] = {}
             for h in HORIZONS:
                 used, car = events.recent_events(ev, h, self.model), None
@@ -201,18 +233,18 @@ class Service:
         days = [today - timedelta(i) for i in range(n, 0, -1)]
         return factors.attention_z([counts.get(d.isoformat(), 0) if d in ran else None for d in days], counts.get(today.isoformat(), 0), self.model)
 
-    def build_share(self, conn, ticker: str, now: datetime, stories: list[dict]) -> dict:
+    def build_share(self, conn, ticker: str, now: datetime, stories: list[dict], book: portfolio.Book) -> dict:
         share = self.shares[ticker]
         market, cat, bench = share["market"], share["category"], self.bench[share["market"]]["id"]
         quote, mkt_quote = self._quote(conn, ticker, market, now), self._quote(conn, bench, market, now)
-        cost = suggest.round_trip_cost(market, self.model)
+        cost = self.costs[market]
         row = {"ticker": ticker, "name": share["name"], "market": market, "category": cat, "stale": True,
                **dict.fromkeys(("price", "currency", "unit", "change_pct", "price_time", "delay_label", "grade", "forecasts", "suggestion",
                                 "price_reason", "forecast_reason", "source"))}
         own, mkt = self._prices(conn, ticker), self._prices(conn, bench)
         mine = [s for s in stories if ticker in s["tickers"]]
         page = {"share": row, "made_at": db.to_iso(now), "model_version": self.model_version(),
-                **dict.fromkeys(("forecasts", "sentence", "cases", "strongest_objection", "would_change", "changed_since", "plan")),
+                **dict.fromkeys(("forecasts", "sentence", "cases", "strongest_objection", "would_change", "changed_since", "plan", "trade")),
                 "history": [{"date": d, "close": c} for d, c in self._prices(conn, ticker, "close").items()],
                 "moves": self._moves(own, mkt, mine, market), "stories": [public(s) for s in mine[:60]],
                 "costs": {"round_trip_pct": 100 * cost}}
@@ -231,12 +263,18 @@ class Service:
                      "trend": factors.trend_z(own, mkt, self.model), "quality": None}
             attention = self._attention(conn, ticker, now)
             fc = [self._forecast(share, h, fixed | {k: v[h] for k, v in news.items()}, simple, attention, quote, now) for h in HORIZONS]
+            shown = [c for d, c in self._prices(conn, ticker, "close").items() if d <= _local(db.from_iso(quote["price_time"]), market).isoformat()]
+            for f in fc:
+                f["base_rate"], f["cost"] = record.past_rate(shown, f["h"]), cost
         except NotAvailable as e:
             row["forecast_reason"] = str(e)
             return page
 
         plans = {f["horizon"]: self._plan(share, f, cost, quote, now) for f in fc}
         best = max(HORIZONS, key=lambda h: (RANK.get(plans[h]["label"], 0), plans[h]["label"] != "No view", h == "1m"))
+        if ticker in book.held:
+            best = book.held[ticker]["horizon"]
+            self._held_plans(plans, {f["horizon"]: f for f in fc}, book, ticker, cost, quote)
         row["grade"] = plans[best]["grade"]
         row["suggestion"] = {"label": plans[best]["label"], "horizon": best, "reason": plans[best]["reason"], "confidence": plans[best]["confidence"]["level"]}
         row["forecasts"] = {f["horizon"]: {"p_up": f["p_up"], "range80": f["ranges"]["80"], "mid": f["mid"]} for f in fc}
@@ -245,13 +283,39 @@ class Service:
         page |= {"forecasts": fc, "plan": plans, "sentence": {f["horizon"]: combine.sentence(f["p_up"], f["horizon"]) for f in fc},
                  "stories": [public(s) for s in stories if s["id"] in shown], "cases": {f["horizon"]: self._cases(f, stories) for f in fc},
                  "strongest_objection": self._objection(fc), "would_change": self._would_change(share, fc),
-                 "changed_since": self._changed(conn, ticker, fc, ids, stories)}
+                 "changed_since": self._changed(conn, ticker, fc, ids, stories), "trade": self._trade(book, ticker, fc, plans)}
         return page
+
+    @staticmethod
+    def _held_plans(plans: dict, fc: dict, book: portfolio.Book, ticker: str, cost: float, quote: dict) -> None:
+        """While a share is held, the timeframe chosen at entry decides between Hold and Sell for the whole share."""
+        h = book.held[ticker]["horizon"]
+        p, f = plans[h], fc[h]
+        got = suggest.suggestion(f["S"], f["alpha"], cost, quote["stale"], p["grade"], held=True, exit_reason=book.exit_reason(ticker, None))
+        for k, x in plans.items():
+            x["buy"] = None
+            if got["label"] == "No view":
+                x |= {} if k == h else {"label": "No view", "reason": p["reason"], "confidence": p["confidence"]}
+            else:
+                x |= {**got, "reason": got["reason"] if k == h else f"You hold this share for {portfolio.WORDS[h]}, so that timeframe decides. {got['reason']}"}
+
+    @staticmethod
+    def _trade(book: portfolio.Book, ticker: str, fc: list[dict], plans: dict) -> dict:
+        """What the pretend portfolio could do with this share now."""
+        q, p, o = book.quotes[ticker], book.held.get(ticker), book.pending.get(ticker)
+        can = {}
+        for f in fc:
+            ok = plans[f["horizon"]]["label"] in portfolio.BUYABLE and not (p or o or q["stale"])
+            can[f["horizon"]] = book.room(ticker, q["price"], f["ranges"]["80"][0]) if ok else None
+        return {"held": {k: p[k] for k in ("horizon", "shares", "price", "filled_at", "lower", "upper", "exit_by")} | {"value": book.value(p), "gain": book.value(p) + p["cash"]}
+                if p else None, "waiting": {k: o[k] for k in ("id", "side", "horizon", "amount", "created_at", "limit_price", "valid_until")} if o else None, "room": can}
 
     def _forecast(self, share: dict, h: str, z: dict, simple: float, attention: float | None, quote: dict, now: datetime) -> dict:
         market = share["market"]
         got = self.range_model.sigma_d(share["id"], h, market, now) if self.range_model else None
-        f = combine.forecast(z, got["sigma_d"] if got else simple, attention, quote["price"], h, self.model)
+        ic = self.model["params"]["ic"] | {"value": self.record[h]["ic_used"]}
+        model = self.model | {"params": self.model["params"] | {"ic": ic}}
+        f = combine.forecast(z, got["sigma_d"] if got else simple, attention, quote["price"], h, model)
         if got:
             f["maths"][:0] = [
                 {"title": "Daily volatility from the price-range model", "formula": "sigma_d = sqrt(Log-HAR x boosted trees), each fitted to this timeframe",
@@ -279,11 +343,17 @@ class Service:
         df = p["t_df"]["value"]
         beat = float(student_t.sf((math.log1p(cost) - f["mu"]) / (f["sigma_h"] * combine.scale_k(df)), df))
         lo, hi = f["ranges"]["80"]
+        if got["label"] == "Buy" and self.record[f["horizon"]]["warning"]:
+            got = {"label": "Lean buy", "reason": got["reason"] + " Buy labels are paused, because this timeframe's saved forecasts have done worse than simple guesses."}
+        level = self.record[f["horizon"]]["level"]
         if got["label"] == "No view":
             sure = {"level": "None", "why": "There is not enough up-to-date information to have a view."}
+        elif level == "Low":
+            sure = {"level": "Low", "why": "The scored track record is still too short or too weak, so confidence stays Low however strong the signal looks. "
+                                           "It can rise only when enough saved forecasts have beaten simple guesses."}
         else:
-            sure = {"level": "Low", "why": "The app has no scored track record yet, so confidence stays Low however strong the signal looks. "
-                                           "It can rise only after its saved forecasts have been checked against what happened."}
+            level = "Medium" if grade == "C" else level
+            sure = {"level": level, "why": "Saved forecasts for this timeframe have beaten simple guesses so far. That can stop at any time. See Track record."}
         buy = None
         if got["label"] in ("Buy", "Lean buy"):
             buy = {"limit": f["price"] * (1 + 0.25 * f["sigma_h"]), "valid_until": calendars.add_sessions(market, _local(now, market), 1).isoformat()}
@@ -362,9 +432,22 @@ class Service:
     # ---------- all shares ----------
 
     def rebuild(self, conn) -> None:
+        with self.building:  # one at a time, because this also fills pretend orders
+            self._rebuild(conn)
+
+    def _rebuild(self, conn) -> None:
         now = self.now().replace(microsecond=0)
+        self.load_settings(conn)
+        if (n := results.settle_due(conn, self.shares, self.bench, now)) or not self.version:
+            self.record = results.track_record(results.log_rows(conn, self.shares), *self._skill())
+            if n:
+                with conn:
+                    portfolio.alert(conn, f"scored:{db.to_iso(now)}", "scored", f"{n} saved forecast{'s have' if n > 1 else ' has'} been checked against what happened.", now)
         stories = self._stories(conn, now)
-        pages = {t: self.build_share(conn, t, now, stories) for t in self.shares}
+        book = self.book(conn, now)
+        book.fill()
+        pages = {t: self.build_share(conn, t, now, stories, book) for t in self.shares}
+        self._act(conn, book, pages, stories, now)
         self._save(conn, pages, now)
 
         def interest(t: str) -> tuple:
@@ -380,11 +463,83 @@ class Service:
             indices.append({"id": b["id"], "name": b["name"], **{k: q.get(k) for k in ("price", "change_pct", "price_time", "delay_label", "stale", "reason")}})
         front = {"app_name": "The Stocker Ledger", "now": db.to_iso(now), "categories": [{"key": k, "label": v} for k, v in self.cfg["shares"]["categories"].items()],
                  "indices": indices, "lead_ticker": lead if pages[lead]["forecasts"] else None,
-                 "offline_gap": {"hours": self.gap_hours} if self.gap_hours else None, "shares": [p["share"] for p in pages.values()]}
+                 "offline_gap": {"hours": self.gap_hours} if self.gap_hours else None,
+                 "unseen_alerts": conn.execute("SELECT COUNT(*) FROM alerts WHERE seen=0").fetchone()[0],
+                 "record_warnings": [h for h in HORIZONS if self.record[h]["warning"]], "shares": [p["share"] for p in pages.values()]}
         with self.lock:
             self.pages, self.front = pages, front
             self.news = [public(s) for s in stories if s["_when"] > now - timedelta(days=NEWS_DAYS)]
             self.version += 1
+
+    def _act(self, conn, book: portfolio.Book, pages: dict, stories: list[dict], now: datetime) -> None:
+        """Apply the exit rules, follow Buy labels if that is switched on, and raise alerts."""
+        for t, p in list(book.held.items()):
+            if t in book.pending:
+                continue
+            page = pages[t]
+            plan = (page["plan"] or {}).get(p["horizon"])
+            usable = plan and plan["label"] != "No view"
+            S = next(f["S"] for f in page["forecasts"] if f["horizon"] == p["horizon"]) if usable else None
+            if why := book.exit_reason(t, S):
+                n = book.sell(t, why, by="app")
+                with conn:
+                    portfolio.alert(conn, f"exit:{n}", "sell", f"Time to sell {self.shares[t]['name']}: {why[0].lower() + why[1:]}. The pretend sale happens at the next price, "
+                                                               "which may be better or worse.", now, t)
+        for t, page in pages.items():
+            if not page["plan"]:
+                continue
+            day = _local(now, self.shares[t]["market"]).isoformat()
+            best = page["share"]["suggestion"]
+            if best["label"] in ("Buy", "Lean buy"):
+                with conn:
+                    portfolio.alert(conn, f"label:{t}:{best['label']}:{day}", "buy", f"{best['label']}: {self.shares[t]['name']} at {portfolio.WORDS[best['horizon']]}. "
+                                                                                    f"Confidence is {best['confidence'].lower()}.", now, t)
+            if self.auto_buy and best["label"] == "Buy" and t not in book.held and t not in book.pending and not conn.execute(
+                    "SELECT 1 FROM orders WHERE ticker=? AND side='buy' AND placed_by='app' AND created_at >= ?", (t, db.to_iso(now - timedelta(hours=20)))).fetchone():
+                try:
+                    book.buy(t, best["horizon"], next(f for f in page["forecasts"] if f["horizon"] == best["horizon"]), page["plan"][best["horizon"]], by="app")
+                except portfolio.Refused as e:
+                    log.info("No pretend order for %s: %s", t, e)
+        with conn:
+            for s in stories:
+                if s["breaking"] and s["tickers"]:
+                    portfolio.alert(conn, f"news:{s['id']}", "news", f"Breaking: {s['title']}", now, s["tickers"][0])
+            for h, r in self.record.items():
+                if r["warning"]:
+                    portfolio.alert(conn, f"warning:{h}:{now:%Y-%m}", "warning", f"The {portfolio.WORDS[h]} forecasts have done worse than simple guesses, so Buy labels are paused.", now)
+
+    def portfolio_page(self, conn) -> dict:
+        now = self.now()
+        self.load_settings(conn)
+        page = self.book(conn, now).page()
+        fx = self.cfg["shares"].get("macro", {}).get("sterling", {}).get("id", "")
+        return page | {"history": portfolio.history(conn, self.shares, self.bench, fx, self.costs, now), "auto_buy": self.auto_buy,
+                       "cost_defaults": {m: suggest.round_trip_cost(m, self.model) for m in ("UK", "US")}, "now": db.to_iso(now)}
+
+    def order(self, conn, action: str, ticker: str | None = None, horizon: str | None = None, amount: float | None = None, order_id: int | None = None) -> None:
+        """A pretend order placed by the user, then fresh pages."""
+        with self.building:
+            book = self.book(conn)
+            if action == "cancel":
+                book.cancel(order_id)
+            elif action == "sell":
+                book.sell(ticker, "Sold by you")
+            else:
+                page = self.pages.get(ticker) or {}
+                if not page.get("plan"):
+                    raise portfolio.Refused("There is no forecast for this share, so there is no range to set the exits")
+                book.buy(ticker, horizon, next(f for f in page["forecasts"] if f["horizon"] == horizon), page["plan"][horizon], amount)
+        self.rebuild(conn)
+
+    def record_page(self, conn) -> dict:
+        rows = results.log_rows(conn, self.shares)
+        return {"horizons": results.track_record(rows, *self._skill()), "saved": len(rows), "first": rows[0]["made_at"] if rows else None, "prior": self._skill()[0]}
+
+    @staticmethod
+    def alerts_page(conn) -> dict:
+        rows = [dict(r) for r in conn.execute("SELECT * FROM alerts ORDER BY id DESC LIMIT 100")]
+        return {"alerts": [{**{k: r[k] for k in ("id", "created_at", "kind", "ticker", "text")}, "seen": bool(r["seen"])} for r in rows],
+                "unseen": conn.execute("SELECT COUNT(*) FROM alerts WHERE seen=0").fetchone()[0]}
 
     def _save(self, conn, pages: dict, now: datetime) -> None:
         """One official forecast per share, timeframe and trading day: the first time the app is open between half an
@@ -411,10 +566,12 @@ class Service:
 
     def log_page(self, conn, ticker: str | None) -> dict:
         out = []
-        for r in conn.execute("SELECT * FROM forecasts WHERE (? IS NULL OR ticker=?) ORDER BY id DESC LIMIT 600", (ticker, ticker)):
+        for r in conn.execute("SELECT f.*, r.status, r.reason, r.final_price, r.ret, r.in80 FROM forecasts f LEFT JOIN results r ON r.forecast_id=f.id "
+                              "WHERE (? IS NULL OR ticker=?) ORDER BY f.id DESC LIMIT 600", (ticker, ticker)):
             p = json.loads(r["payload"])
             out.append({k: r[k] for k in ("id", "ticker", "horizon", "made_at", "base_price", "target_date", "model_version")}
-                       | {"official": bool(r["official"]), "p_up": p["p_up"], "range80": p["ranges"]["80"], "unit": p.get("unit")})
+                       | {"official": bool(r["official"]), "p_up": p["p_up"], "range80": p["ranges"]["80"], "unit": p.get("unit"), "label": (p.get("suggestion") or {}).get("label"),
+                          "result": {"status": r["status"], "reason": r["reason"], "price": r["final_price"], "ret": r["ret"], "in80": r["in80"]} if r["status"] else None})
         return {"rows": out, "gaps": self._gaps(conn)}
 
     def _gaps(self, conn) -> list[dict]:
@@ -461,7 +618,7 @@ class Service:
             self.session = conn.execute("INSERT INTO app_sessions(started_at,last_alive_at) VALUES(?,?)", (db.to_iso(now),) * 2).lastrowid
         self.rebuild(conn)
         conn.close()
-        for step, seconds in ((self._price_step, 30), (self._news_step, 30), (self._label_step, 20), (self._range_step, 300)):
+        for step, seconds in ((self._price_step, 30), (self._news_step, 30), (self._label_step, 5), (self._range_step, 300)):
             t = threading.Thread(target=self._loop, args=(step, seconds), name=step.__name__, daemon=True)
             t.start()
             self.threads.append(t)

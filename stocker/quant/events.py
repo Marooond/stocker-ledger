@@ -188,6 +188,16 @@ def assign_factor(event_type: str, event_tickers: Sequence[str], event_category:
     return "sector_news" if event_category == category else None
 
 
+def distinct(items: Sequence[tuple[Event, str]], days: float = 2.0) -> list[tuple[Event, str]]:
+    """Stories of one kind, pointing the same way, within two trading days count as one event: the strongest is kept.
+    Different headlines about one announcement would otherwise count several times."""
+    kept: list[tuple[Event, str]] = []
+    for e, kind in sorted(items, key=lambda x: (-abs(x[0].s) * x[0].r * x[0].c * x[0].n * x[0].m, x[0].age, x[0].cluster_id)):
+        if not any(kind == k and (e.s > 0) == (o.s > 0) and abs(e.age - o.age) <= days for o, k in kept):
+            kept.append((e, kind))
+    return sorted(kept, key=lambda x: (x[0].age, x[0].cluster_id))
+
+
 def geo_events(events: Sequence[tuple[Event, str]], category: str, geo: dict) -> list[Event]:
     """Multiply each direction by the category's exposure. Zero-exposure events are irrelevant and dropped."""
     out = []

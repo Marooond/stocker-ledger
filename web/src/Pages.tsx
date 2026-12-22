@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import type { LogData, Overview, SourcesData } from './types';
 import { useApi } from './api';
 import { chance, day, HORIZON_LABEL, isNum, londonDay, money, stamp } from './format';
-import { ErrorBox, Ext, Loading, NA, Outdated, Term } from './ui';
+import { Change, ErrorBox, Ext, Loading, NA, Outdated, Term } from './ui';
 import { go } from './route';
 
 const Head = ({ title, children }: { title: string; children: ReactNode }) => <header className="page-head"><h1 tabIndex={-1}>{title}</h1><p className="sentence">{children}</p></header>;
@@ -26,9 +26,9 @@ export function LogPage({ ticker, version, ov }: { ticker?: string; version: num
       {!q.data ? (q.error ? <ErrorBox what="The forecast log" message={q.error} retry={q.reload} /> : <Loading what="forecast log" />)
         : !items.length ? <p>No forecasts have been saved yet.</p> : (
           <table className="log cards" role="table">
-            <thead role="rowgroup"><tr role="row">{['Made', 'Share', 'Timeframe', 'Price then', 'Chance of rising', '80% range', 'Ends on', 'Type'].map(x => <th role="columnheader" scope="col" key={x}>{x === 'Type' ? <Term k="official">Type</Term> : x === '80% range' ? <Term k="range">80% range</Term> : x}</th>)}</tr></thead>
+            <thead role="rowgroup"><tr role="row">{['Made', 'Share', 'Timeframe', 'Price then', 'Chance of rising', '80% range', 'Ends on', 'Result', 'Type'].map(x => <th role="columnheader" scope="col" key={x}>{x === 'Type' ? <Term k="official">Type</Term> : x === '80% range' ? <Term k="range">80% range</Term> : x}</th>)}</tr></thead>
             <tbody role="rowgroup">{items.map((x, i) => {
-              if (x.g) return <tr role="row" className="gap" key={`g${i}`}><td role="cell" colSpan={8}><strong>{day(x.g.date)}: no forecasts.</strong> {x.g.reason}</td></tr>;
+              if (x.g) return <tr role="row" className="gap" key={`g${i}`}><td role="cell" colSpan={9}><strong>{day(x.g.date)}: no forecasts.</strong> {x.g.reason}</td></tr>;
               const r = x.r!, s = unit.get(r.ticker), u = r.unit ?? s?.unit;
               return (
                 <tr role="row" key={r.id}>
@@ -39,13 +39,14 @@ export function LogPage({ ticker, version, ov }: { ticker?: string; version: num
                   <td role="cell" data-l="Chance of rising" className="num">{isNum(r.p_up) ? chance(r.p_up) : <NA reason="Not saved." />}</td>
                   <td role="cell" data-l="80% range" className="num">{r.range80 ? `${money(r.range80[0], u)} to ${money(r.range80[1], u)}` : <NA reason="Not saved." />}</td>
                   <td role="cell" data-l="Ends on" className="num">{day(r.target_date) ?? <NA reason="Not saved." />}</td>
+                  <td role="cell" data-l="Result" className="num">{!r.result ? 'Waiting' : r.result.status === 'no_price' ? <NA reason={r.result.reason} /> : <><Change v={100 * r.result.ret!} /><span className="meta">{money(r.result.price!, u)}, {r.result.in80 ? 'inside' : 'outside'} the 80% range</span></>}</td>
                   <td role="cell" data-l="Type">{r.official ? <strong>Official</strong> : 'Display only'}<span className="meta">{r.model_version ?? 'Version not given'}</span></td>
                 </tr>
               );
             })}</tbody>
           </table>
         )}
-      <p className="quiet">Results and scores are planned for Stage 2. See <a href={go({ page: 'record' })}>Track record</a>.</p>
+      <p className="quiet">The scores are on the <a href={go({ page: 'record' })}>Track record</a> page.</p>
     </>
   );
 }
@@ -93,7 +94,7 @@ const WEIGHTS: [string, string, string, string, string][] = [
   ['Company news', 'Stories about the share', '0.40', '0.35', '0.25'], ['Sector news', 'Stories about its category, without its own', '0.15', '0.15', '0.10'],
   ['Geopolitics', 'Conflict, sanctions, tariffs and energy events', '0.15', '0.15', '0.10'], ['Economy', 'Rates, oil, metals and sterling', '0.10', '0.10', '0.10'],
   ['Recent price move', 'Last 5 days against the sector, sign reversed', '0.15', '0.10', '0.05'], ['Trend', '12 months ago to 1 month ago, against the market', '0.05', '0.10', '0.20'],
-  ['Company quality and value', 'Not available in Stage 1', '0', '0.05', '0.20'],
+  ['Company quality and value', 'Not available yet', '0', '0.05', '0.20'],
 ];
 // From research/volatility_results.json: the 2024 to 2026 test, which played no part in choosing the model.
 const RANGE_TEST: [string, string, string, string, string][] = [
@@ -102,6 +103,17 @@ const RANGE_TEST: [string, string, string, string, string][] = [
   ['Boosted trees (machine learning)', '80.1%', '76.6%', '77.3%', 'Better'],
   ['Average of Log-HAR with VIX and boosted trees', '80.4%', '76.9%', '77.4%', 'Used in this app'],
 ];
+const DIRECTION_TEST = [
+  ["Short-term reversal (last 5 days, against the sector)", '+0.026 (2.9)', '+0.025 (2.0)', '+0.014 (1.0)'],
+  ["Trend (12 months ago to 1 month ago)", '+0.019 (1.7)', '+0.002 (0.1)', '-0.048 (-1.2)'],
+  ["Trend (6 months ago to 1 month ago)", '+0.006 (0.6)', '-0.016 (-0.8)', '-0.095 (-2.6)'],
+  ["Closeness to the 52-week high", '-0.006 (-0.6)', '-0.021 (-1.0)', '-0.067 (-1.8)'],
+  ["Low volatility", '-0.018 (-1.7)', '-0.051 (-2.7)', '-0.091 (-2.7)'],
+  ["This app's price factors", '+0.027 (2.9)', '+0.014 (0.8)', '-0.046 (-1.1)'],
+  ["Ridge regression on all of these", '+0.024 (2.3)', '+0.043 (2.3)', '+0.080 (2.3)'],
+  ["Boosted trees on all of these", '+0.034 (3.4)', '+0.042 (2.5)', '+0.060 (2.1)'],
+];
+
 export function AboutPage() {
   return (
     <>
@@ -121,6 +133,30 @@ export function AboutPage() {
             <li>The 1-week and 1-month ranges are still a little too narrow.</li>
             <li>This improves how well the app judges the size of a move. It does not improve its guess about up or down.</li>
             <li>The 20 shares were picked today, so companies that failed are missing from the test. Real results may be worse.</li>
+          </ul>
+        </section>
+        <section className="block"><h2>Can any method guess up or down?</h2>
+          <p>Eight methods were tested on 12 years of prices for the 20 shares, for each timeframe. To pass, a method had to rank the shares well in 2018 to 2023 and again in 2024 to 2026. One of the 24 tests passed: this app's own price factors, at 1 day.</p>
+          <div className="scroll" tabIndex={0} role="region" aria-label="Direction test"><table className="data weights"><caption>Ranking skill in 2024 to 2026, with its strength in brackets. Zero is pure luck, and a strength below 2 could easily be luck</caption>
+            <thead><tr><th scope="col">Method</th><th scope="col">1 day</th><th scope="col">1 week</th><th scope="col">1 month</th></tr></thead>
+            <tbody>{DIRECTION_TEST.map(w => <tr key={w[0]}><th scope="row">{w[0]}</th><td>{w[1]}</td><td>{w[2]}</td><td>{w[3]}</td></tr>)}</tbody></table></div>
+          <ul className="plain">
+            <li>The skill found was 0.027, close to the 0.03 this app assumes.</li>
+            <li>It is too small to pay for trading. The four best-ranked shares rose about 0.10% a day, before a cost of 0.4% to 0.6% for buying and selling.</li>
+            <li>Boosted trees and ridge regression look good in this table, but they did not pass in 2018 to 2023, so they were not used.</li>
+            <li>The news factors could not be tested, because no free archive shows what the news labels would have been at the time.</li>
+          </ul>
+        </section>
+        <section className="block"><h2>How well the AI reads news</h2>
+          <p>The free AI model was tested on 16 real headlines it had not been tuned on, marked by hand beforehand. Of the 10 that mattered to a share or the market, it got the direction right on 7, missed 3 and got none backwards. It correctly gave little or no score to 5 of the 6 that did not matter. This is a small test, and the marks were made by the app&rsquo;s own author.</p>
+          <p>The most credible and recent stories are read first. A news factor counts once at least 70% of its shortlist, by importance, has been read. Until then the forecast page says how much is waiting. Several headlines about one event count once.</p>
+        </section>
+        <section className="block"><h2>Pretend trades</h2>
+          <ul className="plain">
+            <li>An order fills at the first price stamped after it was placed.</li>
+            <li>A holding is sold when its price reaches either edge of the 80% range saved when it was bought, when its timeframe ends, or when the signal turns to -0.5 or below.</li>
+            <li>Dividends are left out of the portfolio and of the trackers beside it.</li>
+            <li>If the track record is worse than simple guesses, "Buy" is reduced to "Lean buy" and the app stops buying by itself.</li>
           </ul>
         </section>
         <section className="block"><h2>Starting numbers that are judgements</h2>
@@ -151,12 +187,6 @@ export function AboutPage() {
   );
 }
 
-const PLANNED = {
-  portfolio: ['My portfolio', 'Stage 2', 'A pretend portfolio that starts with £10,000, charges realistic costs, and limits how much goes into one share or category.', 'There is no portfolio yet, so there is nothing to show.'],
-  record: ['Track record', 'Stage 2', 'Every official forecast scored against what happened, compared with a coin toss, the share\'s own past, and an index tracker. Hits and misses will be shown equally.', 'Forecasts are already being saved, but none has been scored. The model has not proved any skill.'],
-  lab: ['Algorithm Lab', 'Stage 4', 'A place to add new algorithms, test them on past data, run them beside the current one, and switch back if they do worse.', 'No other algorithms exist yet.'],
-} as const;
-export function PlannedPage({ which }: { which: keyof typeof PLANNED }) {
-  const [t, stage, what, now] = PLANNED[which];
-  return <><Head title={t}>Planned for {stage}</Head><div className="prose"><p>{what}</p><p>{now}</p>{which !== 'lab' && <p><a href={go({ page: 'log' })}>See the forecast log</a></p>}</div></>;
+export function PlannedPage() {
+  return <><Head title="Algorithm Lab">Planned for Stage 4</Head><div className="prose"><p>A place to add new algorithms, test them on past data, run them beside the current one, and switch back if they do worse.</p><p>No other algorithms exist yet.</p></div></>;
 }

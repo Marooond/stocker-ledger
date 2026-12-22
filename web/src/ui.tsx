@@ -39,6 +39,9 @@ const TERMS: Record<string, string> = {
   official: 'One forecast per trading day is the official one that will be scored. Other forecasts are display only.',
   experimental: 'One day is very noisy. Treat this forecast as a test.',
   ic: 'The model\'s assumed forecasting skill, from 0 to 1. It starts at 0.03, which is very low on purpose.',
+  icm: 'Whether shares the app scored higher went on to do better than those it scored lower. 0 is no skill. 0.05 would be very good.',
+  brier: 'The average squared gap between the chance given and what happened. Always saying 50% scores 0.25.',
+  cal: 'Whether the chances mean what they say. Of all forecasts near 55%, about 55% should rise.',
   bbb: 'The 10%, 50% and 90% points of the 80% range: one weak outcome, the middle, and one strong outcome.',
 };
 

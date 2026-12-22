@@ -2,7 +2,7 @@
  * DEMO data. Loaded only when the address has ?demo=1. Every company, price and story is invented,
  * and prices use repeated digits so they cannot be mistaken for real ones.
  */
-import type { Forecast, Horizon, LogData, Move, Overview, ShareDetail, ShareRow, SourcesData, Story } from '../types';
+import type { AlertsData, Forecast, Horizon, LogData, Move, Overview, PortfolioData, RecordData, RecordRow, ShareDetail, ShareRow, SourcesData, Story } from '../types';
 
 const now = Date.now(), iso = (hoursAgo: number) => new Date(now - hoursAgo * 3600e3).toISOString();
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -121,15 +121,41 @@ function detail(ticker: string): ShareDetail | null {
       buy: s.suggestion!.label.endsWith('uy') ? { limit: f.price * (1 + 0.25 * f.sigma_h), valid_until: dayOf(now + 864e5) } : null,
       sell: { lower: f.ranges['80'][0], upper: f.ranges['80'][1], by: dayOf(now + f.h * 1.4 * 864e5), signal: -0.5 },
     }])) as ShareDetail['plan'],
+    trade: fs && { held: ticker === 'DEMOA' ? { ...PORTFOLIO.holdings[0], price: 100.11, filled_at: iso(50) } : null, waiting: null, room: ticker === 'DEMOA' ? {} : { '1d': { amount: 500, limit: '5% of the portfolio in one share' }, '1w': { amount: 444.44, limit: '1% of the portfolio lost at the lower 80% edge' }, '1m': null } },
   };
 }
 
 function log(ticker: string | null): LogData {
   const rows = [0, 1, 4, 5].flatMap((d, i) => ROWS.slice(0, 4).filter(r => !ticker || r[0] === ticker).flatMap((r, j) => forecasts(r)!.map((f, k) => ({
     id: 1000 - i * 100 - j * 10 - k, ticker: r[0], horizon: f.horizon, made_at: iso(d * 24 + 1), official: i > 0, base_price: f.price, p_up: f.p_up, range80: f.ranges['80'], target_date: dayOf(now + ([1, 7, 30][k] - d) * 864e5), model_version: 'demo-1.0', unit: r[5],
+    result: d >= [1, 7, 30][k] ? { status: 'scored' as const, reason: null, price: f.price * 1.0111, ret: 0.0111, in80: 1 } : null,
   }))));
   return { rows, gaps: [2, 3].map(d => ({ date: dayOf(now - d * 864e5), reason: 'App closed' })) };
 }
+
+// Invented trades and scores, only to show the layout.
+const PORTFOLIO: PortfolioData = {
+  start: 10000, cash: 8888.88, equity: 10022.22, gain: 22.22, gain_pct: 0.2222, costs_paid: 11.11, auto_buy: true, costs: { UK: 0.006, US: 0.004 }, cost_defaults: { UK: 0.006, US: 0.004 },
+  limits: { share: 0.05, category: 0.25, loss: 0.01 }, categories: { ai_chips: 0.0444, materials: 0.0666 },
+  holdings: [
+    { ticker: 'DEMOA', name: 'Acorn Pretend Chips', category: 'ai_chips', horizon: '1w', placed_by: 'you', shares: 5.5, unit: 'dollars', bought_at: 100.11, bought_on: iso(50), price: 111.11, price_time: iso(0.3), stale: false, value: 444.44, weight: 0.0444, gain: 33.33, lower: 99.99, upper: 122.22, exit_by: dayOf(now + 5 * 864e5), selling: false },
+    { ticker: 'DEMOE', name: 'Example Mining', category: 'materials', horizon: '1m', placed_by: 'app', shares: 12, unit: 'pence', bought_at: 5666.6, bought_on: iso(75), price: 5555.5, price_time: iso(0.3), stale: false, value: 666.66, weight: 0.0666, gain: -11.11, lower: 5111.1, upper: 6111.1, exit_by: dayOf(now + 25 * 864e5), selling: true }],
+  orders: [{ id: 7, ticker: 'DEMOE', name: 'Example Mining', side: 'sell', horizon: '1m', placed_by: 'you', created_at: iso(0.2), amount: null, limit_price: null, valid_until: null, reason: 'Sold by you', unit: 'pence' },
+    { id: 8, ticker: 'DEMOC', name: 'Cardboard Pharma', side: 'buy', horizon: '1w', placed_by: 'you', created_at: iso(0.1), amount: 222.22, limit_price: 3366.6, valid_until: dayOf(now + 864e5), reason: 'No clear edge at 1 week', unit: 'pence' }],
+  closed: [{ ticker: 'DEMOD', name: 'Dummy Medicines', horizon: '1w', placed_by: 'you', unit: 'pence', bought_at: 466.66, bought_on: iso(300), sold_at: 444.44, sold_on: iso(170), why_bought: 'No clear edge at 1 week', why_sold: 'The price reached the lower edge of the 80% range saved at entry', costs: 2.22, gain: -22.22, gain_pct: -5.55 }],
+  cancelled: [{ id: 3, ticker: 'DEMOB', name: 'Bogus Silicon', side: 'buy', created_at: iso(400), note: 'Not filled: no price at or below the limit arrived before the order ran out' }],
+  history: Array.from({ length: 30 }, (_, i) => ({ date: dayOf(now - (30 - i) * 864e5), portfolio: 10000 + 40 * Math.sin(i / 4) + i, tracker: 9966 + 50 * Math.sin(i / 6) + i * 2 })),
+};
+const none = { days: 0, needed: 1600, n: 0, n_effective: 0, progress: 0, ic: null, ic_se: null, ic_t: null, ic_days: 0, ic_used: 0.03, warning: false, level: 'Low', waiting: 44, no_price: 0 } satisfies RecordRow;
+const RECORD: RecordData = { saved: 1111, first: iso(2000), prior: 0.03, horizons: {
+  '1d': { ...none, n: 555, days: 55, n_effective: 222, progress: 222 / 1600, ic: 0.022, ic_se: 0.044, ic_t: 0.5, ic_days: 55, ic_used: 0.029, waiting: 11, no_price: 1, rose: 288, hits: 282, misses: 273, brier: 0.2505,
+    coin: { brier: 0.25, gap: 0.0005, se: 0.001, t: 0.5, recent_gap: 0.0002, days: 55 }, own_rate: { brier: 0.2522, gap: -0.0017, se: 0.0005, t: -3.4, recent_gap: -0.001, days: 55 }, coverage: { 50: 0.48, 80: 0.79, 95: 0.94 },
+    calibration: [{ from: 0, to: 0.48, n: 22, said: 0.466, rose: 0.44, likely: [0.26, 0.63] }, { from: 0.48, to: 0.5, n: 111, said: 0.492, rose: 0.51, likely: [0.42, 0.6] }, { from: 0.5, to: 0.52, n: 333, said: 0.51, rose: 0.52, likely: [0.47, 0.57] }, { from: 0.52, to: 0.54, n: 89, said: 0.528, rose: 0.55, likely: [0.45, 0.65] }, { from: 0.54, to: 1, n: 0, said: null, rose: null, likely: null }],
+    strong: { n: 44, share_after_cost: -0.0033, index_after_cost: -0.0044 } }, '1w': none, '1m': { ...none, waiting: 222 } } };
+const ALERTS: AlertsData = { unseen: 2, alerts: [
+  { id: 4, created_at: iso(0.2), kind: 'news', ticker: 'DEMOA', text: 'Breaking: a made-up headline about a made-up company', seen: false },
+  { id: 3, created_at: iso(1), kind: 'sell', ticker: 'DEMOE', text: 'Time to sell Example Mining: the 1 month timeframe has ended. The pretend sale happens at the next price, which may be better or worse.', seen: false },
+  { id: 2, created_at: iso(26), kind: 'bought', ticker: 'DEMOA', text: 'Pretend purchase: £444.44 of Acorn Pretend Chips, to hold for 1 week.', seen: true }, { id: 1, created_at: iso(30), kind: 'scored', ticker: null, text: '11 saved forecasts have been checked against what happened.', seen: true }] };
 
 const SOURCES: SourcesData = {
   sources: [
@@ -144,12 +170,15 @@ export function respond(path: string, method = 'GET'): unknown {
   const u = new URL(path, 'http://demo.invalid'), q = u.searchParams;
   if (method === 'POST') return { ok: true };
   if (u.pathname === '/api/overview') return {
-    app_name: 'The Stocker Ledger', now: iso(0), categories: CATS.map(([key, label]) => ({ key, label })), lead_ticker: 'DEMOA', offline_gap: { hours: 14 }, shares: ROWS.map(share),
+    app_name: 'The Stocker Ledger', now: iso(0), categories: CATS.map(([key, label]) => ({ key, label })), lead_ticker: 'DEMOA', offline_gap: { hours: 14 }, unseen_alerts: 2, record_warnings: [], shares: ROWS.map(share),
     indices: [{ id: 'X1', name: 'Pretend 500 tracker', price: 555.55, change_pct: 0.44, price_time: iso(0.3), delay_label: 'Delayed', stale: false }, { id: 'X2', name: 'Pretend 100 tracker', price: 11.11, change_pct: -0.22, price_time: iso(0.3), delay_label: 'Delayed', stale: false }],
   } satisfies Overview;
   if (u.pathname === '/api/news') return { stories: STORIES.filter(s => (!q.get('category') || s.categories.includes(q.get('category')!)) && (!q.get('ticker') || s.tickers.includes(q.get('ticker')!))) };
   if (u.pathname.startsWith('/api/share/')) { const d = detail(decodeURIComponent(u.pathname.slice(11))); if (d) return d; throw new Error('The demo has no share with that name.'); }
   if (u.pathname === '/api/log') return log(q.get('ticker'));
   if (u.pathname === '/api/sources') return SOURCES;
+  if (u.pathname === '/api/portfolio') return PORTFOLIO;
+  if (u.pathname === '/api/record') return RECORD;
+  if (u.pathname === '/api/alerts') return ALERTS;
   throw new Error('The demo has no data for this page.');
 }

@@ -6,11 +6,13 @@ import contextlib
 import mimetypes
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
-from fastapi.responses import JSONResponse
+from fastapi import Body, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
-from stocker.service import Service
+from stocker import results
+from stocker.portfolio import Refused
+from stocker.service import HORIZONS, Service
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL = {"127.0.0.1", "localhost"}
@@ -88,6 +90,68 @@ def create_app(service: Service | None = None, background: bool = True) -> FastA
     @app.get("/api/sources")
     def sources():
         return with_conn(svc.sources_page)
+
+    @app.get("/api/log.csv")
+    def log_csv():
+        text = with_conn(lambda c: results.to_csv(results.log_rows(c, svc.shares)))
+        return Response(text, media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="stocker-forecast-log.csv"'})
+
+    @app.get("/api/record")
+    def track_record():
+        return with_conn(svc.record_page)
+
+    @app.get("/api/portfolio")
+    def pretend_portfolio():
+        ready()
+        return with_conn(svc.portfolio_page)
+
+    @app.post("/api/portfolio/{action}")
+    def pretend_order(action: str, body: dict = Body(...)):
+        ready()
+        ticker, horizon, amount, order_id = (body.get(k) for k in ("ticker", "horizon", "amount", "id"))
+        if action not in ("buy", "sell", "cancel"):
+            raise HTTPException(404, "No such action")
+        if action == "cancel":
+            if type(order_id) is not int:
+                raise HTTPException(422, "Which order?")
+        else:
+            if not isinstance(ticker, str):
+                raise HTTPException(422, "Which share?")
+            known(ticker)
+        if action == "buy" and (horizon not in HORIZONS or not (amount is None or (type(amount) in (int, float) and 0 < amount < 1e9))):
+            raise HTTPException(422, "Choose a timeframe and an amount in pounds")
+        try:
+            with_conn(lambda c: svc.order(c, action, ticker, horizon, amount, order_id))
+        except Refused as e:
+            raise HTTPException(409, str(e)) from e
+        return {"ok": True}
+
+    @app.post("/api/settings")
+    def settings(body: dict = Body(...)):
+        changes = {}
+        for k, v in body.items():
+            if k in ("cost_UK", "cost_US") and type(v) in (int, float) and 0 <= v <= 0.05:
+                changes[k] = float(v)
+            elif k == "auto_buy" and type(v) is bool:
+                changes[k] = v
+            else:
+                raise HTTPException(422, "Costs must be between 0% and 5%")
+        with_conn(lambda c: (svc.save_settings(c, changes), svc.rebuild(c)))
+        return {"ok": True}
+
+    @app.get("/api/alerts")
+    def alerts():
+        return with_conn(svc.alerts_page)
+
+    @app.post("/api/alerts/seen")
+    def alerts_seen():
+        def mark(c):
+            with c:
+                c.execute("UPDATE alerts SET seen=1 WHERE seen=0")
+        with_conn(mark)
+        if svc.front:
+            svc.front["unseen_alerts"] = 0
+        return {"ok": True}
 
     @app.post("/api/refresh")
     def refresh_now():

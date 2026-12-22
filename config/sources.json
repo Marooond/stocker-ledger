@@ -28,19 +28,56 @@
       "extra_ciks_note": "Exxon Mobil became a subsidiary of ExxonMobil Holdings Corp on 1 July 2026. New filings come under the new number; the old one is kept for history. Found through the SEC's own API on 2026-12-21."
     },
     "gdelt": {
-      "name": "GDELT world news index", "enabled": true, "needs_domain": true,
-      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": true},
-      "delay": "Updated every 15 minutes", "daily_limit": 3000, "expected_interval_s": 900, "min_gap_s": 5.5,
-      "terms_url": "https://www.gdeltproject.org/about.html#termsofuse", "date_checked": "2026-12-21",
-      "note": "AI use: yes for headline text only, except for blocked publishers and stories whose publisher is unknown. One request per 5 seconds. The article list gives the time GDELT saw a story, not the publisher's own time, and gives no tone score.",
-      "search_terms": {
-        "BP": ["BP plc", "BP shares", "BP oil", "BP profit"], "AMD": ["Advanced Micro Devices", "AMD shares", "AMD chips"],
-        "GSK": ["GlaxoSmithKline", "GSK plc", "GSK shares", "GSK drug"], "SHEL": ["Shell plc", "Shell shares", "Shell oil"]
+      "name": "GDELT world news index",
+      "enabled": true,
+      "needs_domain": true,
+      "permissions": {
+        "may_display": true,
+        "may_store": true,
+        "may_send_to_ai": true
       },
-      "world_queries": [
-        "(sanctions OR tariffs OR \"export controls\" OR ceasefire OR \"missile strike\") (markets OR economy OR oil OR trade)",
-        "(\"interest rates\" OR \"central bank\" OR OPEC OR \"oil supply\" OR \"drug pricing\" OR semiconductor OR \"defence spending\")"
-      ]
+      "delay": "Every 15 minutes, a few minutes after each quarter hour",
+      "daily_limit": 2000,
+      "expected_interval_s": 900,
+      "min_gap_s": 0.3,
+      "terms_url": "https://www.gdeltproject.org/about.html#termsofuse",
+      "date_checked": "2026-12-22",
+      "note": "AI use: yes for headline text only, except for blocked publishers and stories whose publisher is unknown. Read from GDELT's public 15-minute files, about 5 MB each. The app catches up on the files it missed, newest first. A story's time is the publisher's own when GDELT gives one, otherwise the time GDELT saw it. Old pages that GDELT reads again keep their old date. The tone score is GDELT's own and is shown, never scored.",
+      "catch_up_hours": 24,
+      "files_per_pass": 8,
+      "wire_credit": {
+        "Associated Press": 0.6,
+        "Thomson Reuters": 0.6,
+        "Reuters": 0.6,
+        "Agence France-Presse": 0.6,
+        "AFP": 0.6,
+        "Bloomberg News": 0.6
+      },
+      "wire_credit_note": "Many small sites carry agency stories. If the byline names one of these agencies, credibility is raised to this level. It stays below the agency's own rating because the byline is the site's claim. This is a judgement, not a measured figure."
+    },
+    "gdelt_search": {
+      "name": "GDELT search (backup)",
+      "enabled": true,
+      "needs_domain": true,
+      "permissions": {
+        "may_display": true,
+        "may_store": true,
+        "may_send_to_ai": true
+      },
+      "delay": "Updated every 15 minutes",
+      "daily_limit": 300,
+      "expected_interval_s": 7200,
+      "min_gap_s": 5.5,
+      "terms_url": "https://www.gdeltproject.org/about.html#termsofuse",
+      "date_checked": "2026-12-22",
+      "note": "Optional. It looks back three days, which fills the gap on the first start or after a break. The service is often busy, and the app does not depend on it. AI use: same rules as the GDELT files.",
+      "search_terms": {
+        "BP": ["BP plc", "BP shares", "BP oil", "BP profit"],
+        "AMD": ["Advanced Micro Devices", "AMD shares", "AMD chips"],
+        "GSK": ["GlaxoSmithKline", "GSK plc", "GSK shares", "GSK drug"],
+        "SHEL": ["Shell plc", "Shell shares", "Shell oil"]
+      },
+      "world_queries": ["(sanctions OR tariffs OR \"export controls\" OR ceasefire OR \"missile strike\") (markets OR economy OR oil OR trade)", "(\"interest rates\" OR \"central bank\" OR OPEC OR \"oil supply\" OR \"drug pricing\" OR semiconductor OR \"defence spending\")"]
     },
     "fed": {
       "name": "Federal Reserve press releases", "enabled": true,
@@ -116,6 +153,7 @@
     "_readme": "Judgements by publisher, 0 to 1. Unlisted publishers get `unknown`.",
     "unknown": 0.2,
     "by_domain": {
+      "nikkei.com": 0.8, "pbs.org": 0.8, "cbc.ca": 0.8, "abc.net.au": 0.8, "politico.com": 0.7, "politico.eu": 0.7, "axios.com": 0.7, "usatoday.com": 0.7, "latimes.com": 0.7, "time.com": 0.7, "theglobeandmail.com": 0.7, "smh.com.au": 0.7, "scmp.com": 0.6, "straitstimes.com": 0.6, "businesstimes.com.sg": 0.6, "japantimes.co.jp": 0.6, "thehill.com": 0.6, "fortune.com": 0.6, "digitimes.com": 0.6, "investors.com": 0.6, "morningstar.com": 0.6, "law360.com": 0.6, "wired.com": 0.6, "economictimes.indiatimes.com": 0.5, "moneycontrol.com": 0.5, "livemint.com": 0.5, "business-standard.com": 0.5, "thehindubusinessline.com": 0.5, "hindustantimes.com": 0.5, "rttnews.com": 0.5, "foxnews.com": 0.5, "newsweek.com": 0.5, "yahoo.com": 0.5, "jpost.com": 0.5, "asiaone.com": 0.5, "techradar.com": 0.4, "gizmodo.com": 0.4, "mashable.com": 0.4, "pymnts.com": 0.4, "zerohedge.com": 0.1,
       "sec.gov": 1.0, "federalreserve.gov": 1.0, "treasury.gov": 1.0, "fda.gov": 1.0, "whitehouse.gov": 1.0, "bankofengland.co.uk": 1.0,
       "ons.gov.uk": 1.0, "gov.uk": 1.0, "europa.eu": 1.0, "opec.org": 1.0,
       "reuters.com": 0.9, "apnews.com": 0.9, "bloomberg.com": 0.9, "afp.com": 0.9, "ft.com": 0.9, "wsj.com": 0.9, "bbc.co.uk": 0.9, "bbc.com": 0.9,

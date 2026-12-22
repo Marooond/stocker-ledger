@@ -1,3 +1,5 @@
+import io
+import zipfile
 from datetime import UTC, datetime, timedelta
 
 import httpx
@@ -5,7 +7,7 @@ import pytest
 
 from test_data_helpers import NOW, SHARES, SOURCES, add_story, client, make_cfg, status, write_sources
 from stocker import db, permissions, refresh
-from stocker.adapters import edgar, gdelt
+from stocker.adapters import edgar, gdelt, gdelt_search
 from stocker.adapters.base import PACER
 from stocker.adapters.text import clean_text, credibility, headline_tokens, match_categories, match_tickers, safe_url, same_event
 
@@ -40,7 +42,11 @@ def rss(*items):
     ("Police probe shell companies", set()), ("Shell companies used to hide cash", set()), ("Shell-shocked fans", set()), ("Taco Shell recall", set()),
     ("Shell profits fall", {"SHEL"}), ("SHELL SHOCK", set()), ("Shellfish exports", set()), ("Bombshell report", set()),
     ("Amazon rainforest fires spread", set()), ("Amazon opens a warehouse", {"AMZN"}), ("Wet AMD eye drug approved", set()), ("AMD unveils a chip", {"AMD"}),
-    ("HSBC Championship leaderboard", set()), ("HSBC cuts jobs", {"HSBA"}), ("Boeing BA wins order", set()), ("BAE Systems wins order", {"BA"})])
+    ("HSBC Championship leaderboard", set()), ("HSBC cuts jobs", {"HSBA"}), ("Boeing BA wins order", set()), ("BAE Systems wins order", {"BA"}),
+    ("Raised AMD 50 million from investors", set()), ("A grant of 50 million AMD ", set()), ("AMD 3 chips and 50 million sold", {"AMD"}),
+    ("JPMorgan cuts target on Nvidia", {"NVDA"}), ("HSBC analysts see gold rising", set()), ("BP downgraded by JPMorgan", {"BP"}),
+    ("JPMorgan raises Shell price target to 3,000p", {"SHEL"}), ("JPMorgan raises its dividend", {"JPM"}), ("JPMorgan cuts 500 jobs", {"JPM"}),
+    ("HSBC upgraded to buy by Citi", {"HSBA"})])
 def test_company_matching(text, want):
     assert match_tickers(text, S) == want
 
@@ -152,23 +158,132 @@ def test_many_items_are_summarised():
     assert t.endswith("and reported 3 other matters (8-K)") and len(t) < 300
 
 
-# ---------- GDELT ----------
+# ---------- GDELT 15-minute files ----------
 
-def test_gdelt_queries_fit_and_name_every_share():
+def page(title, url, *, when="20261221214500", tone="-2.5,1,3", author="", published="", domain=None):
+    r = [""] * 27
+    r[0], r[1], r[2], r[3], r[4], r[15] = when + "-1", when, "1", domain or url.split("/")[2], url, tone
+    r[26] = (f"<PAGE_AUTHORS>{author}</PAGE_AUTHORS>" if author else "") + (f"<PAGE_PRECISEPUBTIMESTAMP>{published}</PAGE_PRECISEPUBTIMESTAMP>" if published else "") + f"<PAGE_TITLE>{title}</PAGE_TITLE>"
+    return "\t".join(r)
+
+
+def zipped(*lines, name="x.gkg.csv", files=1):
+    out = io.BytesIO()
+    with zipfile.ZipFile(out, "w", zipfile.ZIP_DEFLATED) as z:
+        for i in range(files):
+            z.writestr(f"{i}{name}", "\n".join(lines) + "\n")
+    return out.getvalue()
+
+
+def files_cfg(hours=0.25, **kw):
+    cfg = make_cfg(only=["gdelt"], **kw)
+    cfg["sources"]["sources"]["gdelt"]["catch_up_hours"] = hours
+    return cfg
+
+
+def test_file_stories_are_filtered_tagged_and_dated(conn):
+    body = zipped(
+        page("Nvidia&#x27;s sales rise 5%, beating forecasts", "https://www.reuters.com/a?utm_source=x", published="20261221180000"),
+        page("Singer announces a new world tour today", "https://www.reuters.com/b"),
+        page("US widens sanctions on oil tankers", "https://someblog.net/c"),
+        page("US widens sanctions on more oil tankers", "https://localpaper.net/c", author="Matthew Brown;Associated Press"),
+        page("BP cuts jobs in the North Sea region", "https://www.bbc.co.uk/news/1"),
+        page("Pfizer vaccine trial begins in Leeds", "https://localpaper.net/p", author="Jane Doe, BBC News"),
+        page("HSBC to open ten new branches in Wales", "https://mirror.example.org/h", domain="theguardian.com"),
+        page("Shell to sell its solar business", "https://www.standard.co.uk/2026/04/02/shell-solar"),
+        page("Nvidia dated in the future by its site", "https://www.reuters.com/f", published="20270101000000"),
+        page("Nvidia link is unsafe here", "javascript:alert(1)//x"), "too\tshort")
+    out = refresh.refresh_news(conn, client(lambda r: httpx.Response(200, content=body)), files_cfg())
+    got = {s["title"]: s for s in stories(conn)}
+    assert out["ok"] and out["errors"] == []
+    assert set(got) == {"Nvidia's sales rise 5%, beating forecasts", "US widens sanctions on more oil tankers", "BP cuts jobs in the North Sea region",
+                        "Pfizer vaccine trial begins in Leeds", "HSBC to open ten new branches in Wales", "Nvidia dated in the future by its site"}
+    n = got["Nvidia's sales rise 5%, beating forecasts"]
+    assert n["published_at"] == "2026-12-21T18:00:00Z" and n["seen_at"] == "2026-12-21T22:00:00Z" and n["url"] == "https://www.reuters.com/a"
+    assert got["Nvidia dated in the future by its site"]["published_at"] == "2026-12-21T21:45:00Z"
+    assert got["US widens sanctions on more oil tankers"]["credibility"] == 0.6 and n["credibility"] == 0.9
+    assert {t for t, s in got.items() if not s["may_send_to_ai"]} == {
+        "BP cuts jobs in the North Sea region", "Pfizer vaccine trial begins in Leeds", "HSBC to open ten new branches in Wales"}
+    assert conn.execute("SELECT DISTINCT tone FROM story_tone").fetchall()[0][0] == -2.5
+
+
+def test_an_old_page_read_again_keeps_its_old_date():
     ctx = refresh._ctx(None, None, make_cfg())
-    qs = gdelt.queries(ctx)
-    assert max(map(len, qs)) <= gdelt.MAX_QUERY and len(qs) <= 6
+    old = gdelt.parse_line(page("Nvidia opens a new design centre", "https://www.reuters.com/2026/12/10/nvidia"), ctx)
+    new = gdelt.parse_line(page("Nvidia opens a new design centre", "https://www.reuters.com/2026/12/21/nvidia"), ctx)
+    assert old.published_at == datetime(2026, 12, 10, 23, 59, tzinfo=UTC) and new.published_at == datetime(2026, 12, 21, 21, 45, tzinfo=UTC)
+    assert gdelt.parse_line(page("Nvidia opens a new design centre", "https://www.reuters.com/a", tone="nan"), ctx).tone is None
+
+
+def test_files_are_read_newest_first_and_only_once(conn):
+    c = client(lambda r: httpx.Response(200, content=zipped(page("A quiet day in the village hall", "https://x.org/1"))))
+    cfg = files_cfg(hours=3)  # 12 files, 8 in one pass
+    refresh.refresh_news(conn, c, cfg)
+    names = [r.url.path.split("/")[-1][:14] for r in c.calls]
+    assert names[0] == "20261221220000" and names == sorted(names, reverse=True) and len(names) == 8
+    refresh.refresh_news(conn, c, cfg)   # still behind, so it carries on at once
+    assert len(c.calls) == 12 and len({str(r.url) for r in c.calls}) == 12
+    assert refresh.refresh_news(conn, c, cfg)["sources"]["gdelt"] == "not due" and len(c.calls) == 12
+
+
+def test_a_file_not_there_yet_is_tried_again_and_an_old_one_is_given_up(conn):
+    def reply(r):
+        return httpx.Response(200, content=zipped("")) if "20261221214500" in r.url.path else httpx.Response(404)
+    cfg = files_cfg(hours=3)
+    assert refresh.refresh_news(conn, client(reply), cfg)["ok"]
+    cfg["force"] = True
+    refresh.refresh_news(conn, client(reply), cfg)
+    got = dict(tuple(r) for r in conn.execute("SELECT name, status FROM gdelt_files"))
+    assert got["20261221214500"] == "read" and "20261221220000" not in got and "20261221213000" not in got
+    assert "missing" not in got.values() or min(k for k, v in got.items() if v == "missing") < "20261221200000"
+
+
+def test_silence_from_gdelt_does_not_look_healthy(conn):
+    out = refresh.refresh_news(conn, client(lambda r: httpx.Response(404)), files_cfg())
+    assert not out["ok"] and "over two hours" in status(conn, "gdelt")["last_error"] and not status(conn, "gdelt")["last_ok_at"]
+    down = client(lambda r: httpx.Response(500))
+    cfg = files_cfg(hours=3)
+    cfg["force"] = True
+    assert not refresh.refresh_news(conn, down, cfg)["ok"] and len(down.calls) == 1
+
+
+@pytest.mark.parametrize("body, words", [(b"not a zip", "damaged"), (zipped("a\tb"), "layout has changed"), (zipped("", files=2), "exactly one table")])
+def test_bad_files_are_reported(body, words):
+    with pytest.raises(Exception, match=words):
+        gdelt.parse(body, refresh._ctx(None, None, make_cfg()))
+
+
+def test_a_zip_that_unpacks_too_large_is_refused(monkeypatch):
+    monkeypatch.setattr(gdelt, "MAX_UNZIPPED", 1000)
+    with pytest.raises(Exception, match="too large"):
+        gdelt.parse(zipped("a" * 5000), refresh._ctx(None, None, make_cfg()))
+
+
+def test_stories_are_kept_if_storing_them_fails(conn, monkeypatch):
+    c = client(lambda r: httpx.Response(200, content=zipped(page("Nvidia wins a large new order", "https://www.reuters.com/1"))))
+    with monkeypatch.context() as m:
+        m.setattr(refresh, "store_stories", lambda *a: 1 / 0)
+        assert not refresh.refresh_news(conn, c, files_cfg())["ok"]
+    assert conn.execute("SELECT COUNT(*) FROM gdelt_files").fetchone()[0] == 0  # so the file is read again
+
+
+# ---------- GDELT search (backup) ----------
+
+def test_search_queries_fit_and_name_every_share():
+    ctx = refresh._ctx(None, None, make_cfg())
+    qs = gdelt_search.queries(ctx)
+    assert max(map(len, qs)) <= gdelt_search.MAX_QUERY and len(qs) <= 6
     assert '"BP"' not in " ".join(qs)  # GDELT refuses two-letter words
     for s in S:
-        assert any(f'"{t}"'.replace("-", " ") in q for q in qs for t in SOURCES["sources"]["gdelt"]["search_terms"].get(s["id"], s["aliases"]))
+        assert any(f'"{t}"'.replace("-", " ") in q for q in qs for t in SOURCES["sources"]["gdelt_search"]["search_terms"].get(s["id"], s["aliases"]))
 
 
-def test_gdelt_stories_are_filtered_tagged_and_paced(conn):
+def test_search_stories_are_filtered_tagged_and_paced(conn):
     reply = {"articles": [art("Nvidia ' s sales rise 5 % , beating forecasts", "https://www.reuters.com/a?utm_source=x"),
                           art("Singer announces a new world tour today", "https://www.reuters.com/b"),
                           art("US widens sanctions on oil tankers", "https://www.reuters.com/c"), art("US widens sanctions on oil tankers again", "https://someblog.net/c"),
                           art("BP cuts jobs in the North Sea region", "https://www.bbc.co.uk/news/1", domain="bbc.co.uk"), art("Nvidia link is unsafe here", "javascript:alert(1)")]}
-    cfg = make_cfg(only=["gdelt"])
+    cfg = make_cfg(only=["gdelt_search"])
     out = refresh.refresh_news(conn, client(lambda r: reply), cfg)
     got = {s["title"]: s for s in stories(conn)}
     assert out["ok"] and set(got) == {"Nvidia's sales rise 5%, beating forecasts", "US widens sanctions on oil tankers", "BP cuts jobs in the North Sea region"}
@@ -176,11 +291,11 @@ def test_gdelt_stories_are_filtered_tagged_and_paced(conn):
     assert len(cfg["t"]["slept"]) >= 4 and min(cfg["t"]["slept"]) >= 5
 
 
-def test_gdelt_429_backs_off_and_does_not_retry_at_once(conn):
+def test_search_429_backs_off_and_does_not_retry_at_once(conn):
     c = client(lambda r: httpx.Response(429, text="Please limit requests to one every 5 seconds"))
-    cfg = make_cfg(only=["gdelt"])
+    cfg = make_cfg(only=["gdelt_search"])
     out = refresh.refresh_news(conn, c, cfg)
-    assert not out["ok"] and len(c.calls) == 1 and "slow down" in status(conn, "gdelt")["last_error"]
+    assert not out["ok"] and len(c.calls) == 1 and "slow down" in status(conn, "gdelt_search")["last_error"]
     cfg["force"] = True
     refresh.refresh_news(conn, c, cfg)
     assert len(c.calls) == 1  # still waiting
@@ -189,13 +304,13 @@ def test_gdelt_429_backs_off_and_does_not_retry_at_once(conn):
     assert len(c.calls) == 2
 
 
-def test_gdelt_odd_replies(conn):
+def test_search_odd_replies(conn):
     ctx = refresh._ctx(conn, None, make_cfg())
-    assert gdelt.parse("{}", ctx) == []
-    ok = gdelt.parse('{"articles":[{"url":"https://reuters.com/a","title":"Nvidia \\q wins a large order","seendate":"20261221T200000Z"}]}', ctx)
+    assert gdelt_search.parse("{}", ctx) == []
+    ok = gdelt_search.parse('{"articles":[{"url":"https://reuters.com/a","title":"Nvidia \\q wins a large order","seendate":"20261221T200000Z"}]}', ctx)
     assert ok[0].tickers == {"NVDA"} and ok[0].published_at == datetime(2026, 12, 21, 20, tzinfo=UTC)
     with pytest.raises(Exception, match="refused the search"):
-        gdelt.parse("Your query was too short or too long.", ctx)
+        gdelt_search.parse("Your query was too short or too long.", ctx)
 
 
 # ---------- feeds and Alpaca news ----------
@@ -288,12 +403,12 @@ def test_polling_interval_is_respected(conn):
 
 def test_duplicates_are_grouped_and_seen_time_is_never_moved(conn):
     first = [art("Nvidia beats forecasts as data centre sales double", "https://www.reuters.com/1", "20261221T190000Z")]
-    cfg = make_cfg(only=["gdelt"], tickers=["NVDA"])
-    cfg["sources"]["sources"]["gdelt"]["world_queries"] = []
+    cfg = make_cfg(only=["gdelt_search"], tickers=["NVDA"])
+    cfg["sources"]["sources"]["gdelt_search"]["world_queries"] = []
     refresh.refresh_news(conn, client(lambda r: {"articles": first}), cfg)
     later = first + [art("Nvidia beats forecasts as data centre sales double - AP", "https://apnews.com/2", "20261221T200000Z"),
                      art("Nvidia beats forecasts as data centre sales double", "https://www.cnbc.com/3", "20261217T200000Z")]
-    cfg["t"]["now"] = NOW + timedelta(hours=1)
+    cfg["t"]["now"], cfg["force"] = NOW + timedelta(hours=1), True
     assert refresh.refresh_news(conn, client(lambda r: {"articles": later}), cfg)["new"] == 2
     old, one, copy = stories(conn)
     assert one["seen_at"] == "2026-12-21T22:00:00Z" and copy["seen_at"] == "2026-12-21T23:00:00Z"
@@ -303,7 +418,7 @@ def test_duplicates_are_grouped_and_seen_time_is_never_moved(conn):
 def test_contradictory_headlines_stay_separate(conn):
     reply = {"articles": [art("BP raises full year profit forecast after strong oil trading", "https://www.reuters.com/1"),
                           art("BP cuts full year profit forecast after strong oil trading", "https://www.ft.com/2")]}
-    refresh.refresh_news(conn, client(lambda r: reply), make_cfg(only=["gdelt"]))
+    refresh.refresh_news(conn, client(lambda r: reply), make_cfg(only=["gdelt_search"]))
     assert len({s["cluster_id"] for s in stories(conn)}) == 2
 
 

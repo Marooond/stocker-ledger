@@ -40,6 +40,9 @@ class Story:
     kind: str = "news"
     tickers: set[str] = field(default_factory=set)
     categories: set[str] = field(default_factory=set)
+    tone: float | None = None  # GDELT's own tone score: shown, never scored
+    min_credibility: float = 0.0  # set when the byline names a news agency
+    no_ai: bool = False  # the byline names a publisher whose text must not go to AI
 
 
 class _Pacer:

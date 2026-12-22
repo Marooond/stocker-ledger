@@ -81,3 +81,41 @@ Figures marked (sim) come from random numbers, not market data. No real price ha
 | Keep the priced-in step? | Banker: yes, the idea is right. Statistician: no, it adds noise for small E. | Keep it, show the note, and compare it with a no-adjustment version in the Algorithm Lab. |
 | Should a weak economy link count? | Quant: shrink it. Mathematician: follow the definition given. | Follow the definition now and show the weak-link note. |
 | Is "no edge" nearly always acceptable? | Risk: yes. Banker: users may find it unhelpful. | Accept it. Skill has not been shown. |
+
+# Stage 2 review
+
+Same author, same five roles, still not independent.
+
+## Mathematician
+- Checked the portfolio against hand-worked cases: size limits, buying and selling costs, splits, and cash that always adds up.
+- Scores are recalculated from the downloaded log and must match the page exactly, by test.
+- The 1% loss limit uses the lower edge of the 80% range. A gap can lose more, and the screen says so.
+
+## Statistician
+- Twenty shares on one day are not twenty tests. Skill is measured per day, with an error that allows for overlapping timeframes, and turned into an "independent forecasts" count. Confidence depends on that count.
+- The starting skill of 0.03 counts as 1,600 forecasts, so early luck barely moves it. It can fall to 0 but not rise above 0.05.
+- The bars on the calibration chart assume independent forecasts, so they are too short. The caption says so.
+- 24 method and timeframe pairs were tested for direction. One passed. With t > 3 needed first and t > 2 again later, luck alone is unlikely, but the shares were picked today and that flatters every method.
+
+## Investment banker
+- Different headlines about one announcement now count once. Two real events of one type, in the same direction and within two days, will also merge. That loses less than counting one sale four times.
+- The AI often picks the wrong event type. That can stop two headlines from merging. It does not change the direction.
+- Dividends are left out, so high-dividend shares look slightly worse than they are, and so do the trackers.
+
+## Quant researcher
+- An order fills at the first price stamped after it. A test tries to fill at the price that prompted it and fails.
+- Upper and lower exits are checked only while the app is open. A price that touched an edge while it was closed is missed.
+- The price factors' 1-day skill is worth about 0.07% a day above the average share, against a cost of 0.4% to 0.6%. Daily trading on it would lose money.
+
+## Risk officer
+- "Buy" drops to "Lean buy", and automatic buying stops, when the record is worse than both simple guesses.
+- Automatic pretend buying is on by default and can be turned off. There is no code that can reach a broker's order service.
+- UK shares are bought in pounds and US shares in dollars at the latest exchange rate, so the portfolio carries currency risk.
+
+## Disagreements
+
+| Question | Views | Recommendation |
+|---|---|---|
+| Score news before every story is read? | Statistician: wait for all. Banker: the top stories carry the information. | Use it at 70% of the shortlist by importance, and show what is waiting. |
+| Use boosted trees, which did best in 2024 to 2026? | Quant: they failed in the choosing years, so picking them now is hindsight. | Not used. Run them beside the current model in the Algorithm Lab. |
+

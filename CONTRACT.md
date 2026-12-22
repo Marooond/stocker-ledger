@@ -1,4 +1,4 @@
-# Shared contract (Stage 1). SPEC.md is the user's brief and wins on conflict except where noted here.
+# Shared contract (Stages 1 and 2). SPEC.md is the user's brief and wins on conflict except where noted here.
 Python 3.13, FastAPI, stdlib sqlite3, httpx, numpy, scipy OK. All times stored as UTC ISO-8601 with Z. Runs on Windows:
 use pathlib, tzdata, no POSIX-only calls. Missing data is `null` plus a reason, never a filled-in value. No emoji, no em dashes in UI copy.
 
@@ -55,3 +55,10 @@ GET /api/log?ticker= -> {rows:[{id,ticker,horizon,made_at,official,base_price,p_
 GET /api/sources -> {sources:[{key,name,enabled,ok,last_ok_at,last_error,permissions:{..},terms_url,date_checked,note}],labeller:{ok,model,note}}
 POST /api/refresh -> {ok:true}   WS /ws -> {"type":"updated"} ; client refetches.
 App name: "The Stocker Ledger".
+
+## Stage 2 additions
+Tables: story_tone(story_id, tone), gdelt_files(stamp, state), results(forecast_id PK, no edits), orders (one waiting per ticker, finished ones locked), settings, alerts.
+labeller: the model answers in words (effect, size, directness, freshness) and labeller.py turns them into direction, materiality, relevance and novelty. An unknown word is rejected.
+quant.events.distinct: one share, one event type, same direction, within two trading days = one event, strongest kept.
+quant.record: scores from log rows alone. quant.sizing: limits and costs. results.settle_due writes each result once, at the close of target_date.
+GET /api/log.csv, /api/record, /api/portfolio, /api/alerts. POST /api/portfolio/{buy|sell|cancel}, /api/settings, /api/alerts/seen.

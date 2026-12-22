@@ -29,6 +29,8 @@ CREATE TABLE IF NOT EXISTS story_tickers(story_id TEXT NOT NULL REFERENCES stori
 CREATE INDEX IF NOT EXISTS ix_story_tickers ON story_tickers(ticker);
 CREATE TABLE IF NOT EXISTS story_categories(story_id TEXT NOT NULL REFERENCES stories(id), category TEXT NOT NULL, PRIMARY KEY(story_id, category));
 CREATE INDEX IF NOT EXISTS ix_story_categories ON story_categories(category);
+CREATE TABLE IF NOT EXISTS story_tone(story_id TEXT PRIMARY KEY REFERENCES stories(id), tone REAL NOT NULL);
+CREATE TABLE IF NOT EXISTS gdelt_files(name TEXT PRIMARY KEY, handled_at TEXT NOT NULL, status TEXT NOT NULL CHECK(status IN ('read','missing','bad')), kept INTEGER NOT NULL);
 CREATE TABLE IF NOT EXISTS labels(
   cluster_id TEXT PRIMARY KEY, event_type TEXT, category TEXT, tickers TEXT, direction REAL, relevance REAL, novelty REAL,
   materiality REAL, driver TEXT, reason TEXT, evidence_quote TEXT, labeller_version TEXT NOT NULL, labelled_at TEXT NOT NULL,
@@ -49,6 +51,27 @@ CREATE TRIGGER IF NOT EXISTS forecasts_no_delete BEFORE DELETE ON forecasts
 CREATE TRIGGER IF NOT EXISTS forecasts_no_replace BEFORE INSERT ON forecasts
   WHEN NEW.id IS NOT NULL AND EXISTS(SELECT 1 FROM forecasts WHERE id = NEW.id)
   BEGIN SELECT RAISE(ABORT, 'forecasts are never replaced'); END;
+CREATE TABLE IF NOT EXISTS results(
+  forecast_id INTEGER PRIMARY KEY REFERENCES forecasts(id), status TEXT NOT NULL CHECK(status IN ('scored','no_price')), reason TEXT,
+  final_price REAL, ret REAL, index_ret REAL, in50 INTEGER, in80 INTEGER, in95 INTEGER, scored_at TEXT NOT NULL,
+  CHECK(status = 'no_price' OR (final_price > 0 AND ret IS NOT NULL AND in80 IS NOT NULL)));
+CREATE TRIGGER IF NOT EXISTS results_no_update BEFORE UPDATE ON results BEGIN SELECT RAISE(ABORT, 'results are never edited'); END;
+CREATE TRIGGER IF NOT EXISTS results_no_delete BEFORE DELETE ON results BEGIN SELECT RAISE(ABORT, 'results are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS results_no_replace BEFORE INSERT ON results WHEN EXISTS(SELECT 1 FROM results WHERE forecast_id = NEW.forecast_id)
+  BEGIN SELECT RAISE(ABORT, 'results are never replaced'); END;
+CREATE TABLE IF NOT EXISTS orders(
+  id INTEGER PRIMARY KEY, created_at TEXT NOT NULL, ticker TEXT NOT NULL, side TEXT NOT NULL CHECK(side IN ('buy','sell')),
+  horizon TEXT NOT NULL CHECK(horizon IN ('1d','1w','1m')), placed_by TEXT NOT NULL CHECK(placed_by IN ('you','app')), reason TEXT NOT NULL,
+  amount REAL CHECK(amount IS NULL OR amount > 0), limit_price REAL, valid_until TEXT, lower REAL, upper REAL, exit_by TEXT, snapshot TEXT,
+  buy_id INTEGER REFERENCES orders(id), status TEXT NOT NULL DEFAULT 'pending' CHECK(status IN ('pending','filled','cancelled')), note TEXT,
+  filled_at TEXT, price REAL, unit TEXT, fx REAL, shares REAL, cost REAL, cash REAL, base_day TEXT);
+CREATE UNIQUE INDEX IF NOT EXISTS ix_orders_one_pending ON orders(ticker) WHERE status = 'pending';
+CREATE TRIGGER IF NOT EXISTS orders_no_edit BEFORE UPDATE ON orders WHEN OLD.status <> 'pending'
+  BEGIN SELECT RAISE(ABORT, 'finished orders are never edited'); END;
+CREATE TRIGGER IF NOT EXISTS orders_no_delete BEFORE DELETE ON orders BEGIN SELECT RAISE(ABORT, 'orders are never deleted'); END;
+CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, kind TEXT NOT NULL, ticker TEXT,
+  text TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
 CREATE TABLE IF NOT EXISTS app_sessions(id INTEGER PRIMARY KEY, started_at TEXT NOT NULL, last_alive_at TEXT NOT NULL);
 """
 

@@ -8,9 +8,13 @@ async function request(path: string, init?: RequestInit): Promise<unknown> {
   if (DEMO) return (await import('./fixtures/demo')).respond(path, init?.method);
   let r: Response;
   try {
-    r = await fetch(path, { ...init, headers: { Accept: 'application/json' }, signal: AbortSignal.timeout(20000) });
+    r = await fetch(path, { ...init, headers: { Accept: 'application/json', ...init?.headers }, signal: AbortSignal.timeout(30000) });
   } catch {
     throw new ApiError('The app on this computer did not answer. Check that it is still running.');
+  }
+  if (r.status === 409 || r.status === 422) {
+    const why = await r.json().then(x => x?.detail, () => null);
+    throw new ApiError(typeof why === 'string' ? `${why}.` : 'The app did not accept that.');
   }
   if (!r.ok) throw new ApiError(r.status === 404 ? 'The app has no record of this page (error 404).' : `The app answered with error ${r.status}.`);
   try { return await r.json(); } catch { throw new ApiError('The app sent an answer this page could not read.'); }
@@ -39,6 +43,7 @@ export function useApi<T>(path: string, version: number): Loaded<T> {
   return { ...st, reload: useCallback(() => setN(x => x + 1), []) };
 }
 
+export const send = (path: string, body: object) => request(path, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
 export const refreshAll = () => request('/api/refresh', { method: 'POST' });
 
 export type Live = 'demo' | 'on' | 'off' | 'connecting';

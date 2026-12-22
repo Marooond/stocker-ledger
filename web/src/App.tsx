@@ -1,16 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import type { Overview } from './types';
 import { DEMO, refreshAll, useApi, useLive } from './api';
-import { mastDate, plain } from './format';
+import { HORIZON_LABEL, mastDate, plain } from './format';
 import { Boundary, Change, Outdated } from './ui';
 import { go, useRoute, type Page } from './route';
 import { Front } from './Front';
 import { SharePage } from './Share';
 import { AboutPage, LogPage, PlannedPage, SourcesPage } from './Pages';
+import { AlertsPage, PortfolioPage, RecordPage } from './Trading';
 
 const LATER: [Page, string][] = [['portfolio', 'My portfolio'], ['record', 'Track record'], ['lab', 'Algorithm Lab']];
 const UTIL: [Page, string][] = [['log', 'Forecast log'], ['sources', 'Sources'], ['about', 'About the model']];
-const TITLES: Record<Page, string> = { front: '', share: '', log: 'Forecast log', sources: 'Sources', about: 'About the model', portfolio: 'My portfolio', record: 'Track record', lab: 'Algorithm Lab' };
+const TITLES: Record<Page, string> = { front: '', share: '', log: 'Forecast log', sources: 'Sources', about: 'About the model', portfolio: 'My portfolio', record: 'Track record', lab: 'Algorithm Lab', alerts: 'Alerts' };
 
 export function App() {
   const route = useRoute(), { version, live } = useLive();
@@ -42,7 +43,7 @@ export function App() {
       {DEMO && <div className="demo" role="note"><strong>DEMO</strong><span>Every company, price, story and forecast on this page is made up.</span></div>}
       <header>
         <div className="util">
-          <nav aria-label="Reference pages">{UTIL.map(([p, l]) => <a key={p} href={go({ page: p })} aria-current={route.page === p ? 'page' : undefined}>{l}</a>)}</nav>
+          <nav aria-label="Reference pages">{UTIL.map(([p, l]) => <a key={p} href={go({ page: p })} aria-current={route.page === p ? 'page' : undefined}>{l}</a>)}<a href={go({ page: 'alerts' })} aria-current={route.page === 'alerts' ? 'page' : undefined}>Alerts{o?.unseen_alerts ? <strong className="count">{o.unseen_alerts}<span className="sr"> new</span></strong> : null}</a></nav>
           <p><span className="live-status">{liveText}</span><button type="button" className="link" onClick={refresh}>Get new data</button></p>
         </div>
         <p className="util-msg" role="status">{msg}</p>
@@ -65,13 +66,17 @@ export function App() {
       </header>
       <main ref={main} id="main" tabIndex={-1}>
         {o?.offline_gap && <p className="notice">The app was closed for {plain(o.offline_gap.hours, o.offline_gap.hours % 1 ? 1 : 0)} hours. No forecasts were made in that time.</p>}
+        {(o?.record_warnings?.length ?? 0) > 0 && <p className="notice red" role="alert">The {o!.record_warnings!.map(h => HORIZON_LABEL[h]).join(' and ')} forecasts have done worse than simple guesses, so Buy labels there are paused. <a href={go({ page: 'record' })}>See the track record</a></p>}
         <Outdated error={ov.error} at={ov.at} />
         <Boundary key={place}>
           {route.page === 'front' ? <Front ov={ov} route={route} version={version} />
             : route.page === 'share' ? <SharePage key={route.ticker} ticker={route.ticker!} version={version} ov={o} />
             : route.page === 'log' ? <LogPage ticker={route.ticker} version={version} ov={o} />
             : route.page === 'sources' ? <SourcesPage version={version} />
-            : route.page === 'about' ? <AboutPage /> : <PlannedPage which={route.page} />}
+            : route.page === 'about' ? <AboutPage />
+            : route.page === 'portfolio' ? <PortfolioPage version={version} cats={new Map(cats.map(c => [c.key, c.label]))} />
+            : route.page === 'record' ? <RecordPage version={version} />
+            : route.page === 'alerts' ? <AlertsPage version={version} /> : <PlannedPage />}
         </Boundary>
       </main>
       <footer>Practice tool. Forecasts are often wrong. Not financial advice.</footer>

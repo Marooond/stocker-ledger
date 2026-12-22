@@ -10,14 +10,14 @@ from pathlib import Path
 import httpx
 
 from stocker import calendars, db, labeller, permissions
-from stocker.adapters import alpaca, edgar, feeds, gdelt, x, yahoo
+from stocker.adapters import alpaca, edgar, feeds, gdelt, gdelt_search, x, yahoo
 from stocker.adapters.base import Ctx, SourceBusy, SourceError, SourceOff, Story, check_on, note_status
 from stocker.adapters.text import credibility, headline_tokens, same_event
 
 ROOT = Path(__file__).resolve().parent.parent
 ENV_KEYS = ("SEC_CONTACT", "STOCKER_MODEL", "ALPACA_KEY_ID", "ALPACA_SECRET_KEY", "GUARDIAN_API_KEY")
-NEWS = {"edgar": edgar.fetch_stories, "gdelt": gdelt.fetch_stories, "alpaca": alpaca.fetch_stories, "x": x.fetch_stories,
-        **{k: (lambda ctx, k=k: feeds.fetch_stories(ctx, k)) for k in feeds.KEYS}}
+NEWS = {"edgar": edgar.fetch_stories, "gdelt": gdelt.fetch_stories, "gdelt_search": gdelt_search.fetch_stories,
+        "alpaca": alpaca.fetch_stories, "x": x.fetch_stories, **{k: (lambda ctx, k=k: feeds.fetch_stories(ctx, k)) for k in feeds.KEYS}}
 CLUSTER_WINDOW = timedelta(hours=48)
 KEEP_NEWS_DAYS = 45
 
@@ -236,6 +236,8 @@ def _news_due(ctx: Ctx, key: str) -> bool:
         return not last or ctx.now() - db.from_iso(last) >= timedelta(seconds=120)
     if not row or not row["last_attempt_at"]:
         return True
+    if key == gdelt.KEY and row["last_ok_at"] == row["last_attempt_at"] and gdelt.behind(ctx):
+        return True  # still catching up, and the last pass worked
     interval = float(ctx.source(key).get("expected_interval_s") or 900)
     if not row["last_ok_at"] or row["last_ok_at"] < row["last_attempt_at"]:
         interval = min(interval, 120)
@@ -290,14 +292,16 @@ def store_stories(ctx: Ctx, stories: list[Story]) -> int:
                 continue  # an announcement of something still to come, or too old
             sid, domain = story_id(s.source, s.source_story_id), permissions.host_of(s.url)
             if not conn.execute("SELECT 1 FROM stories WHERE id=?", (sid,)).fetchone():
-                send = permissions.allowed(s.source, "send_to_ai", domain) and not permissions.blocked_text(f"{s.title}\n{s.summary or ''}")
+                send = not s.no_ai and permissions.allowed(s.source, "send_to_ai", domain) and not permissions.blocked_text(f"{s.title}\n{s.summary or ''}")
                 when = s.published_at or now
                 cluster = None if s.kind == "filing" else clusters.find(s.title, s.url, when, s.tickers)
                 conn.execute("INSERT INTO stories VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
                              (sid, s.source, s.source_story_id, s.url, domain, s.title, s.summary, db.to_iso(s.published_at) if s.published_at else None,
-                              seen, credibility(domain, table), int(send), cluster or sid, s.kind))
+                              seen, max(credibility(domain, table), s.min_credibility), int(send), cluster or sid, s.kind))
                 if cluster is None and s.kind != "filing":
                     clusters.add(sid, s.title, s.url, when, s.tickers)
+                if s.tone is not None:
+                    conn.execute("INSERT INTO story_tone VALUES(?,?)", (sid, s.tone))
                 new += 1
             conn.executemany("INSERT OR IGNORE INTO story_tickers VALUES(?,?)", [(sid, t) for t in sorted(s.tickers)])
             conn.executemany("INSERT OR IGNORE INTO story_categories VALUES(?,?)",

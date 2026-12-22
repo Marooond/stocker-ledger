@@ -26,14 +26,14 @@ export interface IndexRow {
 
 export interface Overview {
   app_name: string; now: string; categories: { key: string; label: string }[]; indices: IndexRow[];
-  lead_ticker: string | null; offline_gap: { hours: number } | null; shares: ShareRow[];
+  lead_ticker: string | null; offline_gap: { hours: number } | null; shares: ShareRow[]; unseen_alerts?: number; record_warnings?: Horizon[];
 }
 
 export interface Story {
   id: string; title: string; summary: string | null; url: string | null; source: string | null; domain: string | null;
   published_at: string | null; seen_at: string | null; tickers: string[]; categories: string[];
   direction: number | null; breaking: boolean; credibility: number | null; kind: string;
-  scored: boolean; unscored_reason: string | null; copies: number;
+  scored: boolean; unscored_reason: string | null; copies: number; tone?: number | null;
 }
 
 export interface Factor {
@@ -65,13 +65,14 @@ export interface ShareDetail {
   changed_since: string[] | null; history: { date: string; close: number }[] | null;
   moves: { day: Move[]; week: Move[]; month: Move[] } | null; stories: Story[] | null;
   costs: { round_trip_pct: number | null } | null;
-  plan?: Partial<Record<Horizon, Plan>> | null;
+  plan?: Partial<Record<Horizon, Plan>> | null; trade?: Trade | null;
 }
 
 export interface LogRow {
   id: number; ticker: string; horizon: Horizon; made_at: string; official: boolean | number; base_price: number | null;
   p_up: number | null; range80: Range | null; target_date: string | null; model_version: string | null;
-  currency?: string | null; unit?: Unit;
+  currency?: string | null; unit?: Unit; label?: string | null;
+  result?: { status: 'scored' | 'no_price'; reason: string | null; price: number | null; ret: number | null; in80: number | null } | null;
 }
 export interface LogData { rows: LogRow[]; gaps: { date: string; reason: string }[] }
 
@@ -80,3 +81,29 @@ export interface SourceRow {
   permissions: Record<string, unknown> | null; terms_url: string | null; date_checked: string | null; note: string | null;
 }
 export interface SourcesData { sources: SourceRow[]; labeller: { ok: boolean; model: string | null; note: string | null } | null }
+
+export interface Trade {
+  held: { horizon: Horizon; shares: number; price: number; filled_at: string; lower: number; upper: number; exit_by: string; value: number; gain: number } | null;
+  waiting: { id: number; side: 'buy' | 'sell'; horizon: Horizon; amount: number | null; created_at: string; limit_price: number | null; valid_until: string | null } | null;
+  room: Partial<Record<Horizon, { amount: number; limit: string } | null>>;
+}
+export interface PortfolioData {
+  start: number; cash: number; equity: number; gain: number; gain_pct: number; costs_paid: number; auto_buy: boolean;
+  costs: Record<'UK' | 'US', number>; cost_defaults: Record<'UK' | 'US', number>; limits: { share: number; category: number; loss: number }; categories: Record<string, number>;
+  holdings: { ticker: string; name: string; category: string; horizon: Horizon; placed_by: string; shares: number; unit: Unit; bought_at: number; bought_on: string; price: number; price_time: string | null;
+    stale: boolean; value: number; weight: number; gain: number; lower: number; upper: number; exit_by: string; selling: boolean }[];
+  orders: { id: number; ticker: string; name: string; side: 'buy' | 'sell'; horizon: Horizon; placed_by: string; created_at: string; amount: number | null; limit_price: number | null; valid_until: string | null; reason: string; unit: Unit }[];
+  closed: { ticker: string; name: string; horizon: Horizon; placed_by: string; unit: Unit; bought_at: number; bought_on: string; sold_at: number; sold_on: string; why_bought: string; why_sold: string; costs: number; gain: number; gain_pct: number }[];
+  cancelled: { id: number; ticker: string; name: string; side: string; created_at: string; note: string | null }[];
+  history: { date: string; portfolio: number; tracker: number | null }[];
+}
+export interface Versus { brier: number | null; gap: number; se: number | null; t: number | null; recent_gap: number; days: number }
+export interface CalBin { from: number; to: number; n: number; said: number | null; rose: number | null; likely: [number, number] | null }
+export interface RecordRow {
+  n: number; days: number; needed: number; n_effective: number; progress: number; ic: number | null; ic_se: number | null; ic_t: number | null; ic_days: number; ic_used: number;
+  warning: boolean; level: string; waiting: number; no_price: number;
+  rose?: number; hits?: number; misses?: number; brier?: number; coin?: Versus | null; own_rate?: Versus | null; coverage?: Record<'50' | '80' | '95', number>;
+  calibration?: CalBin[]; strong?: { n: number; share_after_cost: number | null; index_after_cost: number | null };
+}
+export interface RecordData { horizons: Record<Horizon, RecordRow>; saved: number; first: string | null; prior: number }
+export interface AlertsData { alerts: { id: number; created_at: string; kind: string; ticker: string | null; text: string; seen: boolean }[]; unseen: number }

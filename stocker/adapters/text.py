@@ -83,6 +83,7 @@ def safe_url(url) -> str | None:
 
 # Ordinary phrases that contain a company's name. Checked against the text just after or before the match.
 _NOT_AFTER = {
+    "AMD": r"\s*\d[\d,.]*\s*(?i:million|billion|bn|mn)\b",
     "Shell": r"[\s-]+(?i:compan(?:y|ies)|corporations?|firms?|entit(?:y|ies)|scripts?|shock(?:ed)?|casings?|games?|structures?|fire|egg|beach|life insurance)\b",
     "Amazon": r"[\s-]+(?i:rain ?forest|river|basin|jungle|forest|deforestation|delta|region|trib(?:e|es|al)|indigenous|wildfires?|fires|dieback)\b",
     "Alphabet": r"[\s-]+(?i:soup|letters?|agenc(?:y|ies)|city|songs?)\b",
@@ -90,10 +91,16 @@ _NOT_AFTER = {
     "BP": r"\s*(?i:monitors?|readings?|levels|medication|\d{2,3}/\d{2,3}|mmhg|control|cuffs?)\b",
 }
 _NOT_BEFORE = {
-    "Shell": r"(?i:taco|egg|turtle|sea|tortoise|mortar|artillery|tank|bomb|outer|hard|soft|empty|clam|snail|crab|nut)[\s-]+$",
+    "AMD": r"\d[\d,.]*\s*(?i:million|billion|bn|mn|m)?\s+$",  # Armenian drams
+    "Shell": r"(?i:mortal|taco|egg|turtle|sea|tortoise|mortar|artillery|tank|bomb|outer|hard|soft|empty|clam|snail|crab|nut)[\s-]+$",
     "BP": r"(?i:high|low|systolic|diastolic|your)\s+$",
 }
 _NOT_WITH = {"BP": r"(?i)blood pressure|hypertension|mmhg", "AMD": r"(?i)macular|\bwet AMD|\bdry AMD|retina|eye disease"}
+
+# A bank giving its opinion on another company is not news about the bank.
+_BROKER_AFTER = (r"(?:\s+Chase)?(?:'s)?\s+(?i:analysts?\b|strategists?\b|(?:downgrades|upgrades|reiterates|initiates)\b"
+                 r"|(?:cuts|raises|lifts|lowers|trims|hikes|sets|maintains|boosts)\s+(?:[\w&.'-]+\s+){0,4}(?:targets?|ratings?)\b)")
+_BROKER_BEFORE = r"(?i:downgraded|upgraded|(?:targets?|ratings?)\s+(?:cut|raised|lifted|lowered|trimmed|set))\s+(?:by|at)\s+$"
 
 
 @lru_cache(maxsize=256)
@@ -113,6 +120,8 @@ def match_tickers(text: str, shares: list[dict]) -> set[str]:
                 if a in _NOT_AFTER and re.match(_NOT_AFTER[a], text[m.end():]):
                     continue
                 if a in _NOT_BEFORE and re.search(_NOT_BEFORE[a], text[: m.start()]):
+                    continue
+                if s.get("category") == "banks" and (re.match(_BROKER_AFTER, text[m.end():]) or re.search(_BROKER_BEFORE, text[: m.start()])):
                     continue
                 found.add(s["id"])
                 break

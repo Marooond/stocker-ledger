@@ -1,91 +1,147 @@
-"""Headlines and links from GDELT's article list. It gives no tone per article, so none is recorded."""
+"""World news from GDELT's 15-minute files: headline, link, publisher, byline, time and GDELT's own tone score.
+
+Each file lists every English-language page GDELT read in that quarter hour. Only stories about our shares or topics are kept."""
 from __future__ import annotations
 
-import json
+import io
+import math
 import re
-from datetime import UTC, datetime
+import zipfile
+from datetime import UTC, datetime, timedelta
 
-from stocker.adapters.base import Ctx, SourceBusy, SourceError, Story, fetch
+from stocker import db, permissions
+from stocker.adapters.base import Ctx, SourceBusy, SourceError, SourceOff, Story, fetch
+from stocker.adapters.gdelt_search import tidy
 from stocker.adapters.text import clean_text, credibility, match_categories, match_tickers, safe_url
 
 KEY = "gdelt"
-URL = "https://api.gdeltproject.org/api/v2/doc/doc"
-MAX_QUERY = 240  # GDELT refuses long queries
+URL = "https://data.gdeltproject.org/gdeltv2/{}.gkg.csv.zip"
+STEP = timedelta(minutes=15)
+GIVE_UP = timedelta(hours=2)  # a file still absent after this is recorded as missing
+MAX_UNZIPPED = 150_000_000
+COLUMNS = 27
+_STAMP = "%Y%m%d%H%M%S"
+_TITLE = re.compile(r"<PAGE_TITLE>(.*?)</PAGE_TITLE>", re.S)
+_BYLINE = re.compile(r"<PAGE_AUTHORS>(.*?)</PAGE_AUTHORS>", re.S)
+_TIME = re.compile(r"<PAGE_PRECISEPUBTIMESTAMP>(\d{14})</PAGE_PRECISEPUBTIMESTAMP>")
+_URL_DATE = re.compile(r"/(20\d\d)(?:(?P<sep>[/-])(\d{1,2})(?P=sep)(\d{1,2})|(\d\d)(\d\d))(?!\d)")
+_BLOCKED_BYLINE = re.compile(r"\bBBC\b|\bGuardian\b|\bRNS\b|Regulatory News Service")
 
 
-def queries(ctx: Ctx) -> list[str]:
-    """Company names packed into as few OR queries as fit, then the world-news queries."""
-    s = ctx.source(KEY)
-    terms = [t for share in ctx.shares for t in s.get("search_terms", {}).get(share["id"], share["aliases"])]
-    suffix, packed, group = " sourcelang:english", [], []
-    for t in dict.fromkeys('"' + t.replace('"', "").replace("-", " ") + '"' for t in terms):
-        if group and len("(" + " OR ".join(group + [t]) + ")" + suffix) > MAX_QUERY:
-            packed.append(group)
-            group = []
-        group.append(t)
-    if group:
-        packed.append(group)
-    return ["(" + " OR ".join(g) + ")" + suffix if len(g) > 1 else g[0] + suffix for g in packed] + \
-           [q + suffix for q in s.get("world_queries", [])]
+def due_files(ctx: Ctx) -> list[str]:
+    """Files not handled yet, newest first, going back no further than catch_up_hours."""
+    now = ctx.now().astimezone(UTC)
+    newest = now.replace(minute=now.minute - now.minute % 15, second=0, microsecond=0)
+    n = int(float(ctx.source(KEY).get("catch_up_hours", 24)) * 4)
+    names = [(newest - i * STEP).strftime(_STAMP) for i in range(n)]
+    done = {r["name"] for r in ctx.conn.execute("SELECT name FROM gdelt_files WHERE name >= ?", (names[-1],))}
+    return [x for x in names if x not in done]
 
 
-def _tidy(title: str) -> str:
-    """GDELT puts spaces around punctuation; close them up."""
-    title = re.sub(r"\s+([,.;:!?%)])", r"\1", title)
-    title = re.sub(r"([($\u00a3])\s+", r"\1", title)
-    return re.sub(r"(\w) ?(['\u2019]) (s|t|re|ve|ll)\b", r"\1\2\3", title)
+def behind(ctx: Ctx) -> bool:
+    """Is there a file that should exist by now and has not been read?"""
+    cutoff = (ctx.now().astimezone(UTC) - 2 * STEP).strftime(_STAMP)
+    return any(x <= cutoff for x in due_files(ctx))
 
 
-def parse(body: str, ctx: Ctx) -> list[Story]:
-    body = body.strip()
-    if not body or body == "{}":
-        return []
-    if not body.startswith("{"):
-        raise SourceError("GDELT refused the search: " + clean_text(body, 120))
-    try:
-        data = json.loads(body, strict=False)
-    except ValueError:
-        try:  # it sometimes sends broken backslashes inside titles
-            data = json.loads(re.sub(r'\\(?!["\\/bfnrtu])', r"\\\\", body), strict=False)
-        except ValueError as e:
-            raise SourceError("The reply was not in the expected format") from e
-    articles = data.get("articles") if isinstance(data, dict) else None
-    if not isinstance(articles, list):
-        return []
-    out, table = [], ctx.cfg["sources"].get("credibility", {})
-    for a in articles:
-        if not isinstance(a, dict):
-            continue
-        title, url = _tidy(clean_text(a.get("title"), 300)), safe_url(a.get("url"))
-        if len(title) < 15 or not url:
-            continue
+def _when(record: list[str], extras: str, seen: datetime) -> datetime:
+    """The publisher's time if given. A page whose address carries an older date keeps that date, because GDELT re-reads old pages."""
+    if m := _TIME.search(extras):
         try:
-            when = datetime.strptime(a.get("seendate") or "", "%Y%m%dT%H%M%SZ").replace(tzinfo=UTC)
-        except (TypeError, ValueError):
-            when = None
-        tickers, categories = match_tickers(title, ctx.shares), match_categories(title)
-        if not tickers and (not categories or credibility(url, table) < 0.4):
-            continue  # general news only from publishers we rate
-        out.append(Story(source=KEY, source_story_id=url, title=title, url=url, published_at=when, tickers=tickers, categories=categories))
-    return out
+            return min(seen, datetime.strptime(m[1], _STAMP).replace(tzinfo=UTC))
+        except ValueError:
+            pass
+    if m := _URL_DATE.search(record[4]):
+        try:
+            end_of_day = datetime(int(m[1]), int(m[3] or m[5]), int(m[4] or m[6]), 23, 59, tzinfo=UTC)
+            if seen - end_of_day > timedelta(days=1):
+                return end_of_day
+        except ValueError:
+            pass
+    return seen
+
+
+def parse_line(line: str, ctx: Ctx) -> Story | None:
+    record = line.rstrip("\r").split("\t")
+    if len(record) != COLUMNS or record[2] != "1":  # 1 means a web page
+        return None
+    extras = record[-1]
+    m = _TITLE.search(extras)
+    title, url = tidy(clean_text(m[1], 300)) if m else "", safe_url(record[4])
+    if len(title) < 15 or not url:
+        return None
+    tickers, categories = match_tickers(title, ctx.shares), match_categories(title)
+    if not tickers and not categories:
+        return None
+    by = _BYLINE.search(extras)
+    byline = clean_text(by[1], 300) if by else ""
+    floor = max((float(v) for k, v in ctx.source(KEY).get("wire_credit", {}).items()
+                 if re.search(r"(?<!\w)" + re.escape(k) + r"(?!\w)", byline)), default=0.0)
+    if not tickers and max(floor, credibility(url, ctx.cfg["sources"].get("credibility", {}))) < 0.4:
+        return None  # general news only from publishers or agencies we rate
+    try:
+        seen = datetime.strptime(record[1], _STAMP).replace(tzinfo=UTC)
+    except ValueError:
+        return None
+    try:
+        tone = float(record[15].split(",")[0])
+    except ValueError:
+        tone = math.nan
+    # GDELT's own publisher column is checked as well as the link, so neither can hide a blocked publisher.
+    no_ai = bool(_BLOCKED_BYLINE.search(byline)) or permissions.blocked_domain(record[3])
+    return Story(source=KEY, source_story_id=url, title=title, url=url, published_at=_when(record, extras, seen), tickers=tickers,
+                 categories=categories, tone=round(tone, 2) if -100 <= tone <= 100 else None, min_credibility=floor, no_ai=no_ai)
+
+
+def parse(body: bytes, ctx: Ctx) -> list[Story]:
+    try:
+        with zipfile.ZipFile(io.BytesIO(body)) as z:
+            files = z.infolist()
+            if len(files) != 1:
+                raise SourceError("A GDELT file did not hold exactly one table")
+            with z.open(files[0]) as f:
+                raw = f.read(MAX_UNZIPPED + 1)  # the size written in the zip is not trusted
+    except (zipfile.BadZipFile, NotImplementedError, RuntimeError, EOFError, OSError) as e:
+        raise SourceError("A GDELT file was damaged") from e
+    if len(raw) > MAX_UNZIPPED:
+        raise SourceError("A GDELT file was too large")
+    lines = [x for x in raw.decode("utf-8", "replace").split("\n") if x]
+    if lines and not any(x.count("\t") == COLUMNS - 1 for x in lines[:50]):
+        raise SourceError("GDELT's file layout has changed")
+    return [s for x in lines if (s := parse_line(x, ctx))]
 
 
 def fetch_stories(ctx: Ctx) -> tuple[list[Story], list[str]]:
-    seen_before = ctx.conn.execute("SELECT 1 FROM stories WHERE source=? LIMIT 1", (KEY,)).fetchone()
-    stories, errors, worked = [], [], 0
-    for q in queries(ctx):
+    """Read the newest unread files. A file counts as read only once its stories are in the caller's hands."""
+    todo = due_files(ctx)[:int(ctx.source(KEY).get("files_per_pass", 8))]
+    stories, errors, handled, reached = [], [], [], not todo
+    for name in todo:
+        age = ctx.now().astimezone(UTC) - datetime.strptime(name, _STAMP).replace(tzinfo=UTC)
         try:
-            r = fetch(ctx, KEY, URL, params={"query": q, "mode": "artlist", "format": "json", "maxrecords": "250", "sort": "datedesc",
-                                             "timespan": "1d" if seen_before else "3d"})
-            stories += parse(r.text, ctx)
-            worked += 1
-        except SourceBusy as e:
+            r = fetch(ctx, KEY, URL.format(name), ok_statuses=(200, 404))
+            reached = True
+            if r.status_code == 404:
+                if age > GIVE_UP:
+                    handled.append((name, "missing", 0))
+                continue
+            got = parse(r.content, ctx)
+            stories += got
+            handled.append((name, "read", len(got)))
+        except (SourceBusy, SourceOff) as e:
             errors.append(str(e))
-            break  # keep what we have; the rest waits for the next round
+            break
         except SourceError as e:
             errors.append(str(e))
-            if not worked and len(errors) >= 2:
-                break
-    if not worked:
-        raise SourceError(errors[-1] if errors else "No searches to run")
+            if not reached:
+                break  # nothing answers, so stop asking
+            if age > GIVE_UP:
+                handled.append((name, "bad", 0))
+    if not reached or (errors and not any(h[1] == "read" for h in handled)):
+        raise SourceError(errors[-1])
+    if not any(h[1] == "read" for h in handled):  # files may simply have stopped, and that must not look healthy
+        last = ctx.conn.execute("SELECT MAX(name) FROM gdelt_files WHERE status='read'").fetchone()[0]
+        if not last or ctx.now() - datetime.strptime(last, _STAMP).replace(tzinfo=UTC) > GIVE_UP:
+            raise SourceError("GDELT has not published a new file for over two hours")
+    now = db.to_iso(ctx.now())
+    ctx.conn.executemany("INSERT OR REPLACE INTO gdelt_files VALUES(?,?,?,?)", [(n, now, s, k) for n, s, k in handled])
     return stories, list(dict.fromkeys(errors))

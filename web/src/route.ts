@@ -1,8 +1,8 @@
 import { useEffect, useState } from 'react';
 
-export type Page = 'front' | 'share' | 'log' | 'sources' | 'about' | 'portfolio' | 'record' | 'lab';
+export type Page = 'front' | 'share' | 'log' | 'sources' | 'about' | 'portfolio' | 'record' | 'lab' | 'alerts';
 export interface Route { page: Page; ticker?: string; cat?: string; share?: string; story?: string }
-const PAGES: Page[] = ['log', 'sources', 'about', 'portfolio', 'record', 'lab'];
+const PAGES: Page[] = ['log', 'sources', 'about', 'portfolio', 'record', 'lab', 'alerts'];
 
 /** Hash links, so the server only ever has to serve one page. */
 export function go(r: Route): string {
