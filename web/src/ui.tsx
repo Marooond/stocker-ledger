@@ -96,6 +96,9 @@ export const Ext = ({ url, children }: { url: string | null | undefined; childre
   return u ? <a href={u} target="_blank" rel="noopener noreferrer">{children}<span className="sr"> (opens in a new tab)</span></a> : <>{children}</>;
 };
 
+/** Who published the story, not the index that found it. */
+export const publisher = (s: Story) => s.domain?.replace(/^www\./, '') || s.source || 'the source';
+
 export function DirectionMark({ s }: { s: Story }) {
   if (!s.scored || !isNum(s.direction)) return <span className="dir">Not scored: {s.unscored_reason || 'no reason was given'}</span>;
   if (Math.abs(s.direction) < 0.05) return <span className="dir"><span aria-hidden="true">● </span>Neutral for the shares</span>;
@@ -114,7 +117,7 @@ export function StoryLine({ s, id }: { s: Story; id?: string }) {
   return (
     <li id={id} className="storyline">
       <span className="hl"><Ext url={s.url}>{s.title}</Ext></span>
-      <span className="meta">{s.source || s.domain || 'Source not given'}, {stamp(s.published_at, true) ?? 'time not given'}. <DirectionMark s={s} /></span>
+      <span className="meta">{publisher(s)}, {stamp(s.published_at, true) ?? 'time not given'}. <DirectionMark s={s} /></span>
     </li>
   );
 }

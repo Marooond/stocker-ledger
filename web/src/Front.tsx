@@ -2,7 +2,7 @@ import { useState } from 'react';
 import type { MiniForecast, Overview, ShareDetail, ShareRow, Story } from './types';
 import { useApi, type Loaded } from './api';
 import { chance, HORIZONS, HORIZON_LABEL, isNum, lean, money, stamp } from './format';
-import { Change, DirectionMark, ErrorBox, Ext, isBreaking, Loading, NA, Outdated, storyAge, Tabs, Term } from './ui';
+import { Change, DirectionMark, ErrorBox, Ext, isBreaking, Loading, NA, Outdated, storyAge, Tabs, Term, publisher } from './ui';
 import { PriceChart } from './PriceChart';
 import { go, type Route } from './route';
 
@@ -57,7 +57,7 @@ function NewsItem({ s, on, select, names }: { s: Story; on: boolean; select: () 
       <h3><button type="button" aria-pressed={on} onClick={select}>{s.title}</button></h3>
       {s.summary && <p className="dek">{s.summary}</p>}
       <p className="meta">
-        <Ext url={s.url}>Read at {s.source || s.domain || 'the source'}</Ext>, {storyAge(s)}{s.copies > 1 ? `, ${s.copies} reports of this event` : ''}
+        <Ext url={s.url}>Read at {publisher(s)}</Ext>, {storyAge(s)}{s.copies > 1 ? `, ${s.copies} reports of this event` : ''}
       </p>
       <p className="meta"><DirectionMark s={s} /></p>
       {s.tickers.length > 0
