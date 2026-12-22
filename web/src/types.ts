@@ -31,7 +31,7 @@ export interface Overview {
 
 export interface Story {
   id: string; title: string; summary: string | null; url: string | null; source: string | null; domain: string | null;
-  published_at: string | null; seen_at: string | null; tickers: string[]; categories: string[];
+  published_at: string | null; seen_at: string | null; tickers: string[]; affects?: string[] | null; categories: string[];
   direction: number | null; breaking: boolean; credibility: number | null; kind: string;
   scored: boolean; unscored_reason: string | null; copies: number; tone?: number | null;
 }

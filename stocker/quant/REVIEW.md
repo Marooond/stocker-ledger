@@ -112,10 +112,19 @@ Same author, same five roles, still not independent.
 - Automatic pretend buying is on by default and can be turned off. There is no code that can reach a broker's order service.
 - UK shares are bought in pounds and US shares in dollars at the latest exchange rate, so the portfolio carries currency risk.
 
+## Found by running it on live data, 22 December 2026
+
+| Problem | Effect | Fix |
+|---|---|---|
+| Yahoo had no closing price for the FTSE 100 fund on 18 and 21 December | UK shares could not be compared with the market, so their news was not scored | Compare with the FTSE 100 index itself |
+| News factors were used before 70% of the reading list was read | A view could rest on one story | They now wait, by test |
+| Training the range model used every processor core | The local AI slowed from seconds to minutes | One maths thread |
+| The AI misquoted a real AstraZeneca story, so it was rejected | An important story was lost | The AI answers with a line number and the app copies the line |
+| Filing notices say that a form was filed, not what it says | The AI spent time on nothing | They are shown but not sent |
+
 ## Disagreements
 
 | Question | Views | Recommendation |
 |---|---|---|
 | Score news before every story is read? | Statistician: wait for all. Banker: the top stories carry the information. | Use it at 70% of the shortlist by importance, and show what is waiting. |
 | Use boosted trees, which did best in 2024 to 2026? | Quant: they failed in the choosing years, so picking them now is hindsight. | Not used. Run them beside the current model in the Algorithm Lab. |
-

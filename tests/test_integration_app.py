@@ -226,3 +226,15 @@ def test_no_probability_is_extreme(svc):
         story(svc.conn, f"s{i}", "NVDA", NOW - timedelta(minutes=10 + i), label={})
     svc.rebuild(svc.conn)
     assert all(0.4 < f["p_up"] < 0.62 for p in svc.pages.values() for f in p["forecasts"])
+
+
+def test_a_story_that_names_a_share_but_affects_another_says_so(svc):
+    fill(svc.conn, svc.cfg)
+    sources_ok(svc.conn)
+    story(svc.conn, "both", "AZN", NOW - timedelta(hours=3), label={"tickers": ["AZN"], "category": "pharma", "direction": -1.0})
+    svc.conn.execute("INSERT INTO story_tickers VALUES('both','PFE')")
+    svc.conn.commit()
+    svc.rebuild(svc.conn)
+    got = {t: next(s for s in svc.pages[t]["stories"] if s["id"] == "both") for t in ("AZN", "PFE")}
+    assert (got["AZN"]["direction"], got["PFE"]["direction"]) == (-1.0, None)
+    assert "not about this share" in got["PFE"]["unscored_reason"]

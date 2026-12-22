@@ -147,7 +147,7 @@ export function PortfolioPage({ version, cats }: { version: number; cats: Map<st
             {p.orders.length > 0 && <><h3 className="gap">Waiting for the next price</h3>
               <ul className="plain">{p.orders.map(o => <li key={o.id}>{o.side === 'buy' ? `Buy ${pounds(o.amount!)} of ${o.name}, up to ${money(o.limit_price!, o.unit)}, until ${day(o.valid_until)}` : `Sell ${o.name}`}. {o.reason}. <button type="button" className="link" disabled={busy} onClick={() => run('/api/portfolio/cancel', { id: o.id }, 'Order cancelled.')}>Cancel<span className="sr"> the {o.name} order</span></button></li>)}</ul></>}
           </Block>
-          <Block title="Against simply buying the market">{p.history.length ? <Growth rows={p.history} /> : <p>The chart starts at the close of the day of your first pretend trade.</p>}</Block>
+          <Block title="Against simply buying the market">{p.history.length > 1 ? <Growth rows={p.history} /> : <p>The chart needs two finished trading days. It starts on the day of your first pretend trade.</p>}</Block>
           <div className="two">
             <Block title="Limits">
               <ul className="plain">

@@ -134,7 +134,7 @@ class Service:
             elif lab:
                 why = lab["reject_reason"] or "The label failed its checks"
             else:
-                why = "Waiting for the AI labeller" if may_send else "Shown only: this source is not sent to the AI"
+                why = "Waiting for the AI labeller" if may_send else "This source is not sent to the AI"
             strength = lab["relevance"] * best["credibility"] * lab["novelty"] * lab["materiality"] * abs(lab["direction"]) if ok else 0
             out.append({
                 "id": cid, "title": best["title"], "summary": best["summary"], "url": best["url"], "source": self._source_name(best["source"]),
@@ -143,7 +143,7 @@ class Service:
                 "categories": sorted(set().union(*(cat.get(r["id"], set()) for r in g))),
                 "direction": lab["direction"] if ok else None, "breaking": strength >= 0.2 and now - when < timedelta(hours=2),
                 "credibility": best["credibility"], "kind": best["kind"], "scored": ok, "unscored_reason": why, "copies": len(g),
-                "reason": lab["reason"] if ok else None, "tone": tone.get(best["id"]),
+                "affects": json.loads(lab["tickers"] or "[]") if ok else None, "reason": lab["reason"] if ok else None, "tone": tone.get(best["id"]),
                 "_when": when, "_label": lab if ok else None, "_waiting": lab is None and may_send, "_may_send": may_send})
         out.sort(key=lambda s: s["_when"], reverse=True)
         lists = shortlist.buckets((shortlist.Group(s["id"], s["_when"], s["credibility"], frozenset(s["tickers"]), frozenset(s["categories"]),
@@ -152,8 +152,8 @@ class Service:
         chosen = {gid for lst in lists.values() for gid, _ in lst}
         for s in out:
             if s["_waiting"] and s["id"] not in chosen:
-                s["unscored_reason"] = ("Shown only: a filing notice does not say what is in the document" if s["kind"] == "filing" else
-                                        "Shown only: the AI reads the most credible and recent stories first")
+                s["unscored_reason"] = ("A filing notice does not say what is in the document" if s["kind"] == "filing" else
+                                        "The AI reads the most credible and recent stories first")
         unread = {s["id"] for s in out if s["_waiting"]}
         self.unread = {k: shortlist.unread_share(lst, unread) for k, lst in lists.items()}
         return out
@@ -247,7 +247,8 @@ class Service:
                **dict.fromkeys(("price", "currency", "unit", "change_pct", "price_time", "delay_label", "grade", "forecasts", "suggestion",
                                 "price_reason", "forecast_reason", "source"))}
         own, mkt = self._prices(conn, ticker), self._prices(conn, bench)
-        mine = [s for s in stories if ticker in s["tickers"]]
+        mine = [s if not s["scored"] or ticker in s["affects"] else s | {"direction": None, "scored": False, "unscored_reason": "The AI judged that this is not about this share, so at most it counts as sector news"}
+                for s in stories if ticker in s["tickers"]]
         page = {"share": row, "made_at": db.to_iso(now), "model_version": self.model_version(),
                 **dict.fromkeys(("forecasts", "sentence", "cases", "strongest_objection", "would_change", "changed_since", "plan", "trade")),
                 "history": [{"date": d, "close": c} for d, c in self._prices(conn, ticker, "close").items()],
@@ -284,9 +285,10 @@ class Service:
         row["suggestion"] = {"label": plans[best]["label"], "horizon": best, "reason": plans[best]["reason"], "confidence": plans[best]["confidence"]["level"]}
         row["forecasts"] = {f["horizon"]: {"p_up": f["p_up"], "range80": f["ranges"]["80"], "mid": f["mid"]} for f in fc}
         ids = {i for f in fc for x in f["factors"] for i in x["story_ids"]}
+        named = {s["id"]: s for s in mine}
         shown = {s["id"] for s in mine[:60]} | ids
         page |= {"forecasts": fc, "plan": plans, "sentence": {f["horizon"]: combine.sentence(f["p_up"], f["horizon"]) for f in fc},
-                 "stories": [public(s) for s in stories if s["id"] in shown], "cases": {f["horizon"]: self._cases(f, stories) for f in fc},
+                 "stories": [public(named.get(s["id"], s)) for s in stories if s["id"] in shown], "cases": {f["horizon"]: self._cases(f, stories) for f in fc},
                  "strongest_objection": self._objection(fc), "would_change": self._would_change(share, fc),
                  "changed_since": self._changed(conn, ticker, fc, ids, stories), "trade": self._trade(book, ticker, fc, plans)}
         return page
@@ -468,7 +470,7 @@ class Service:
             indices.append({"id": b["id"], "name": b["name"], **{k: q.get(k) for k in ("price", "change_pct", "price_time", "delay_label", "stale", "reason")}})
         front = {"app_name": "The Stocker Ledger", "now": db.to_iso(now), "categories": [{"key": k, "label": v} for k, v in self.cfg["shares"]["categories"].items()],
                  "indices": indices, "lead_ticker": lead if pages[lead]["forecasts"] else None,
-                 "offline_gap": {"hours": self.gap_hours} if self.gap_hours else None,
+                 "offline_gap": {"hours": self.gap_hours} if self.gap_hours and self.gap_hours >= 1 else None,
                  "unseen_alerts": conn.execute("SELECT COUNT(*) FROM alerts WHERE seen=0").fetchone()[0],
                  "record_warnings": [h for h in HORIZONS if self.record[h]["warning"]], "shares": [p["share"] for p in pages.values()]}
         with self.lock:

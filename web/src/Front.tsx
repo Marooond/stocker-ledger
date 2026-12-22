@@ -61,14 +61,17 @@ function NewsItem({ s, on, select, names }: { s: Story; on: boolean; select: () 
       </p>
       <p className="meta"><DirectionMark s={s} /></p>
       {s.tickers.length > 0
-        ? <p className="tickers"><span className="sr">Affects </span>{s.tickers.map(t => <a key={t} href={go({ page: 'share', ticker: t })} title={names.get(t)}>{t}</a>)}</p>
+        ? <p className="tickers"><span className="sr">Names </span>{s.tickers.map(t => <a key={t} href={go({ page: 'share', ticker: t })} title={names.get(t)}>{t}</a>)}</p>
         : <p className="meta">No tracked share named</p>}
     </li>
   );
 }
 
+const PAGE = 20;
+
 export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Route; version: number }) {
   const [tab, setTab] = useState<'news' | 'forecasts'>('news');
+  const [shown, setShown] = useState(PAGE), [all, setAll] = useState(false);
   const { cat, share: sel, story } = route;
   const qs = new URLSearchParams();
   if (cat) qs.set('category', cat);
@@ -82,8 +85,9 @@ export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Rou
   const picked = o?.shares.find(s => s.ticker === sel) ?? null;
   const lead = picked ?? rows.find(s => s.ticker === o?.lead_ticker) ?? rows.find(s => s.forecasts) ?? rows[0];
   const stories = news.data?.stories ?? [];
+  const linked = stories.filter(s => s.scored || s.tickers.length > 0), list = all ? stories : linked, others = stories.length - linked.length;
   const active = stories.find(s => s.id === story);
-  const hit = new Set(active?.tickers ?? []);
+  const hit = new Set(active?.affects ?? active?.tickers ?? []);
   const catName = o?.categories.find(c => c.key === cat)?.label;
 
   return (
@@ -100,7 +104,9 @@ export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Rou
           {!news.data ? (news.error ? <ErrorBox what="News" message={news.error} retry={news.reload} /> : <Loading what="news" />)
             : stories.length === 0 ? <p className="quiet">No stories{picked ? ` about ${picked.name}` : ''}{catName ? ` in ${catName}` : ''} have been collected yet. Check the <a href={go({ page: 'sources' })}>sources page</a> to see whether every source is working.</p>
             : <><p className="quiet hint">Select a headline to highlight the shares it affects.</p>
-              <ul className={news.busy ? 'stories busy' : 'stories'}>{stories.map(s => <NewsItem key={s.id} s={s} names={names} on={s.id === story} select={() => set({ story: s.id === story ? undefined : s.id })} />)}</ul></>}
+              <ul className={news.busy ? 'stories busy' : 'stories'}>{list.slice(0, shown).map(s => <NewsItem key={s.id} s={s} names={names} on={s.id === story} select={() => set({ story: s.id === story ? undefined : s.id })} />)}</ul>
+              {list.length > shown ? <button type="button" className="btn" onClick={() => setShown(shown + PAGE)}>Show more news</button>
+                : !all && others > 0 && <button type="button" className="btn" onClick={() => { setAll(true); setShown(shown + PAGE); }}>Show {others} other {others === 1 ? 'story' : 'stories'} not linked to a share</button>}</>}
         </section>
         <div className="fc">
           {!o ? (ov.error ? <ErrorBox what="Forecasts" message={ov.error} retry={ov.reload} /> : <Loading what="forecasts" />) : (
@@ -109,7 +115,7 @@ export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Rou
               <section aria-labelledby="tbl-h">
                 <h2 id="tbl-h" className="sec">{catName ? `${catName} shares` : 'All shares'}</h2>
                 <p className="quiet" aria-live="polite">
-                  {active ? <><strong>{hit.size ? `This story affects ${[...hit].map(t => names.get(t) ?? t).join(', ')}.` : 'This story names no tracked share.'}</strong> <button type="button" className="link" onClick={() => set({ story: undefined })}>Clear</button></>
+                  {active ? <><strong>{hit.size ? `This story affects ${[...hit].map(t => names.get(t) ?? t).join(', ')}.` : 'This story affects no single tracked share.'}</strong> <button type="button" className="link" onClick={() => set({ story: undefined })}>Clear</button></>
                     : 'Select a share to show only its news. Forecast columns give the chance of rising, with the 80% range below.'}
                 </p>
                 {rows.length > 0 && rows.every(s => s.suggestion?.label === 'No view') && <p className="notice amber">There are no suggestions right now. {rows[0].suggestion?.reason} <a href={go({ page: 'sources' })}>See what is missing</a></p>}
