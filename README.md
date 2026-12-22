@@ -56,7 +56,7 @@ about 450 MB. Set `catch_up_hours` in `config/sources.json` to a smaller number 
 - The app's price factors showed a small real skill at 1 day in tests (0.027, where 0 is luck and 1 is perfect). That is too small to
   cover the cost of trading. The news factors have no test yet, only the track record you build by running the app.
 - The local AI is a small model and makes mistakes. The About page has its test result.
-- Dividends are left out of the pretend portfolio and of the trackers it is compared with.
+- Dividends are left out of the pretend portfolio and of the market line it is compared with.
 
 - The weights, half-lives, thresholds and skill setting are judgements. Nobody has shown that they predict share prices.
 - Yahoo prices are unofficial and for personal use only. They can stop without notice.

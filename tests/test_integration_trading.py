@@ -235,7 +235,7 @@ def run_days(svc, n=8, start="2026-12-16"):
     for _ in range(n):
         svc.clock = datetime(day.year, day.month, day.day, 22, 30, tzinfo=UTC)
         for r in svc.conn.execute("SELECT symbol, price FROM quotes").fetchall():
-            price(svc, r["symbol"], r["price"] * (1 + rnd.gauss(0, 0.015)), calendars.session_close_utc("UK" if r["symbol"] in ("ISF",) or svc.shares.get(r["symbol"], {}).get("market") == "UK" else "US", day))
+            price(svc, r["symbol"], r["price"] * (1 + rnd.gauss(0, 0.015)), calendars.session_close_utc("UK" if r["symbol"] in ("UKX",) or svc.shares.get(r["symbol"], {}).get("market") == "UK" else "US", day))
         close_day(svc, day.isoformat())
         sources_ok(svc.conn, svc.clock)
         svc.rebuild(svc.conn)
@@ -354,8 +354,8 @@ def test_the_portfolio_chart_values_each_day_and_the_tracker(ready):
     p = buy(ready, amount=400)
     close_day(ready, "2026-12-17")
     ready.clock = datetime(2026, 12, 18, 22, 30, tzinfo=UTC)
-    spy, isf = now_price(ready, "SPY"), now_price(ready, "ISF")
-    close_day(ready, "2026-12-18", {"NVDA": p["price"] * 1.1, "SPY": spy * 1.02, "ISF": isf})
+    spy, ftse = now_price(ready, "SPY"), now_price(ready, "UKX")
+    close_day(ready, "2026-12-18", {"NVDA": p["price"] * 1.1, "SPY": spy * 1.02, "UKX": ftse})
     first, second = ready.portfolio_page(ready.conn)["history"]
     assert first["portfolio"] == pytest.approx(10000 - p["cost"]) and second["portfolio"] == pytest.approx(10000 - 400 + (400 - p["cost"]) * 1.1)
     assert first["tracker"] == pytest.approx(5000 * 0.9945 + 5000 * 0.998) and second["tracker"] == pytest.approx(5000 * 0.9945 + 5000 * 0.998 * 1.02)

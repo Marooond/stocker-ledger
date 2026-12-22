@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import datetime
 
 # Judgements, not measured values.
-SIZE = {"share": 10, "filing": 2, "sector": 6, "world": 12}
+SIZE = {"share": 10, "sector": 6, "world": 12}
 HALF_LIFE_DAYS = 5.0
 MAX_WAITING = 0.3  # a news factor is used once at least 70% of its shortlist, by priority, has been read
 
@@ -28,12 +28,15 @@ def priority(g: Group, now: datetime) -> float:
 
 
 def buckets(groups: Iterable[Group], now: datetime) -> dict[str, list[tuple[str, float]]]:
-    """{"share:NVDA": [(group id, priority), ...]}, best first. A group naming a company is not general sector or world news."""
+    """{"share:NVDA": [(group id, priority), ...]}, best first. A group naming a company is not general sector or world news.
+    Filing notices are left out: the free index says that a form was filed, not what it says."""
     found: dict[str, list[tuple[str, float]]] = {}
     for g in groups:
+        if g.filing:
+            continue
         p = priority(g, now)
         if g.tickers:
-            keys = [("filing:" if g.filing else "share:") + t for t in g.tickers]
+            keys = ["share:" + t for t in g.tickers]
         else:
             keys = ["world" if c == "world" else "sector:" + c for c in g.categories]
         for k in keys:

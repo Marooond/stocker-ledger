@@ -152,7 +152,8 @@ class Service:
         chosen = {gid for lst in lists.values() for gid, _ in lst}
         for s in out:
             if s["_waiting"] and s["id"] not in chosen:
-                s["unscored_reason"] = "Shown only: the AI reads the most credible and recent stories first"
+                s["unscored_reason"] = ("Shown only: a filing notice does not say what is in the document" if s["kind"] == "filing" else
+                                        "Shown only: the AI reads the most credible and recent stories first")
         unread = {s["id"] for s in out if s["_waiting"]}
         self.unread = {k: shortlist.unread_share(lst, unread) for k, lst in lists.items()}
         return out

@@ -202,3 +202,11 @@ def test_rejected_labels_are_retried_only_by_a_new_model(conn, stub):
     run(conn, stub), run(conn, stub)
     assert len(stub.bodies) == 1
     assert labeller.pending(conn, "new/p1", NOW) == ["s1"]
+
+
+def test_the_model_can_only_quote_the_story():
+    text = "AstraZeneca halts trials\nThe drug failed. Shares fell 4% after the news! No."
+    quotes = labeller._quotes(text)
+    assert quotes == ["AstraZeneca halts trials", "The drug failed.", "Shares fell 4% after the news!"]
+    assert labeller._schema(["pharma"], ["AZN"], quotes)["properties"]["evidence_quote"] == {"type": "string", "enum": quotes}
+    assert labeller._quotes("Up") == ["Up"]  # too short: the label will be refused

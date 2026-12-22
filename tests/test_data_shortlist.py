@@ -22,9 +22,9 @@ def test_each_list_is_served_in_turn():
     assert set(shortlist.queue(stories, NOW)[:3]) == {"n0", "b", "w"}
 
 
-def test_a_company_story_is_not_sector_or_world_news_and_filings_have_their_own_places():
+def test_a_company_story_is_not_sector_or_world_news_and_filings_are_left_out():
     got = shortlist.buckets([g("a", tickers=["BP"], cats=["energy", "world"]), g("f", cred=1.0, tickers=["BP"], filing=True), g("s", cats=["energy"])], NOW)
-    assert {k: [i for i, _ in v] for k, v in got.items()} == {"share:BP": ["a"], "filing:BP": ["f"], "sector:energy": ["s"]}
+    assert {k: [i for i, _ in v] for k, v in got.items()} == {"share:BP": ["a"], "sector:energy": ["s"]}
 
 
 def test_unread_share_is_weighted_by_priority():

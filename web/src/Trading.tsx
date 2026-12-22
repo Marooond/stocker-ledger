@@ -79,7 +79,7 @@ function Growth({ rows }: { rows: PortfolioData['history'] }) {
   const move = (x: number) => { const b = box.current!.getBoundingClientRect(); setAt(Math.max(0, Math.min(rows.length - 1, Math.round(((x - b.left) / b.width * W - L) / (W - L - R) * (rows.length - 1))))); };
   return (
     <figure className="growth">
-      <p className="readout num" aria-live="polite">{day(r.date)}: portfolio <strong>{pounds(r.portfolio)}</strong>, trackers <strong>{isNum(r.tracker) ? pounds(r.tracker) : 'not available'}</strong></p>
+      <p className="readout num" aria-live="polite">{day(r.date)}: portfolio <strong>{pounds(r.portfolio)}</strong>, the market <strong>{isNum(r.tracker) ? pounds(r.tracker) : 'not available'}</strong></p>
       <div className="scroll-x" tabIndex={0} role="group" aria-label="Portfolio value chart. Use the left and right arrow keys to read each day."
         onKeyDown={e => { const j = e.key === 'ArrowLeft' ? i - 1 : e.key === 'ArrowRight' ? i + 1 : -1; if (j >= 0 && j < rows.length) { e.preventDefault(); setAt(j); } }}>
         <svg ref={box} viewBox={`0 0 ${W} ${H}`} aria-hidden="true" onPointerMove={e => move(e.clientX)} onPointerLeave={() => setAt(null)}>
@@ -88,11 +88,11 @@ function Growth({ rows }: { rows: PortfolioData['history'] }) {
           <path d={path('tracker')} fill="none" stroke={BLUE} strokeWidth="2" strokeDasharray="7 4" /><path d={path('portfolio')} fill="none" stroke="#121212" strokeWidth="3" />
           <line x1={X(i)} x2={X(i)} y1={T} y2={H - B} stroke="#5a5a5a" /><circle cx={X(i)} cy={Y(r.portfolio)} r="5" fill="#121212" stroke="#fff" strokeWidth="2" />{isNum(r.tracker) && <circle cx={X(i)} cy={Y(r.tracker)} r="5" fill={BLUE} stroke="#fff" strokeWidth="2" />}
           <text x={W - R + 12} y={yp} className="end">Portfolio<tspan x={W - R + 12} dy="16">{pounds(last.portfolio)}</tspan></text>
-          {yt !== null && <text x={W - R + 12} y={yt} className="end">Trackers<tspan x={W - R + 12} dy="16">{pounds(last.tracker!)}</tspan></text>}
+          {yt !== null && <text x={W - R + 12} y={yt} className="end">The market<tspan x={W - R + 12} dy="16">{pounds(last.tracker!)}</tspan></text>}
         </svg>
       </div>
-      <p className="quiet">Solid black: your pretend portfolio. Dashed blue: the same £10,000 split equally between the S&P 500 and FTSE 100 trackers on the day of the first trade, with buying costs. In pounds, at daily closing prices. Dividends are left out of both. The scale does not start at zero.</p>
-      <details><summary>View chart as a table</summary><div className="scroll" tabIndex={0} role="region" aria-label="Portfolio value table"><table className="data"><thead><tr><th scope="col">Day</th><th scope="col">Portfolio</th><th scope="col">Trackers</th></tr></thead>
+      <p className="quiet">Solid black: your pretend portfolio. Dashed blue: the same £10,000 split equally between an S&P 500 tracker and the FTSE 100 index on the day of the first trade, with buying costs. In pounds, at daily closing prices. Dividends are left out of both. The scale does not start at zero.</p>
+      <details><summary>View chart as a table</summary><div className="scroll" tabIndex={0} role="region" aria-label="Portfolio value table"><table className="data"><thead><tr><th scope="col">Day</th><th scope="col">Portfolio</th><th scope="col">The market</th></tr></thead>
         <tbody>{[...rows].reverse().map(x => <tr key={x.date}><th scope="row">{day(x.date)}</th><td>{pounds(x.portfolio)}</td><td>{isNum(x.tracker) ? pounds(x.tracker) : 'Not available'}</td></tr>)}</tbody></table></div></details>
     </figure>
   );
@@ -211,7 +211,7 @@ function Score({ r, h }: { r: RecordRow; h: Horizon }) {
       <table className="data"><caption><Term k="brier">Brier score</Term>, where lower is better</caption><tbody>
         <tr><th scope="row">This app</th><td><strong>{plain(r.brier!, 4)}</strong></td></tr><tr><th scope="row">Always saying 50%</th><td>{verdict(r.coin!)}</td></tr><tr><th scope="row">The share's own past rate of rising</th><td>{verdict(r.own_rate!)}</td></tr></tbody></table>
       <h3 className="gap">Would strong signals have beaten the index?</h3>
-      {r.strong!.n ? <p>{r.strong!.n} forecasts had a signal of 0.5 or more. Those shares returned <strong className="num">{signedPct(100 * r.strong!.share_after_cost!)}</strong> on average after costs. The index tracker returned <strong className="num">{isNum(r.strong!.index_after_cost) ? signedPct(100 * r.strong!.index_after_cost) : 'an unknown amount'}</strong> over the same days, also after costs.</p>
+      {r.strong!.n ? <p>{r.strong!.n} forecasts had a signal of 0.5 or more. Those shares returned <strong className="num">{signedPct(100 * r.strong!.share_after_cost!)}</strong> on average after costs. The index returned <strong className="num">{isNum(r.strong!.index_after_cost) ? signedPct(100 * r.strong!.index_after_cost) : 'an unknown amount'}</strong> over the same days, also after costs.</p>
         : <p>No finished forecast had a signal of 0.5 or more, so there is nothing to compare yet.</p>}
       </div><div>
       <h3 className="gap"><Term k="cal">Calibration</Term></h3><Calibration bins={r.calibration!} />

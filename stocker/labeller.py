@@ -16,7 +16,7 @@ from stocker import db, permissions, shortlist
 
 KEY = "labeller"
 OLLAMA_URL = "http://127.0.0.1:11434"
-PROMPT_VERSION = "p3"
+PROMPT_VERSION = "p4"
 NO_DRIVER = "No driver: shown but not scored"
 EVENT_TYPES = ("earnings", "guidance", "merger", "regulation_legal", "management", "product", "funding_dividend", "central_bank_rates",
                "sector", "conflict", "sanctions_tariffs", "energy_supply", "rumour")
@@ -44,7 +44,7 @@ Fill the fields in this order:
 - size: how much company value could move: none, small (under 1%), medium (1 to 4%) or large (over 4%). Most news is none or small.
 - directness: main (the story is about them), partly, or passing.
 - freshness: new, update (more on a known story) or old (opinion, history, review).
-- evidence_quote: 3 to 15 words copied exactly from the story.
+- evidence_quote: the headline or sentence that shows this, copied exactly.
 Examples, shortened:
 "Acme Corp shares fall as Zenbank downgrades it", candidate Zenbank: tickers [], driver none, effect neither, size none.
 "Acme wins approval for its asthma drug", candidate Acme: tickers [Acme], driver sales, effect good, size medium.
@@ -74,13 +74,20 @@ def addresses_ai(text: str) -> bool:
     return bool(_INJECTION.search(text))
 
 
-def _schema(categories: list[str], candidates: list[str]) -> dict:
+def _quotes(text: str) -> list[str]:
+    """The headline and the sentences of the summary. The model picks one as its evidence, so it cannot misquote."""
+    head, _, rest = text.partition("\n")
+    parts = [p.strip() for p in (head, *re.split(r"(?<=[.!?])\s+", rest))]
+    return list(dict.fromkeys(p for p in parts if 8 <= len(p) <= 600))[:8] or [head]
+
+
+def _schema(categories: list[str], candidates: list[str], quotes: list[str]) -> dict:
     def one_of(options):
         return {"type": "string", "enum": list(options)}
     tickers = {"type": "array", "maxItems": len(candidates), "items": one_of(candidates) if candidates else {"type": "string"}}
     return {"type": "object", "additionalProperties": False, "required": list(FIELDS), "properties": {
         "reason": {"type": "string", "maxLength": 200}, "tickers": tickers, "category": one_of([*categories, "none"]), "event_type": one_of(EVENT_TYPES),
-        "driver": one_of(DRIVERS), **{k: one_of(v) for k, v in WORDS.items()}, "evidence_quote": {"type": "string", "maxLength": 200}}}
+        "driver": one_of(DRIVERS), **{k: one_of(v) for k, v in WORDS.items()}, "evidence_quote": one_of(quotes)}}
 
 
 def _bad_constant(name: str):
@@ -151,7 +158,7 @@ def _ask(client: httpx.Client, base: str, model: str, story: sqlite3.Row, candid
         raise NotSent
     data = json.dumps({"text": story_text(story)}, ensure_ascii=False).replace("<", "\\u003c")
     listing = ", ".join(f"{t} ({names[t]})" for t in candidates) or "none"
-    body = {"model": model, "stream": False, "format": _schema(categories, candidates), "options": {"temperature": 0, "seed": 1},
+    body = {"model": model, "stream": False, "format": _schema(categories, candidates, _quotes(story_text(story))), "options": {"temperature": 0, "seed": 1},
             "messages": [{"role": "system", "content": SYSTEM},
                          {"role": "user", "content": f"Candidate tickers: {listing}\nCategories: {', '.join(categories)}\n<story_data>\n{data}\n</story_data>"}]}
     r = client.post(base + "/api/chat", json=body, timeout=180)

@@ -39,7 +39,7 @@ def ewma(v, decay=0.94, warm=60):
 
 def panel(folder):
     vd, v = load(folder / "VIX.json"); rows = []
-    shares = [p for p in sorted(folder.glob("*.json")) if p.stem not in ("VIX", "SPY", "ISF")]
+    shares = [p for p in sorted(folder.glob("*.json")) if p.stem not in ("VIX", "SPY", "ISF", "UKX")]
     for i, p in enumerate(shares):
         d, (o, h, l, c, adj) = load(p)
         r, rv = daily_variance(o, h, l, c); d = d[1:]             # price return, matching a price range

@@ -19,6 +19,6 @@
 {"id":"BP","name":"BP","market":"UK","category":"energy","yahoo":"BP.L","aliases":["BP"]},
 {"id":"BA","name":"BAE Systems","market":"UK","category":"defence","yahoo":"BA.L","aliases":["BAE Systems"]},
 {"id":"HSBA","name":"HSBC","market":"UK","category":"banks","yahoo":"HSBA.L","aliases":["HSBC"]}],
-"benchmarks":{"US":{"id":"SPY","name":"S&P 500 tracker (SPY)","yahoo":"SPY","alpaca":"SPY"},"UK":{"id":"ISF","name":"FTSE 100 tracker (ISF)","yahoo":"ISF.L"}},
+"benchmarks":{"US":{"id":"SPY","name":"S&P 500 tracker (SPY)","yahoo":"SPY","alpaca":"SPY"},"UK":{"id":"UKX","name":"FTSE 100 index","yahoo":"^FTSE"}},
 "macro":{"rates":{"id":"TNX","name":"US 10-year yield","yahoo":"^TNX"},"oil":{"id":"BRENT","name":"Brent crude","yahoo":"BZ=F"},"copper":{"id":"COPPER","name":"Copper","yahoo":"HG=F"},"gold":{"id":"GOLD","name":"Gold","yahoo":"GC=F"},"sterling":{"id":"GBPUSD","name":"Pound in dollars","yahoo":"GBPUSD=X"}},
 "categories":{"ai_chips":"AI and chips","pharma":"Pharma","materials":"Materials","energy":"Energy","defence":"Defence","banks":"Banks","consumer":"Consumer"}}

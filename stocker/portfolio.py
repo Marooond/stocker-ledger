@@ -253,7 +253,7 @@ class Book:
 
 
 def history(conn, shares: dict, bench: dict, fx_symbol: str, costs: dict[str, float], now: datetime) -> list[dict]:
-    """The portfolio at each finished day since the first purchase, beside the same £10,000 split between the two index trackers."""
+    """The portfolio at each finished day since the first purchase, beside the same £10,000 split between an S&P 500 tracker and the FTSE 100 index."""
     fills = [dict(r) for r in conn.execute("SELECT * FROM orders WHERE status='filled' ORDER BY filled_at, id")]
     if not fills:
         return []
