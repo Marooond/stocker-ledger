@@ -205,8 +205,12 @@ class Service:
         for key, items in buckets.items():
             items = events.distinct(items)
             ev = events.geo_events(items, cat, self.geo) if key == "geopolitics" else [e for e, _ in items]
-            st = "not_labelled" if status == "ok" and unread[key] > shortlist.MAX_WAITING else status
             out[key] = {}
+            if unread[key] > shortlist.MAX_WAITING:  # half a picture could point the wrong way
+                gap = FactorScore(None, f"Not available yet: the AI has read {100 * (1 - unread[key]):.0f}% of the stories on its list, and needs {100 * (1 - shortlist.MAX_WAITING):.0f}%",
+                                  details={"status": "not_labelled"})
+                out[key] = dict.fromkeys(HORIZONS, gap)
+                continue
             for h in HORIZONS:
                 used, car = events.recent_events(ev, h, self.model), None
                 if used and b is not None and mkt_quote:
@@ -215,7 +219,7 @@ class Service:
                         car = factors.car_since(before(own, t0), quote["price"], before(mkt, t0), mkt_quote["price"], b)
                     except NotAvailable:
                         pass
-                out[key][h] = events.news_factor(ev, car, h, self.model, status=st, label=NAMES[key], sigma_d=sigma)
+                out[key][h] = events.news_factor(ev, car, h, self.model, status=status, label=NAMES[key], sigma_d=sigma)
         return out
 
     def _attention(self, conn, ticker: str, now: datetime) -> float | None:

@@ -102,6 +102,20 @@ def test_forecast_cannot_use_a_story_or_label_from_later(svc):
     assert "late" not in {s["id"] for s in svc.news}
 
 
+def test_news_waits_until_most_of_the_shortlist_is_read(svc):
+    fill(svc.conn, svc.cfg)
+    sources_ok(svc.conn)
+    when = NOW - timedelta(hours=3)
+    for i in range(3):
+        story(svc.conn, f"s{i}", "NVDA", when, label={"event_type": f"type{i}"} if i < 2 else None)
+    svc.rebuild(svc.conn)
+    f = factor(svc, "NVDA", "company_news")
+    assert f["z"] is None and "has read 67%" in f["reason"]  # two of three equal stories is below the 70% needed
+    story(svc.conn, "s3", "NVDA", when, label={"event_type": "type3"})
+    svc.rebuild(svc.conn)
+    assert factor(svc, "NVDA", "company_news")["z"] > 0
+
+
 def test_war_news_helps_defence_and_hurts_chips(svc):
     fill(svc.conn, svc.cfg)
     sources_ok(svc.conn)
