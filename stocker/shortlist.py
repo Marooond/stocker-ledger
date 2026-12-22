@@ -38,7 +38,7 @@ def buckets(groups: Iterable[Group], now: datetime) -> dict[str, list[tuple[str,
         if g.tickers:
             keys = ["share:" + t for t in g.tickers]
         else:
-            keys = ["world" if c == "world" else "sector:" + c for c in g.categories]
+            keys = ["world" if c == "world" else "sector:" + c for c in g.categories if c != "economy"]  # that factor uses rates and prices, not news
         for k in keys:
             found.setdefault(k, []).append((g.id, p))
     return {k: sorted(v, key=lambda x: (-x[1], x[0]))[:SIZE[k.partition(":")[0]]] for k, v in sorted(found.items())}

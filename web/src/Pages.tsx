@@ -148,7 +148,7 @@ export function AboutPage() {
           </ul>
         </section>
         <section className="block"><h2>How well the AI reads news</h2>
-          <p>The free AI model was tested on 16 real headlines it had not been tuned on, marked by hand beforehand. Of the 10 that mattered to a share or the market, it got the direction right on 8, missed 2 and got none backwards. It correctly gave little or no score to 5 of the 6 that did not matter. This is a small test, and the marks were made by the app&rsquo;s own author.</p>
+          <p>The free AI model was tested on 16 real headlines it had not been tuned on, marked by hand beforehand. Of the 10 that mattered to a share or the market, it got the direction right on 6, missed 4 and got none backwards. Small changes to the wording of its instructions moved that between 6 and 8. It correctly gave little or no score to 5 of the 6 that did not matter. This is a small test, and the marks were made by the app&rsquo;s own author.</p>
           <p>The most credible and recent stories are read first. A news factor counts once at least 70% of its shortlist, by importance, has been read. Until then the forecast page says how much is waiting. Several headlines about one event count once.</p>
         </section>
         <section className="block"><h2>Pretend trades</h2>

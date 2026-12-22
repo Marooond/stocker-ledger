@@ -23,7 +23,7 @@ def test_each_list_is_served_in_turn():
 
 
 def test_a_company_story_is_not_sector_or_world_news_and_filings_are_left_out():
-    got = shortlist.buckets([g("a", tickers=["BP"], cats=["energy", "world"]), g("f", cred=1.0, tickers=["BP"], filing=True), g("s", cats=["energy"])], NOW)
+    got = shortlist.buckets([g("a", tickers=["BP"], cats=["energy", "world"]), g("f", cred=1.0, tickers=["BP"], filing=True), g("s", cats=["energy", "economy"])], NOW)
     assert {k: [i for i, _ in v] for k, v in got.items()} == {"share:BP": ["a"], "sector:energy": ["s"]}
 
 

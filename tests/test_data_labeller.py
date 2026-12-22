@@ -8,7 +8,7 @@ from test_data_helpers import NOW, add_story, make_cfg, status, write_sources
 from stocker import db, labeller, refresh
 
 GOOD = {"tickers": ["NVDA"], "category": "ai_chips", "event_type": "guidance", "effect": "good", "directness": "main", "freshness": "new", "size": "medium",
-        "driver": "sales", "reason": "The company expects higher sales.", "evidence_quote": "raises its revenue forecast"}
+        "driver": "sales", "reason": "The company expects higher sales.", "evidence": "1"}
 MODEL = "test-model:latest"
 
 
@@ -80,8 +80,8 @@ def test_good_label_is_stored_once(conn, stub):
     ({"effect": 1.5}, "Unknown effect"), ({"size": "huge"}, "Unknown size"), ({"directness": ["main"]}, "Unknown directness"),
     ({"freshness": True}, "Unknown freshness"), ({"direction": 1}, "unexpected fields"), ({"tickers": ["TSLA"]}, "Unknown ticker"), ({"tickers": ["XOM"]}, "does not name"), ({"tickers": "NVDA"}, "not a list"),
     ({"event_type": "party"}, "Unknown event_type"), ({"driver": "vibes"}, "Unknown driver"), ({"category": "crypto"}, "Unknown category"),
-    ({"evidence_quote": "raises its Revenue forecast"}, "word for word"), ({"evidence_quote": "profits doubled overnight"}, "word for word"), ({"evidence_quote": ""}, "empty"),
-    ({"evidence_quote": "a"}, "word for word"), ({"reason": "Shares will rise 80 percent."}, "number that is not in the story"), ({"reason": "<b>x</b>"}, "markup"),
+    ({"evidence": "9"}, "not a line"), ({"evidence": "0"}, "not a line"), ({"evidence": 1}, "not a line"), ({"evidence_quote": "x"}, "unexpected fields"),
+    ({"evidence": ""}, "not a line"), ({"reason": " "}, "empty"), ({"reason": "Shares will rise 80 percent."}, "number that is not in the story"), ({"reason": "<b>x</b>"}, "markup"),
     ({"price_target": 200}, "unexpected fields"), ({"tickers": [], "category": "none"}, "Affects none")])
 def test_bad_labels_are_rejected_not_repaired(conn, stub, change, why):
     add_story(conn)
@@ -125,7 +125,7 @@ def test_world_news_needs_no_share_or_industry(conn, stub):
     add_story(conn, title="Ceasefire talks stall as fighting spreads", tickers=())
     conn.execute("INSERT INTO story_categories VALUES('s1','world')")
     conn.commit()
-    stub.reply = {**GOOD, "tickers": [], "category": "none", "event_type": "conflict", "effect": "bad", "driver": "risk", "evidence_quote": "talks stall as fighting"}
+    stub.reply = {**GOOD, "tickers": [], "category": "none", "event_type": "conflict", "effect": "bad", "driver": "risk"}
     run(conn, stub)
     assert (label(conn)["status"], label(conn)["direction"], label(conn)["category"]) == ("ok", -0.5, None)
 
@@ -204,9 +204,11 @@ def test_rejected_labels_are_retried_only_by_a_new_model(conn, stub):
     assert labeller.pending(conn, "new/p1", NOW) == ["s1"]
 
 
-def test_the_model_can_only_quote_the_story():
-    text = "AstraZeneca halts trials\nThe drug failed. Shares fell 4% after the news! No."
-    quotes = labeller._quotes(text)
-    assert quotes == ["AstraZeneca halts trials", "The drug failed.", "Shares fell 4% after the news!"]
-    assert labeller._schema(["pharma"], ["AZN"], quotes)["properties"]["evidence_quote"] == {"type": "string", "enum": quotes}
-    assert labeller._quotes("Up") == ["Up"]  # too short: the label will be refused
+def test_evidence_is_a_line_of_the_story_and_story_words_stay_out_of_the_answer_format():
+    text = 'AstraZeneca halts trials of "wonder" drug\nThe drug failed. Shares fell 4% after the news! No.'
+    lines = labeller._lines(text)
+    assert lines == ['AstraZeneca halts trials of "wonder" drug', "The drug failed.", "Shares fell 4% after the news!"]
+    schema = labeller._schema(["pharma"], ["AZN"], len(lines))
+    assert schema["properties"]["evidence"]["enum"] == ["1", "2", "3"] and "wonder" not in json.dumps(schema)
+    got = labeller.validate(json.dumps({**GOOD, "tickers": ["AZN"], "evidence": "3"}), text, known={"AZN"}, candidates={"AZN"}, categories={"ai_chips"})
+    assert got["evidence_quote"] == "Shares fell 4% after the news!"
