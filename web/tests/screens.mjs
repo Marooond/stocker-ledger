@@ -62,7 +62,7 @@ for (const w of [1440, 820, 390]) {
   await p.locator('section:has(#cost-h) .fields input').nth(0).fill('2000'); await p.locator('section:has(#cost-h) .fields input').nth(2).fill('5');
   check((await p.locator('.sums').innerText()).includes('£22.00'), 'cost sum: 0.6% of 2000 + 2 x 5 = 22');
   await p.locator('section:has(#cost-h) .fields input').nth(0).fill('abc'); check(await p.getByText('Enter an amount above 0').isVisible(), 'bad amount explained');
-  await p.locator('.chart-box').focus(); await p.keyboard.press('ArrowLeft'); check(/20\d\d/.test(await p.locator('.readout').innerText()), 'chart reads by keyboard');
+  await p.locator('.chart-box').focus(); await p.keyboard.press('ArrowLeft'); check(/20\d\d/.test(await p.locator('.chart .readout').innerText()), 'chart reads by keyboard');
   await p.locator('.plabel button').first().focus(); check(await p.locator('.tip.open').isVisible(), 'tooltip opens on focus'); await p.keyboard.press('Escape'); check(await p.locator('.tip.open').count() === 0, 'Escape closes tooltip');
   await p.getByRole('tab', { name: 'Day' }).focus(); await p.keyboard.press('ArrowRight'); check(await p.getByRole('tab', { name: 'Week' }).getAttribute('aria-selected') === 'true', 'tabs work by arrow keys');
   await p.goto('about:blank'); await p.goto(base + '?demo=1#/share/DEMOA'); await p.waitForTimeout(900);
@@ -71,6 +71,25 @@ for (const w of [1440, 820, 390]) {
   await p.goto('about:blank'); await p.goto(base + '?demo=1#/'); await p.waitForTimeout(700); const heads = await p.locator('.shares .group').count(); await p.getByLabel('Show first').selectOption('move');
   check(heads === 7 && await p.locator('.shares .group').count() === 0 && (await p.locator('.shares .pick').first().innerText()) === 'Dummy Medicines', 'shares can be sorted by today\'s move');
   check(t.includes('Practice tool. Forecasts are often wrong. Not financial advice.'), 'footer');
+}
+{ // forecasting methods, past forecasts and the last visit
+  const p = await page(1440), D = '?demo=1#/';
+  const open = async u => { await p.goto('about:blank'); await p.goto(base + D + u); await p.waitForTimeout(800); };
+  await open(''); let t = await text(p);
+  check(t.includes('111 news events have arrived') && t.includes('inside the 80% range for 9 of them') && t.includes('4 stories are waiting'), 'front page says what changed and whether it is up to date');
+  const cell = () => p.locator('.shares tbody tr:not(.group)').first().locator('td').nth(3).innerText(), sug = () => p.locator('.shares .sug').first().innerText();
+  const a = await cell(), s = await sug(); await p.getByLabel('Forecasting method').selectOption('riskmetrics'); await p.waitForTimeout(300);
+  check(await cell() !== a && await sug() === s && (await text(p)).includes('still use the app'), 'another method changes the forecasts, never the suggestion');
+  await shot(p, 'front-method-1440', D); check(await p.getByLabel('Forecasting method').inputValue() === 'riskmetrics', 'the chosen method is remembered');
+  await open('share/DEMOA'); t = await text(p);
+  check(t.includes('Three forecasts, using RiskMetrics') && await p.locator('.compare tbody tr').count() === 10, 'share page follows the method and lists all ten');
+  const before = await p.locator('.pbig').nth(1).innerText(); await p.locator('.compare').getByRole('button', { name: 'Snap-back' }).click(); await p.waitForTimeout(300);
+  check(await p.locator('.pbig').nth(1).innerText() !== before, 'a method can be picked from the list');
+  check(t.includes('These were not saved at the time') && /inside the 80% range \d+ times out of 49/.test(t) && await p.locator('.past tbody tr').count() === 5, 'saved forecasts and the practice run are kept apart');
+  await p.locator('.replay .scroll-x').focus(); const r0 = await p.locator('.replay .readout').innerText(); await p.keyboard.press('ArrowLeft'); check(await p.locator('.replay .readout').innerText() !== r0, 'the practice run reads by keyboard');
+  await open('share/DEMOB'); check((await text(p)).includes('does not have enough price history'), 'a method with no answer says so');
+  await open('lab'); t = await text(p); check(t.includes('not the private models of any bank') && t.includes('J.P. Morgan gave the method away') && await p.locator('.method').count() === 10, 'methods page explains all ten');
+  check(!/NaN|undefined|Infinity/.test(t) && !t.includes('\u2014') && !p.errs.length, `methods page is clean ${p.errs}`);
 }
 { // pretend trading
   const p = await page(1440), D = '?demo=1#/';

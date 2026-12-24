@@ -1,5 +1,5 @@
 {
- "model_version": "1.1.0",
+ "model_version": "1.2.0",
  "notice": "Every number in this file is a judgement or an assumption, not a proven value. Change model_version whenever any number changes, so old forecasts stay traceable.",
  "horizon_days": {
   "1d": 1,

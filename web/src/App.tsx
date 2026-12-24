@@ -6,12 +6,13 @@ import { Boundary, Change, Outdated } from './ui';
 import { go, useRoute, type Page } from './route';
 import { Front } from './Front';
 import { SharePage } from './Share';
-import { AboutPage, LogPage, PlannedPage, SourcesPage } from './Pages';
+import { AboutPage, LogPage, SourcesPage } from './Pages';
+import { MethodsPage } from './Methods';
 import { AlertsPage, PortfolioPage, RecordPage } from './Trading';
 
-const LATER: [Page, string][] = [['portfolio', 'My portfolio'], ['record', 'Track record'], ['lab', 'Algorithm Lab']];
+const LATER: [Page, string][] = [['portfolio', 'My portfolio'], ['record', 'Track record'], ['lab', 'Forecasting methods']];
 const UTIL: [Page, string][] = [['log', 'Forecast log'], ['sources', 'Sources'], ['about', 'About the model']];
-const TITLES: Record<Page, string> = { front: '', share: '', log: 'Forecast log', sources: 'Sources', about: 'About the model', portfolio: 'My portfolio', record: 'Track record', lab: 'Algorithm Lab', alerts: 'Alerts' };
+const TITLES: Record<Page, string> = { front: '', share: '', log: 'Forecast log', sources: 'Sources', about: 'About the model', portfolio: 'My portfolio', record: 'Track record', lab: 'Forecasting methods', alerts: 'Alerts' };
 
 export function App() {
   const route = useRoute(), { version, live } = useLive();
@@ -31,7 +32,7 @@ export function App() {
 
   const refresh = async () => {
     setMsg('Asking for new data...');
-    try { await refreshAll(); setMsg(DEMO ? 'Demo mode: nothing to refresh.' : 'Refresh started. The page updates when it finishes.'); }
+    try { const r = await refreshAll(); setMsg(DEMO ? 'Demo mode: nothing to refresh.' : r.asked === false ? 'Every source was asked less than a minute ago. Try again shortly.' : 'Asking every price and news source now. The page updates by itself as answers arrive.'); }
     catch (e) { setMsg(e instanceof Error ? e.message : 'Refresh failed.'); }
   };
   const liveText = { demo: 'Demo mode', on: 'Live updates on', off: 'Live updates off, trying again', connecting: 'Connecting' }[live];
@@ -76,7 +77,7 @@ export function App() {
             : route.page === 'about' ? <AboutPage />
             : route.page === 'portfolio' ? <PortfolioPage version={version} cats={new Map(cats.map(c => [c.key, c.label]))} />
             : route.page === 'record' ? <RecordPage version={version} />
-            : route.page === 'alerts' ? <AlertsPage version={version} /> : <PlannedPage />}
+            : route.page === 'alerts' ? <AlertsPage version={version} /> : <MethodsPage version={version} />}
         </Boundary>
       </main>
       <footer>Practice tool. Forecasts are often wrong. Not financial advice.</footer>

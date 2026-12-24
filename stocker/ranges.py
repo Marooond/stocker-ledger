@@ -1,9 +1,11 @@
-"""How far may a share move? The price-range model chosen by research/volatility_study.py.
+"""How far may a share move? The price-range model chosen by research/volatility_study.py and research/methods_study.py.
 
-Two models each predict a share's variance over the next 1, 5 or 21 trading days, and the app uses their geometric average:
+Four models each predict a share's variance over the next 1, 5 or 21 trading days, and the app uses their geometric average:
   1. Log-HAR: a straight-line model on daily, weekly, monthly and half-yearly volatility, the VIX and recent falls.
   2. Boosted trees on the same seven inputs.
-Both learn from about 12 years of open, high, low and close prices for the followed shares, using only outcomes already known.
+  3. GJR-GARCH, fitted to each share's own daily returns.
+  4. A small neural network on the same seven inputs.
+All learn from about 12 years of prices for the followed shares, using only outcomes already known.
 The brief's own formula (EWMA) stays as the fallback, and is always shown beside the result.
 """
 from __future__ import annotations
@@ -19,6 +21,7 @@ import numpy as np
 from stocker import calendars, db, permissions
 from stocker.adapters import yahoo
 from stocker.adapters.base import BROWSER_UA, SourceError, fetch, json_of
+from stocker.quant import methods
 
 log = logging.getLogger(__name__)
 H = {"1d": 1, "1w": 5, "1m": 21}
@@ -139,47 +142,124 @@ def parse_bars(data: dict, market: str, last) -> list[tuple]:
     return [out[d] for d in sorted(out)]
 
 
+PARTS = ("har", "trees", "garch", "net")
+REPLAY_DAYS = 252
+
+
+def load_panel(conn, shares: dict) -> list[dict]:
+    """Every share's history, inputs and outcomes, ready for training."""
+    conn.executescript(SCHEMA)
+
+    def get(sym):
+        rows = conn.execute("SELECT * FROM bars WHERE symbol=? ORDER BY date", (sym,)).fetchall()
+        return (np.array([r["date"] for r in rows], "datetime64[D]"),
+                np.array([[r[k] for r in rows] for k in ("open", "high", "low", "close")], float))
+
+    vd, v = get(VIX)
+    if not len(vd):
+        raise SourceError("The VIX history has not arrived yet")
+    out = []
+    for s in shares["shares"]:
+        d, a = get(s["id"])
+        if len(d) < 500:
+            continue
+        r, rv = daily_variance(*a)
+        days = d[1:]
+        out.append({"id": s["id"], "days": days, "close": a[3][1:], "r": r, "f": inputs(days, r, rv, vd, v[3]),
+                    "y": {k: outcomes(days, r, rv, m) for k, m in H.items()}})
+    if len(out) < 10:
+        raise SourceError(f"Only {len(out)} shares have enough price history")
+    return out
+
+
+class Fitted:
+    """The four models, trained on outcomes known before `until` (everything known, if None)."""
+
+    def __init__(self, panel: list[dict], until=None):
+        self.pooled, self.garch, self.surprise, self.coef, self.rows = {}, {}, {}, {}, {}
+        for p in panel:
+            self.garch[p["id"]] = methods.gjr_fit(p["r"] if until is None else p["r"][p["days"] < until])
+        for k, m in H.items():
+            f = np.concatenate([p["f"] for p in panel])
+            y, var, known = (np.concatenate([p["y"][k][j] for p in panel]) for j in range(3))
+            ok = np.isfinite(f).all(1) & np.isfinite(y)
+            if until is not None:
+                ok &= known < until
+            pair, self.coef[k] = fit_pair(f[ok], y[ok], var[ok], m)
+            self.pooled[k], self.rows[k] = [*pair, methods.net_fit(f[ok], y[ok], var[ok], m)], int(ok.sum())
+            pos = np.concatenate([np.full(len(p["y"][k][0]), n) for n, p in enumerate(panel)])
+            har = np.full(len(y), np.nan)
+            har[ok] = pair[0](f[ok])
+            everyone = methods.past_surprises(y[ok], har[ok], m)
+            for n, p in enumerate(panel):
+                mine = ok & (pos == n)
+                self.surprise[p["id"], k] = methods.past_surprises(y[mine], har[mine], m) if mine.sum() > 500 else everyone
+
+    def sigmas(self, p: dict, k: str, at) -> dict[str, np.ndarray]:
+        """Daily volatility from each model on the days `at` (positions in this share's history), and their average, `sigma_d`."""
+        x, m, g = p["f"][at], H[k], self.garch[p["id"]]
+        var = dict(zip(("har", "trees", "net"), (f(x) for f in self.pooled[k])))
+        if g:
+            var["garch"] = methods.gjr_average(methods.gjr_path(p["r"], g), g, m)[at]
+        out = {n: np.sqrt(v) for n, v in var.items()}
+        return out | {"sigma_d": np.exp(np.mean([np.log(v) for v in out.values()], 0))}
+
+
 class RangeModel:
-    """Fitted models held in memory. `sigma_d(ticker, horizon)` returns a daily volatility for that timeframe."""
+    """Trained models held in memory. `sigma_d(ticker, horizon)` returns the daily volatilities for that timeframe."""
 
     def __init__(self, conn, shares: dict):
-        conn.executescript(SCHEMA)
-        def get(sym):
-            rows = conn.execute("SELECT * FROM bars WHERE symbol=? ORDER BY date", (sym,)).fetchall()
-            return (np.array([r["date"] for r in rows], "datetime64[D]"),
-                    np.array([[r[k] for r in rows] for k in ("open", "high", "low", "close")], float))
-        vd, v = get(VIX)
-        if not len(vd):
-            raise SourceError("The VIX history has not arrived yet")
-        self.last, self.pred, self.coef, parts = {}, {}, {}, []
-        for s in shares["shares"]:
-            d, a = get(s["id"])
-            if len(d) < 500:
-                continue
-            r, rv = daily_variance(*a)
-            f = inputs(d[1:], r, rv, vd, v[3])
-            parts.append((s["id"], d[1:], r, rv, f))
-            if np.isfinite(f[-1]).all():
-                self.last[s["id"]] = (str(d[-1]), f[-1:])
-        if len(parts) < 10:
-            raise SourceError(f"Only {len(parts)} shares have enough price history")
-        self.rows = {}
-        for k, m in H.items():
-            f = np.concatenate([p[4] for p in parts])
-            y, var = (np.concatenate([outcomes(p[1], p[2], p[3], m)[j] for p in parts]) for j in (0, 1))
-            ok = np.isfinite(f).all(1) & np.isfinite(y)
-            self.pred[k], self.coef[k] = fit_pair(f[ok], y[ok], var[ok], m)
-            self.rows[k] = int(ok.sum())
-        self.shares = len(parts)
+        panel = load_panel(conn, shares)
+        self.fitted = Fitted(panel)
+        self.coef, self.rows, self.shares = self.fitted.coef, self.fitted.rows, len(panel)
+        self.last = {p["id"]: (str(p["days"][-1]), {k: {n: float(v[0]) for n, v in self.fitted.sigmas(p, k, [-1]).items()} for k in H})
+                     for p in panel if np.isfinite(p["f"][-1]).all()}
 
     def sigma_d(self, ticker: str, horizon: str, market: str, now) -> dict | None:
         """None when this share's history is missing or behind."""
         if ticker not in self.last:
             return None
-        day, x = self.last[ticker]
+        day, by = self.last[ticker]
         finished = calendars.last_finished_session(market, now, yahoo.SETTLE)
         if day < calendars.add_sessions(market, finished, -2).isoformat():
             return None
-        har, tree = (math.sqrt(float(g(x)[0])) for g in self.pred[horizon])
-        s = math.sqrt(har * tree)
-        return {"sigma_d": s, "har": har, "trees": tree, "as_of": day} if math.isfinite(s) and 1e-4 < s < 0.5 else None
+        s = by[horizon]
+        return s | {"as_of": day} if math.isfinite(s["sigma_d"]) and 1e-4 < s["sigma_d"] < 0.5 else None
+
+
+def replay(conn, shares: dict, drift: float, shape) -> dict[str, dict]:
+    """What each range method would have said over the past year, from models that had seen nothing later than the year's start.
+
+    These are not saved forecasts. They leave out news, so they show ranges only. One point every 5 trading days, and for the
+    1-month timeframe the ranges overlap. `shape(method, z, mu, sig, price)` returns the ranges, so the app's own code draws them.
+    """
+    panel = load_panel(conn, shares)
+    start = np.sort(np.unique(np.concatenate([p["days"] for p in panel])))[-REPLAY_DAYS]
+    fit, out = Fitted(panel, start), {}
+    for p in panel:
+        out[p["id"]] = {}
+        at = np.arange(len(p["days"]))[::-5][::-1]
+        at = at[(p["days"][at] >= start) & np.isfinite(p["f"][at]).all(1)]
+        ewma = np.sqrt(ewma_path(p["r"]))
+        for k in ("1w", "1m"):
+            m, use = H[k], [i for i in at if i + H[k] < len(p["days"])]
+            if not use:
+                continue
+            sig = fit.sigmas(p, k, use) | {"riskmetrics": ewma[use]}
+            rows = {n: [] for n in REPLAYED}
+            for j, i in enumerate(use):
+                price, end = float(p["close"][i]), float(p["close"][i + m])
+                for n, src in REPLAYED.items():
+                    s = float(sig.get(src, sig["sigma_d"])[j]) * math.sqrt(m)
+                    lo, hi = shape(n, fit.surprise[p["id"], k], drift * m, s, price)["80"]
+                    rows[n].append([str(p["days"][i]), str(p["days"][i + m]), price, lo, hi, end])
+            out[p["id"]][k] = rows
+    return out
+
+
+REPLAYED = {"ledger": "sigma_d", "har": "har", "trees": "trees", "net": "net", "garch": "garch", "riskmetrics": "riskmetrics", "history": "har"}
+
+
+def ewma_path(r, decay: float = 0.94):
+    from scipy.signal import lfilter
+    return lfilter([1 - decay], [1, -decay], r**2, zi=[decay * float(np.mean(r[:60] ** 2))])[0]

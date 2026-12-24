@@ -55,9 +55,9 @@ export function TradeBox({ d, h, reload }: { d: ShareDetail; h: Horizon; reload:
   );
 }
 
-const niceStep = (span: number) => { const p = 10 ** Math.floor(Math.log10(span / 4)); return [1, 2, 5, 10].map(m => m * p).find(s => span / s <= 5) ?? 10 * p; };
+export const niceStep = (span: number) => { const p = 10 ** Math.floor(Math.log10(span / 4)); return [1, 2, 5, 10].map(m => m * p).find(s => span / s <= 5) ?? 10 * p; };
 
-function useMedia(query: string) {
+export function useMedia(query: string) {
   const [yes, setYes] = useState(() => matchMedia(query).matches);
   useEffect(() => { const m = matchMedia(query), set = () => setYes(m.matches); set(); m.addEventListener('change', set); return () => m.removeEventListener('change', set); }, [query]);
   return yes;

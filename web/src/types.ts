@@ -15,6 +15,7 @@ export interface ShareRow {
   price_time: string | null; delay_label: string | null; stale: boolean; grade: string | null;
   forecasts: Record<Horizon, MiniForecast | null> | null;
   suggestion: Suggestion | null;
+  by_method?: Record<string, Partial<Record<Horizon, MiniForecast>>>;
   /** Optional: not in the contract yet. */
   price_reason?: string | null; forecast_reason?: string | null; source?: string | null;
 }
@@ -27,6 +28,25 @@ export interface IndexRow {
 export interface Overview {
   app_name: string; now: string; categories: { key: string; label: string }[]; indices: IndexRow[];
   lead_ticker: string | null; offline_gap: { hours: number } | null; shares: ShareRow[]; unseen_alerts?: number; record_warnings?: Horizon[];
+  since?: Since | null; live?: { prices_at: string | null; news_at: string | null; unread: number; models: boolean; models_why: string | null } | null;
+}
+/** What changed between the end of the last visit and now. */
+export interface Since {
+  at: string; stories: number; scored: number; inside: number;
+  shares: { ticker: string; name: string; unit: Unit; price_then: number; price_now: number; change_pct: number; p_then: number | null; p_now: number; label_then: string; label_now: string }[];
+}
+
+export interface StudyRow { in80?: number; in95?: number; gain?: number; t: number; ic?: number; passes?: boolean }
+export interface MethodsData {
+  default: string;
+  methods: { key: string; changes: 'range' | 'direction' | null; study: Partial<Record<Horizon, StudyRow>>; live: Partial<Record<Horizon, { n: number; days: number; in80: number; brier: number; score: number }>> }[];
+}
+/** Day the range was set, day it was for, price then, low and high of the 80% range, real price at the end. */
+export type ReplayRow = [string, string, number, number, number, number];
+export interface PastData {
+  unit: Unit; replay: Partial<Record<Horizon, Record<string, ReplayRow[]>>> | null | undefined; replay_why: string | null;
+  /** by: method -> chance of rising, low and high of the 80% range */
+  saved: { horizon: Horizon; made_at: string; base_price: number; target_date: string; status: 'scored' | 'no_price' | null; final_price: number | null; reason: string | null; by: Record<string, [number, number, number]> }[];
 }
 
 export interface Story {
@@ -46,6 +66,7 @@ export interface Forecast {
   mu: number; alpha: number; S: number; sigma_d: number; sigma_h: number; attention: number | null; ic: number; price: number;
   drift: number; factors: Factor[]; maths: { title: string; formula: string; filled: string; result: number | string | null }[];
   warnings: string[];
+  by_method?: Record<string, Pick<Forecast, 'p_up' | 'mid' | 'ranges'> | null>;
   /** Optional: not in the contract yet. */
   target_date?: string | null;
   range_model?: { name: string; sigma_d: number; simple: number } | null;

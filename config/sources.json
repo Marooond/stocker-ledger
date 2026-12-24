@@ -44,6 +44,7 @@
       "date_checked": "2026-12-22",
       "note": "AI use: yes for headline text only, except for blocked publishers and stories whose publisher is unknown. Read from GDELT's public 15-minute files, about 5 MB each. The app catches up on the files it missed, newest first. A story's time is the publisher's own when GDELT gives one, otherwise the time GDELT saw it. Old pages that GDELT reads again keep their old date. The tone score is GDELT's own and is shown, never scored.",
       "catch_up_hours": 24,
+      "long_catch_up_hours": 72,
       "files_per_pass": 8,
       "wire_credit": {
         "Associated Press": 0.6,

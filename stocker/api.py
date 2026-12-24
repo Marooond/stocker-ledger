@@ -89,6 +89,16 @@ def create_app(service: Service | None = None, background: bool = True) -> FastA
         known(ticker)
         return with_conn(lambda c: svc.log_page(c, ticker))
 
+    @app.get("/api/methods")
+    def forecasting_methods():
+        return with_conn(svc.methods_page)
+
+    @app.get("/api/past/{ticker}")
+    def past_forecasts(ticker: str):
+        ready()
+        known(ticker)
+        return with_conn(lambda c: svc.past_page(c, ticker))
+
     @app.get("/api/sources")
     def sources():
         return with_conn(svc.sources_page)
@@ -157,8 +167,10 @@ def create_app(service: Service | None = None, background: bool = True) -> FastA
 
     @app.post("/api/refresh")
     def refresh_now():
-        with_conn(svc.rebuild)
-        return {"ok": True}
+        asked = svc.ask_now()
+        if not background:
+            with_conn(svc.rebuild)
+        return {"ok": True, "asked": asked}
 
     @app.websocket("/ws")
     async def ws(sock: WebSocket):

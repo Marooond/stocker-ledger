@@ -2,7 +2,8 @@
  * DEMO data. Loaded only when the address has ?demo=1. Every company, price and story is invented,
  * and prices use repeated digits so they cannot be mistaken for real ones.
  */
-import type { Accounts, AlertsData, Forecast, Horizon, LogData, Move, Overview, PortfolioData, RecordData, RecordRow, ShareDetail, ShareRow, SourcesData, Story } from '../types';
+import { METHODS, OWN } from '../catalogue';
+import type { Accounts, AlertsData, Forecast, Horizon, LogData, MethodsData, Move, Overview, PastData, PortfolioData, RecordData, RecordRow, ShareDetail, ShareRow, SourcesData, Story } from '../types';
 
 const now = Date.now(), iso = (hoursAgo: number) => new Date(now - hoursAgo * 3600e3).toISOString();
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -52,8 +53,15 @@ function forecast(r: Row, horizon: Horizon, h: number): Forecast {
   const S = w.reduce((a, x, i) => a + x * (z[i] ?? 0), 0), sh = sd * Math.sqrt(h) * 1.15, alpha = ic * sh * S, drift = 0.0002 * h, mu = drift + alpha, k = Math.sqrt(3 / 5);
   const q = (t: number): [number, number] => [P * Math.exp(mu - sh * k * t), P * Math.exp(mu + sh * k * t)];
   const n = (v: number) => v.toFixed(4);
+  // The other methods, by the same rule as the real app: a range method changes the width and a direction method changes the signal.
+  const other = (key: string, i: number) => {
+    const m = METHODS.find(x => x.key === key)!, w2 = sh * (m.kind === 'range' ? [0.94, 1.03, 0.97, 1.08, 1.16, 1.01][i - 1] : 1), S2 = m.kind === 'direction' ? ({ trend: z[5] ?? 0, snapback: -0.8, drift: 0 }[key] ?? 0) : S, mu2 = drift + ic * w2 * S2;
+    const r = (t: number): [number, number] => [P * Math.exp(mu2 - w2 * k * t), P * Math.exp(mu2 + w2 * k * t)];
+    return { p_up: cdf5(mu2 / (w2 * k)), mid: P * Math.exp(mu2), ranges: { '50': r(T['50']), '80': r(T['80']), '95': r(T['95']) } };
+  };
   return {
     horizon, h, p_up: cdf5(mu / (sh * k)), mid: P * Math.exp(mu), ranges: { '50': q(T['50']), '80': q(T['80']), '95': q(T['95']) },
+    by_method: Object.fromEntries(METHODS.map((m, i) => [m.key, m.key === OWN ? null : m.key === 'snapback' && r[0] === 'DEMOB' ? null : other(m.key, i)])),
     mu, alpha, S, sigma_d: sd, sigma_h: sh, attention: att, ic, price: P, drift,
     factors: F.map(([key, label], i) => ({
       key, label, weight: w[i], z: z[i] ?? null, contribution: ic * sh * w[i] * (z[i] ?? 0), available: z[i] !== null, reason: z[i] !== null ? null : i === 6 ? 'The company accounts have not arrived yet.' : 'The labeller has not finished reading this company\'s stories.',
@@ -78,6 +86,7 @@ function share(r: Row): ShareRow {
     price_time: r[4] === null ? null : stale ? iso(24 * 5) : iso(0.3), delay_label: r[4] === null ? null : r[2] === 'US' ? 'Live (IEX only)' : 'Delayed', stale, grade: r[4] === null ? 'D' : 'B',
     price_reason: r[4] === null ? 'The demo price source sent nothing.' : null, forecast_reason: r[4] === null ? 'No price to start from.' : null, source: r[4] === null ? null : 'a made-up source',
     forecasts: fs && Object.fromEntries(fs.map(f => [f.horizon, { p_up: f.p_up, range80: f.ranges['80'], mid: f.mid }])) as ShareRow['forecasts'],
+    by_method: fs ? Object.fromEntries(METHODS.filter(m => m.key !== OWN).map(m => [m.key, Object.fromEntries(fs.flatMap(f => { const v = f.by_method![m.key]; return v ? [[f.horizon, { p_up: v.p_up, range80: v.ranges['80'], mid: v.mid }]] : []; }))])) : undefined,
     suggestion: { label, horizon: '1w', reason: { 'No view': 'The price is missing or too old.', 'Lean buy': 'The combined score is 0.5 or more, but the expected edge does not cover the cost of trading.', 'Lean sell': 'The combined score is -0.5 or less.', 'No clear edge': 'The combined score is between -0.5 and 0.5.', Buy: 'The combined score is 0.5 or more and the edge covers the cost.' }[label]! },
   };
 }
@@ -169,6 +178,19 @@ const ALERTS: AlertsData = { unseen: 2, alerts: [
   { id: 3, created_at: iso(1), kind: 'sell', ticker: 'DEMOE', text: 'Time to sell Example Mining: the 1 month timeframe has ended. The pretend sale happens at the next price, which may be better or worse.', seen: false },
   { id: 2, created_at: iso(26), kind: 'bought', ticker: 'DEMOA', text: 'Pretend purchase: £444.44 of Acorn Pretend Chips, to hold for 1 week.', seen: true }, { id: 1, created_at: iso(30), kind: 'scored', ticker: null, text: '11 saved forecasts have been checked against what happened.', seen: true }] };
 
+const METHOD_TESTS: MethodsData = { default: OWN, methods: METHODS.map((m, i) => ({
+  key: m.key, changes: m.kind === 'own' ? null : m.kind, study: m.key === 'drift' ? {} : Object.fromEntries(HS.map(([h]) => [h, m.kind === 'direction' ? { ic: 0.011 * (i - 8), t: 0.5, passes: false } : { in80: 0.777, in95: 0.944, gain: -0.11 * i, t: -1.1 }])),
+  live: { '1d': { n: 111, days: 11, in80: 0.777, brier: 0.25, score: 0.044 } } })) };
+
+function past(r: Row): PastData {
+  const hist = history(r), fs = forecasts(r) ?? [], replay = (len: number) => Object.fromEntries(METHODS.filter(m => m.kind !== 'direction').map((m, j) => [m.key,
+    Array.from({ length: Math.floor((252 - len) / 5) }, (_, i) => hist.length - 252 + i * 5).map(i => { const p = hist[i].close, w = 0.0125 * Math.sqrt(len) * T['80'] * (1 + j / 40); return [hist[i].date, hist[i + len].date, p, p * Math.exp(-w), p * Math.exp(w), hist[i + len].close]; })]));
+  return { unit: r[5], replay: hist.length ? { '1w': replay(5), '1m': replay(21) } as PastData['replay'] : null, replay_why: 'The demo has no prices for this share.',
+    saved: fs.flatMap(f => [3, 9, 16, 40].map(d => { const over = d > [1, 7, 30][HS.findIndex(x => x[0] === f.horizon)]; return {
+      horizon: f.horizon, made_at: iso(d * 24 + 1), base_price: f.price, target_date: dayOf(now + ([1, 7, 30][HS.findIndex(x => x[0] === f.horizon)] - d) * 864e5), status: over ? 'scored' as const : null, final_price: over ? f.price * (d === 9 ? 1.2222 : 1.0111) : null, reason: null,
+      by: Object.fromEntries(METHODS.flatMap(m => { const v = m.key === OWN ? f : f.by_method![m.key]; return v && (d < 30 || m.key === OWN) ? [[m.key, [v.p_up, ...v.ranges['80']]]] : []; })) as PastData['saved'][number]['by'] }; })) };
+}
+
 const SOURCES: SourcesData = {
   sources: [
     { key: 'demo_prices', name: 'Demo price feed', enabled: true, ok: true, last_ok_at: iso(0.3), last_error: null, permissions: { store: true, display: true, send_to_ai: false, redistribute: false }, terms_url: 'https://example.com/terms', date_checked: dayOf(now), note: 'Invented prices.' },
@@ -183,10 +205,14 @@ export function respond(path: string, method = 'GET'): unknown {
   if (method === 'POST') return { ok: true };
   if (u.pathname === '/api/overview') return {
     app_name: 'The Stocker Ledger', now: iso(0), categories: CATS.map(([key, label]) => ({ key, label })), lead_ticker: 'DEMOA', offline_gap: { hours: 14 }, unseen_alerts: 2, record_warnings: [], shares: ROWS.map(share),
+    live: { prices_at: iso(0.3), news_at: iso(0.1), unread: 4, models: true, models_why: null },
+    since: { at: iso(14), stories: 111, scored: 11, inside: 9, shares: ROWS.map(share).filter(s => s.forecasts).map(s => ({ ticker: s.ticker, name: s.name, unit: s.unit, price_then: s.price! / (1 + s.change_pct! / 100), price_now: s.price!, change_pct: s.change_pct!, p_then: 0.511, p_now: s.forecasts!['1m']!.p_up!, label_then: 'No clear edge', label_now: s.suggestion!.label })).sort((a, b) => Math.abs(b.change_pct) - Math.abs(a.change_pct)) },
     indices: [{ id: 'X1', name: 'Pretend 500 tracker', price: 555.55, change_pct: 0.44, price_time: iso(0.3), delay_label: 'Delayed', stale: false }, { id: 'X2', name: 'Pretend 100 tracker', price: 11.11, change_pct: -0.22, price_time: iso(0.3), delay_label: 'Delayed', stale: false }],
   } satisfies Overview;
   if (u.pathname === '/api/news') return { stories: STORIES.filter(s => (!q.get('category') || s.categories.includes(q.get('category')!)) && (!q.get('ticker') || s.tickers.includes(q.get('ticker')!))) };
   if (u.pathname.startsWith('/api/share/')) { const d = detail(decodeURIComponent(u.pathname.slice(11))); if (d) return d; throw new Error('The demo has no share with that name.'); }
+  if (u.pathname === '/api/methods') return METHOD_TESTS;
+  if (u.pathname.startsWith('/api/past/')) return past(ROWS.find(x => x[0] === decodeURIComponent(u.pathname.slice(10)))!);
   if (u.pathname === '/api/log') return log(q.get('ticker'));
   if (u.pathname === '/api/sources') return SOURCES;
   if (u.pathname === '/api/portfolio') return PORTFOLIO;

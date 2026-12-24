@@ -1,9 +1,11 @@
-import { Fragment, useState } from 'react';
-import type { MiniForecast, Overview, ShareDetail, ShareRow, Story } from './types';
+import { Fragment, useMemo, useState } from 'react';
+import type { MiniForecast, Overview, ShareDetail, ShareRow, Since, Story } from './types';
 import { useApi, type Loaded } from './api';
 import { chance, HORIZONS, HORIZON_LABEL, isNum, lean, money, stamp } from './format';
-import { Change, DirectionMark, ErrorBox, Ext, isBreaking, Loading, NA, Outdated, storyAge, Tabs, Term, publisher } from './ui';
+import { Change, DirectionMark, ErrorBox, Ext, isBreaking, Loading, NA, Outdated, storyAge, Tabs, Term, publisher, usePersist } from './ui';
 import { PriceChart } from './PriceChart';
+import { MethodPicker, OtherMethodNote } from './Methods';
+import { detailBy, OWN, shareBy } from './catalogue';
 import { go, type Route } from './route';
 
 export function PriceNote({ s }: { s: ShareRow }) {
@@ -23,10 +25,38 @@ function Mini({ f, s }: { f: MiniForecast | null | undefined; s: ShareRow }) {
   );
 }
 
-function Lead({ share, chosen, version }: { share: ShareRow; chosen: boolean; version: number }) {
+/** Whether the page is up to date, in one line. */
+function LiveLine({ o }: { o: Overview }) {
+  const l = o.live;
+  if (!l) return null;
+  return (
+    <p className="live-line num"><strong>Up to date?</strong> Latest price {stamp(l.prices_at) ?? 'not received yet'}. News last collected {stamp(l.news_at) ?? 'not yet'}.{' '}
+      {l.unread ? `${l.unread} ${l.unread === 1 ? 'story is' : 'stories are'} waiting for the AI to read.` : 'The AI has read every story on its list.'}{' '}
+      {l.models ? 'Forecast models trained.' : `The better forecast models are not ready because ${l.models_why ?? 'they are still training'}.`}</p>
+  );
+}
+
+function SinceLast({ s }: { s: Since }) {
+  const moved = s.shares.filter(x => Math.abs(x.change_pct) >= 0.005), label = s.shares.filter(x => x.label_then !== x.label_now);
+  return (
+    <section className="since" aria-labelledby="since-h">
+      <h2 id="since-h" className="sec">Since you last had the app open, {stamp(s.at)}</h2>
+      <p>{s.stories === 1 ? '1 news event has' : `${s.stories.toLocaleString('en-GB')} news events have`} arrived.{' '}
+        {s.scored ? `${s.scored} ${s.scored === 1 ? 'forecast has' : 'forecasts have'} finished, and the price ended inside the 80% range for ${s.inside} of them.` : 'No saved forecast has finished.'}{' '}
+        {moved.length ? <>The biggest price moves were {moved.slice(0, 3).map((x, i, a) => <Fragment key={x.ticker}>{i ? (i === a.length - 1 ? ' and ' : ', ') : ''}<a href={go({ page: 'share', ticker: x.ticker })}>{x.name}</a> <Change v={x.change_pct} dp={1} /></Fragment>)}.</> : 'No price has changed, so the markets have probably been closed.'}</p>
+      {label.length > 0 && <p>{label.length === 1 ? 'One suggestion' : `${label.length} suggestions`} changed: {label.slice(0, 4).map(x => `${x.name} from "${x.label_then}" to "${x.label_now}"`).join('; ')}{label.length > 4 ? ', and others in the table' : ''}.</p>}
+      {s.shares.length > 0 && <details><summary>See every share, then and now</summary><div className="scroll" tabIndex={0} role="region" aria-label="Every share, then and now">
+        <table className="data"><thead><tr>{['Share', 'Price then', 'Price now', 'Change', '1-month chance of rising then', 'Now', 'Suggestion'].map(h => <th key={h} scope="col">{h}</th>)}</tr></thead>
+          <tbody>{s.shares.map(x => <tr key={x.ticker}><th scope="row"><a href={go({ page: 'share', ticker: x.ticker })}>{x.name}</a></th><td>{money(x.price_then, x.unit)}</td><td>{money(x.price_now, x.unit)}</td><td><Change v={x.change_pct} /></td>
+            <td>{isNum(x.p_then) ? chance(x.p_then) : 'Not saved'}</td><td>{chance(x.p_now)}</td><td>{x.label_then === x.label_now ? x.label_now : `${x.label_then}, now ${x.label_now}`}</td></tr>)}</tbody></table></div></details>}
+    </section>
+  );
+}
+
+function Lead({ share, chosen, version, method }: { share: ShareRow; chosen: boolean; version: number; method: string }) {
   const d = useApi<ShareDetail>(`/api/share/${encodeURIComponent(share.ticker)}`, version);
   const f = share.forecasts?.['1w'];
-  const detail = d.data && d.data.share.ticker === share.ticker ? d.data : null;
+  const detail = useMemo(() => (d.data && d.data.share.ticker === share.ticker ? detailBy(d.data, method) : null), [d.data, share.ticker, method]);
   return (
     <section className="lead" aria-labelledby="lead-h">
       <p className="kicker">{chosen ? 'Selected share' : 'Lead forecast'}, {share.ticker}</p>
@@ -71,20 +101,20 @@ const PAGE = 20;
 
 export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Route; version: number }) {
   const [tab, setTab] = useState<'news' | 'forecasts'>('news');
-  const [shown, setShown] = useState(PAGE), [all, setAll] = useState(false), [sort, setSort] = useState('group');
+  const [shown, setShown] = useState(PAGE), [all, setAll] = useState(false), [sort, setSort] = useState('group'), [method, setMethod] = usePersist('ledger.method', OWN);
   const { cat, share: sel, story } = route;
   const qs = new URLSearchParams();
   if (cat) qs.set('category', cat);
   if (sel) qs.set('ticker', sel);
   const news = useApi<{ stories: Story[] }>(`/api/news${qs.size ? `?${qs}` : ''}`, version);
-  const o = ov.data;
+  const o = ov.data, shares = useMemo(() => (o?.shares ?? []).map(s => shareBy(s, method)), [o, method]);
   const set = (p: Partial<Route>) => { location.hash = go({ page: 'front', cat, share: sel, story, ...p }).slice(1); };
 
   const order = o?.categories.map(c => c.key) ?? [], swing = (s: ShareRow) => Math.max(0, ...HORIZONS.map(h => Math.abs((s.forecasts?.[h]?.p_up ?? 0.5) - 0.5)));
-  const rows = (o?.shares ?? []).filter(s => !cat || s.category === cat).sort((a, b) =>
+  const rows = shares.filter(s => !cat || s.category === cat).sort((a, b) =>
     sort === 'signal' ? swing(b) - swing(a) : sort === 'move' ? Math.abs(b.change_pct ?? 0) - Math.abs(a.change_pct ?? 0) : order.indexOf(a.category) - order.indexOf(b.category));
   const names = new Map((o?.shares ?? []).map(s => [s.ticker, s.name]));
-  const picked = o?.shares.find(s => s.ticker === sel) ?? null;
+  const picked = shares.find(s => s.ticker === sel) ?? null;
   const lead = picked ?? rows.find(s => s.ticker === o?.lead_ticker) ?? rows.find(s => s.forecasts) ?? rows[0];
   const stories = news.data?.stories ?? [];
   const linked = stories.filter(s => s.scored || (s.tickers.length > 0 && !s.minor)), list = all ? stories : linked, others = stories.length - linked.length;
@@ -95,6 +125,8 @@ export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Rou
   return (
     <>
       <h1 className="sr">{catName ?? 'Top stories'}: news and forecasts</h1>
+      {o && !cat && !sel && o.since && <SinceLast s={o.since} />}
+      {o && <LiveLine o={o} />}
       <div className="phone-tabs">
         <Tabs label="Front page sections" panel="front" value={tab} onChange={setTab} items={[{ key: 'news', label: 'News' }, { key: 'forecasts', label: 'Forecasts' }]} />
       </div>
@@ -113,7 +145,9 @@ export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Rou
         <div className="fc">
           {!o ? (ov.error ? <ErrorBox what="Forecasts" message={ov.error} retry={ov.reload} /> : <Loading what="forecasts" />) : (
             <>
-              {lead && <Lead key={lead.ticker} share={lead} chosen={!!picked} version={version} />}
+              <MethodPicker value={method} onChange={setMethod} />
+              <OtherMethodNote method={method} />
+              {lead && <Lead key={lead.ticker} share={lead} chosen={!!picked} version={version} method={method} />}
               <section aria-labelledby="tbl-h">
                 <h2 id="tbl-h" className="sec">{catName ? `${catName} shares` : 'All shares'}</h2>
                 <p className="quiet" aria-live="polite">

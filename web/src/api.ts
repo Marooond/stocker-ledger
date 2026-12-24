@@ -44,7 +44,7 @@ export function useApi<T>(path: string, version: number): Loaded<T> {
 }
 
 export const send = (path: string, body: object) => request(path, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
-export const refreshAll = () => request('/api/refresh', { method: 'POST' });
+export const refreshAll = () => request('/api/refresh', { method: 'POST' }) as Promise<{ asked?: boolean }>;
 
 export type Live = 'demo' | 'on' | 'off' | 'connecting';
 

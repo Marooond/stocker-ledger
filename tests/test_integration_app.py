@@ -8,7 +8,7 @@ from datetime import UTC, datetime, timedelta
 import pytest
 from fastapi.testclient import TestClient
 
-from stocker import calendars, db, ranges, refresh
+from stocker import calendars, db, methods, ranges, refresh
 from stocker.api import create_app
 from stocker.service import Service
 
@@ -219,6 +219,34 @@ def test_nothing_is_saved_while_the_market_is_open(svc):
     assert svc.conn.execute("SELECT COUNT(*) FROM forecasts").fetchone()[0] == 0
 
 
+def test_after_a_start_the_official_forecast_waits_for_the_models_and_the_news(svc):
+    fill(svc.conn, svc.cfg)
+    sources_ok(svc.conn)
+
+    def saved():
+        svc.rebuild(svc.conn)
+        return svc.conn.execute("SELECT COUNT(*) FROM forecasts").fetchone()[0]
+
+    svc.started = NOW
+    assert saved() == 0
+    svc.tried = {"news", "ranges"}
+    svc.conn.execute("DELETE FROM labels")
+    story(svc.conn, "w", "AZN", NOW - timedelta(hours=1), title="AstraZeneca cuts its profit forecast")
+    everyone = 3 * len(svc.shares)
+    assert saved() == everyone - 3  # AstraZeneca's only story has not been read yet
+    svc.clock = NOW + timedelta(minutes=16)
+    assert saved() == everyone
+
+
+def test_closing_early_still_saves_what_was_on_screen(svc):
+    fill(svc.conn, svc.cfg)
+    sources_ok(svc.conn)
+    svc.started = NOW
+    svc.rebuild(svc.conn)
+    svc.close()
+    assert svc.conn.execute("SELECT COUNT(*) FROM forecasts").fetchone()[0] == 3 * len(svc.shares)
+
+
 def test_the_better_range_model_is_used_when_it_can_be_trained(svc):
     fill(svc.conn, svc.cfg)
     sources_ok(svc.conn)
@@ -234,8 +262,21 @@ def test_the_better_range_model_is_used_when_it_can_be_trained(svc):
     svc.range_model = ranges.RangeModel(svc.conn, svc.cfg["shares"])
     svc.rebuild(svc.conn)
     f = svc.pages["AZN"]["forecasts"][1]
-    assert f["range_model"]["name"].startswith("Average") and f["model_version"].endswith("ranges-1")
+    assert f["range_model"]["name"].startswith("Average") and f["model_version"].endswith("ranges-2")
     assert 0.010 < f["sigma_d"] < 0.022  # the made-up prices move 1.5% a day
+    assert all(f["by_method"].values()) and set(f["by_method"]) == set(methods.METHODS)
+    by = svc.pages["AZN"]["share"]["by_method"]
+    assert "ledger" not in by and by["har"]["1w"]["range80"] == f["by_method"]["har"]["ranges"]["80"]
+    saved = {r["method"]: r["p_up"] for r in svc.conn.execute("SELECT m.* FROM method_forecasts m JOIN forecasts f ON f.id=m.forecast_id WHERE f.ticker='AZN' AND f.horizon='1w'")}
+    assert saved == {k: v["p_up"] for k, v in f["by_method"].items()}
+    # The replay learns only from the time before it starts, and its answers match the real later price.
+    svc.replays = ranges.replay(svc.conn, svc.cfg["shares"], 0.0002, svc._shape)
+    past = svc.past_page(svc.conn, "AZN")
+    close = {r["date"]: r["close"] for r in svc.conn.execute("SELECT date, close FROM bars WHERE symbol='AZN'")}
+    assert set(past["replay"]["1w"]) == set(ranges.REPLAYED) and len(past["replay"]["1m"]["har"]) > 40
+    for made, due, price, low, high, end in past["replay"]["1w"]["ledger"]:
+        assert low < price < high and close[made] == price and close[due] == end and made < due
+    assert len(past["saved"]) == 3 and set(past["saved"][0]["by"]) == set(methods.METHODS) and past["saved"][0]["status"] is None
     # One share a week behind must fall back, not use old inputs.
     day, x = svc.range_model.last["GSK"]
     svc.range_model.last["GSK"] = ("2026-12-01", x)
@@ -247,11 +288,67 @@ def test_api_answers_this_computer_only(svc):
     fill(svc.conn, svc.cfg)
     svc.rebuild(svc.conn)
     c = TestClient(create_app(svc, background=False), base_url="http://127.0.0.1:8765")
-    for path in ("/api/overview", "/api/news", "/api/news?category=banks", "/api/share/AZN", "/api/log", "/api/log?ticker=AZN", "/api/sources", "/"):
+    for path in ("/api/overview", "/api/news", "/api/news?category=banks", "/api/share/AZN", "/api/log", "/api/log?ticker=AZN", "/api/sources", "/api/methods", "/api/past/AZN", "/"):
         assert c.get(path).status_code == 200, path
-    assert c.get("/api/share/NOPE").status_code == 404
+    assert c.get("/api/share/NOPE").status_code == 404 and c.get("/api/past/NOPE").status_code == 404
     assert c.get("/api/overview", headers={"host": "evil.example"}).status_code == 403
     assert c.post("/api/refresh", headers={"origin": "https://evil.example"}).status_code == 403
+
+
+def test_methods_are_scored_side_by_side_after_the_target_day(svc):
+    fill(svc.conn, svc.cfg)
+    sources_ok(svc.conn)
+    svc.rebuild(svc.conn)
+    by = svc.pages["AZN"]["forecasts"][0]["by_method"]
+    assert by["riskmetrics"] and by["drift"] and by["trend"] and by["har"] is None  # no long price history in this test
+    assert methods.live(svc.conn) == {k: {} for k in methods.METHODS}
+    f = svc.conn.execute("SELECT id FROM forecasts WHERE ticker='AZN' AND horizon='1d'").fetchone()[0]
+    spare = svc.conn.execute("SELECT low80, high80, low95, high95 FROM method_forecasts WHERE forecast_id=? AND method='ledger'", (f,)).fetchone()
+    for k in methods.METHODS:  # give every method a forecast, one of them far off
+        low, high = (1.0, 2.0) if k == "garch" else spare[:2]
+        svc.conn.execute("INSERT OR REPLACE INTO method_forecasts VALUES(?,?,?,?,?,?,?)", (f, k, 0.6, low, high, spare[2], spare[3]))
+    svc.conn.execute("INSERT INTO results(forecast_id, scored_at, status, final_price, ret, in50, in80, in95) VALUES(?,?,'scored',?,0.001,1,1,1)",
+                     (f, db.to_iso(NOW), svc.pages["AZN"]["share"]["price"]))
+    got = methods.live(svc.conn)
+    assert got["har"]["1d"]["n"] == 1 and got["har"]["1d"]["in80"] == 1 and got["garch"]["1d"]["in80"] == 0
+    assert got["har"]["1d"]["brier"] == pytest.approx(0.16) and got["garch"]["1d"]["score"] > got["har"]["1d"]["score"]
+
+
+def test_the_front_page_says_what_changed_since_the_last_visit(svc):
+    fill(svc.conn, svc.cfg)
+    sources_ok(svc.conn)
+    svc._remember(svc.conn, NOW)
+    svc.rebuild(svc.conn)
+    assert svc.front["since"] is None  # the first visit has nothing to compare with
+    svc.clock = NOW + timedelta(hours=20)
+    svc._remember(svc.conn, svc.clock)
+    svc.conn.execute("UPDATE quotes SET price = price * 1.1 WHERE symbol='AZN'")
+    story(svc.conn, "n", "AZN", svc.clock)
+    svc.rebuild(svc.conn)
+    s = svc.front["since"]
+    assert s["at"] == db.to_iso(NOW) and s["stories"] == 1 and s["shares"][0]["ticker"] == "AZN"
+    assert s["shares"][0]["change_pct"] == pytest.approx(10) and s["shares"][0]["price_then"] < s["shares"][0]["price_now"]
+    # Closing and opening again within minutes keeps the same starting point.
+    svc.clock += timedelta(minutes=5)
+    svc._remember(svc.conn, svc.clock)
+    svc.rebuild(svc.conn)
+    assert svc.front["since"]["at"] == db.to_iso(NOW)
+
+
+def test_one_slow_ai_answer_does_not_blank_the_news(svc):
+    fill(svc.conn, svc.cfg)
+    sources_ok(svc.conn, error="timed out")
+    assert svc._news_status(svc.conn, "UK", NOW + timedelta(minutes=10)) == "ok"
+    assert svc._news_status(svc.conn, "UK", NOW + timedelta(minutes=20)) == "not_labelled"
+
+
+def test_every_start_and_the_button_ask_all_sources_at_once(svc):
+    assert svc._cfg("news").get("force") and svc._cfg("prices").get("force") and not svc._cfg("news").get("force")
+    svc.clock = NOW
+    assert svc.ask_now() and svc._cfg("news").get("force") and svc.ask_news.is_set()
+    assert not svc.ask_now() and not svc._cfg("news").get("force")  # not twice in a minute
+    svc.clock += timedelta(minutes=2)
+    assert svc.ask_now()
 
 
 def test_an_update_applies_new_name_rules_to_stored_news(svc):

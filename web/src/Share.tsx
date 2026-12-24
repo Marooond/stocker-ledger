@@ -1,9 +1,11 @@
-import { useState, type ReactNode } from 'react';
-import type { Forecast, Horizon, Move, Overview, ShareDetail } from './types';
+import { useMemo, useState, type ReactNode } from 'react';
+import type { Forecast, Horizon, MethodsData, Move, Overview, ShareDetail } from './types';
 import { useApi } from './api';
 import { chance, day, HORIZONS, HORIZON_LABEL, isNum, money, plain, pounds, sig, signedPct, stamp } from './format';
 import { Change, ErrorBox, Loading, NA, Outdated, StoryLine, Tabs, Term, usePersist } from './ui';
 import { BAND, BLUE, PriceChart } from './PriceChart';
+import { Compare, MethodPicker, OtherMethodNote, Past } from './Methods';
+import { detailBy, methodOf, OWN } from './catalogue';
 import { TradeBox } from './Trading';
 import { AccountsBlock } from './Accounts';
 import { Waterfall } from './Waterfall';
@@ -162,8 +164,9 @@ function BuySell({ d, h, reload }: { d: ShareDetail; h: Horizon; reload: () => v
 export function SharePage({ ticker, version, ov }: { ticker: string; version: number; ov: Overview | null }) {
   const q = useApi<ShareDetail>(`/api/share/${encodeURIComponent(ticker)}`, version);
   const [h, setH] = useState<Horizon>('1w');
-  const d = q.data;
-  if (!d) return q.error ? <ErrorBox what={`The page for ${ticker}`} message={q.error} retry={q.reload} /> : <Loading what="forecast" />;
+  const [method, setMethod] = usePersist('ledger.method', OWN), tests = useApi<MethodsData>('/api/methods', version);
+  const d = q.data, seen = useMemo(() => q.data && detailBy(q.data, method), [q.data, method]);
+  if (!d || !seen) return q.error ? <ErrorBox what={`The page for ${ticker}`} message={q.error} retry={q.reload} /> : <Loading what="forecast" />;
   const s = d.share, f = d.forecasts?.find(x => x.horizon === h), c = d.cases?.[h];
   const cat = ov?.categories.find(x => x.key === s.category)?.label;
   const missing = f?.factors.filter(x => !x.available) ?? [];
@@ -185,8 +188,10 @@ export function SharePage({ ticker, version, ov }: { ticker: string; version: nu
         {s.suggestion?.reason && <p className="quiet">Why "{s.suggestion.label}": {s.suggestion.reason}</p>}
       </header>
 
-      <Sec title="Three forecasts" id="three-h"><Columns d={d} /></Sec>
-      <Sec title="Price and forecast" id="chart-h"><PriceChart detail={d} /></Sec>
+      <div className="pick-row"><MethodPicker value={method} onChange={setMethod} /></div>
+      <OtherMethodNote method={method} />
+      <Sec title={method === OWN ? 'Three forecasts' : `Three forecasts, using ${methodOf(method).name}`} id="three-h"><Columns d={seen} /></Sec>
+      <Sec title="Price and forecast" id="chart-h"><PriceChart detail={seen} /></Sec>
 
       <div className="scope">
         <p id="scope-l">Explain the forecast for</p>
@@ -195,7 +200,9 @@ export function SharePage({ ticker, version, ov }: { ticker: string; version: nu
       </div>
 
       <BuySell d={d} h={h} reload={q.reload} />
-      <Sec title="What pushes it up and down" id="wf-h">{f ? <Waterfall f={f} stories={d.stories ?? []} /> : <NA block reason={s.forecast_reason ?? 'No forecast has been made for this timeframe.'} />}</Sec>
+      <Sec title="What each method says" id="cmp-h"><Compare d={d} h={h} method={method} pick={setMethod} q={tests} /></Sec>
+      <Sec title={method === OWN ? 'Earlier forecasts, and what happened' : `Earlier forecasts, and what happened, using ${methodOf(method).name}`} id="past-h"><Past ticker={s.ticker} h={h} method={method} now={seen.forecasts?.find(x => x.horizon === h)} version={version} /></Sec>
+      <Sec title={method === OWN ? 'What pushes it up and down' : "What pushes the app's own forecast up and down"} id="wf-h">{f ? <Waterfall f={f} stories={d.stories ?? []} /> : <NA block reason={s.forecast_reason ?? 'No forecast has been made for this timeframe.'} />}</Sec>
 
       <Sec title="Company quality and value" id="acc-h"><AccountsBlock d={d} sector={cat ?? s.category} /></Sec>
 

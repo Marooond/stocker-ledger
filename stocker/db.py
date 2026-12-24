@@ -78,6 +78,9 @@ CREATE UNIQUE INDEX IF NOT EXISTS ix_orders_one_pending ON orders(ticker) WHERE 
 CREATE TRIGGER IF NOT EXISTS orders_no_edit BEFORE UPDATE ON orders WHEN OLD.status <> 'pending'
   BEGIN SELECT RAISE(ABORT, 'finished orders are never edited'); END;
 CREATE TRIGGER IF NOT EXISTS orders_no_delete BEFORE DELETE ON orders BEGIN SELECT RAISE(ABORT, 'orders are never deleted'); END;
+CREATE TABLE IF NOT EXISTS method_forecasts(
+  forecast_id INTEGER NOT NULL REFERENCES forecasts(id), method TEXT NOT NULL, p_up REAL NOT NULL, low80 REAL NOT NULL, high80 REAL NOT NULL,
+  low95 REAL NOT NULL, high95 REAL NOT NULL, PRIMARY KEY(forecast_id, method));
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, kind TEXT NOT NULL, ticker TEXT,
   text TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0);

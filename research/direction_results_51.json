@@ -1,0 +1,522 @@
+{
+ "from": "2014-12-24",
+ "to": "2026-12-24",
+ "results": {
+  "1d": {
+   "Short-term reversal (last 5 days, against the sector)": {
+    "choosing": {
+     "ic": 0.0123,
+     "t": 2.99,
+     "days": 1544,
+     "best4_pct": 0.052,
+     "all_pct": 0.025
+    },
+    "final": {
+     "ic": 0.017,
+     "t": 2.51,
+     "days": 767,
+     "best4_pct": 0.035,
+     "all_pct": 0.03
+    },
+    "passes": false
+   },
+   "Trend (12 months ago to 1 month ago)": {
+    "choosing": {
+     "ic": 0.0176,
+     "t": 2.31,
+     "days": 1544,
+     "best4_pct": 0.105,
+     "all_pct": 0.025
+    },
+    "final": {
+     "ic": 0.0231,
+     "t": 2.42,
+     "days": 767,
+     "best4_pct": 0.086,
+     "all_pct": 0.03
+    },
+    "passes": false
+   },
+   "Trend (6 months ago to 1 month ago)": {
+    "choosing": {
+     "ic": 0.0127,
+     "t": 1.66,
+     "days": 1544,
+     "best4_pct": 0.115,
+     "all_pct": 0.025
+    },
+    "final": {
+     "ic": 0.0126,
+     "t": 1.34,
+     "days": 767,
+     "best4_pct": 0.052,
+     "all_pct": 0.03
+    },
+    "passes": false
+   },
+   "Closeness to the 52-week high": {
+    "choosing": {
+     "ic": 0.0076,
+     "t": 1.01,
+     "days": 1544,
+     "best4_pct": 0.046,
+     "all_pct": 0.025
+    },
+    "final": {
+     "ic": -0.001,
+     "t": -0.11,
+     "days": 767,
+     "best4_pct": 0.006,
+     "all_pct": 0.03
+    },
+    "passes": false
+   },
+   "Low volatility": {
+    "choosing": {
+     "ic": 0.0041,
+     "t": 0.51,
+     "days": 1544,
+     "best4_pct": 0.013,
+     "all_pct": 0.025
+    },
+    "final": {
+     "ic": -0.0194,
+     "t": -1.86,
+     "days": 767,
+     "best4_pct": -0.036,
+     "all_pct": 0.03
+    },
+    "passes": false
+   },
+   "The app's own price factors with its weights": {
+    "choosing": {
+     "ic": 0.0183,
+     "t": 3.56,
+     "days": 1544,
+     "best4_pct": 0.049,
+     "all_pct": 0.025
+    },
+    "final": {
+     "ic": 0.0233,
+     "t": 3.18,
+     "days": 767,
+     "best4_pct": 0.079,
+     "all_pct": 0.03
+    },
+    "passes": true
+   },
+   "Snap-back against the sector (Avellaneda and Lee)": {
+    "choosing": {
+     "ic": 0.0042,
+     "t": 0.99,
+     "days": 1544,
+     "best4_pct": 0.025,
+     "all_pct": 0.025
+    },
+    "final": {
+     "ic": 0.0105,
+     "t": 1.58,
+     "days": 767,
+     "best4_pct": 0.086,
+     "all_pct": 0.03
+    },
+    "passes": false
+   },
+   "Neural network on all of these": {
+    "choosing": {
+     "ic": 0.0092,
+     "t": 1.74,
+     "days": 1544,
+     "best4_pct": 0.057,
+     "all_pct": 0.025
+    },
+    "final": {
+     "ic": 0.0218,
+     "t": 2.41,
+     "days": 767,
+     "best4_pct": 0.147,
+     "all_pct": 0.03
+    },
+    "passes": false
+   },
+   "Ridge regression on all of these": {
+    "choosing": {
+     "ic": 0.0091,
+     "t": 1.6,
+     "days": 1544,
+     "best4_pct": 0.051,
+     "all_pct": 0.025
+    },
+    "final": {
+     "ic": 0.0242,
+     "t": 2.65,
+     "days": 767,
+     "best4_pct": 0.171,
+     "all_pct": 0.03
+    },
+    "passes": false
+   },
+   "Boosted trees on all of these": {
+    "choosing": {
+     "ic": 0.0101,
+     "t": 2.09,
+     "days": 1544,
+     "best4_pct": 0.082,
+     "all_pct": 0.025
+    },
+    "final": {
+     "ic": 0.0227,
+     "t": 2.77,
+     "days": 767,
+     "best4_pct": 0.167,
+     "all_pct": 0.03
+    },
+    "passes": false
+   }
+  },
+  "1w": {
+   "Short-term reversal (last 5 days, against the sector)": {
+    "choosing": {
+     "ic": 0.0103,
+     "t": 1.57,
+     "days": 1544,
+     "best4_pct": 0.244,
+     "all_pct": 0.137
+    },
+    "final": {
+     "ic": 0.0259,
+     "t": 2.55,
+     "days": 763,
+     "best4_pct": 0.377,
+     "all_pct": 0.15
+    },
+    "passes": false
+   },
+   "Trend (12 months ago to 1 month ago)": {
+    "choosing": {
+     "ic": 0.0193,
+     "t": 1.34,
+     "days": 1544,
+     "best4_pct": 0.478,
+     "all_pct": 0.134
+    },
+    "final": {
+     "ic": 0.0167,
+     "t": 0.99,
+     "days": 763,
+     "best4_pct": 0.365,
+     "all_pct": 0.15
+    },
+    "passes": false
+   },
+   "Trend (6 months ago to 1 month ago)": {
+    "choosing": {
+     "ic": 0.0121,
+     "t": 0.88,
+     "days": 1544,
+     "best4_pct": 0.601,
+     "all_pct": 0.137
+    },
+    "final": {
+     "ic": 0.0014,
+     "t": 0.09,
+     "days": 763,
+     "best4_pct": 0.122,
+     "all_pct": 0.15
+    },
+    "passes": false
+   },
+   "Closeness to the 52-week high": {
+    "choosing": {
+     "ic": -0.0065,
+     "t": -0.47,
+     "days": 1544,
+     "best4_pct": 0.213,
+     "all_pct": 0.134
+    },
+    "final": {
+     "ic": -0.0115,
+     "t": -0.67,
+     "days": 763,
+     "best4_pct": 0.034,
+     "all_pct": 0.15
+    },
+    "passes": false
+   },
+   "Low volatility": {
+    "choosing": {
+     "ic": -0.0116,
+     "t": -0.78,
+     "days": 1544,
+     "best4_pct": 0.08,
+     "all_pct": 0.137
+    },
+    "final": {
+     "ic": -0.0443,
+     "t": -2.4,
+     "days": 763,
+     "best4_pct": -0.13,
+     "all_pct": 0.15
+    },
+    "passes": false
+   },
+   "The app's own price factors with its weights": {
+    "choosing": {
+     "ic": 0.02,
+     "t": 1.65,
+     "days": 1544,
+     "best4_pct": 0.297,
+     "all_pct": 0.134
+    },
+    "final": {
+     "ic": 0.03,
+     "t": 2.06,
+     "days": 763,
+     "best4_pct": 0.571,
+     "all_pct": 0.15
+    },
+    "passes": false
+   },
+   "Snap-back against the sector (Avellaneda and Lee)": {
+    "choosing": {
+     "ic": -0.0011,
+     "t": -0.15,
+     "days": 1544,
+     "best4_pct": 0.172,
+     "all_pct": 0.137
+    },
+    "final": {
+     "ic": 0.0119,
+     "t": 1.18,
+     "days": 763,
+     "best4_pct": 0.288,
+     "all_pct": 0.15
+    },
+    "passes": false
+   },
+   "Neural network on all of these": {
+    "choosing": {
+     "ic": 0.0083,
+     "t": 0.75,
+     "days": 1544,
+     "best4_pct": 0.278,
+     "all_pct": 0.134
+    },
+    "final": {
+     "ic": 0.04,
+     "t": 2.21,
+     "days": 763,
+     "best4_pct": 0.564,
+     "all_pct": 0.15
+    },
+    "passes": false
+   },
+   "Ridge regression on all of these": {
+    "choosing": {
+     "ic": 0.0081,
+     "t": 0.7,
+     "days": 1544,
+     "best4_pct": 0.217,
+     "all_pct": 0.134
+    },
+    "final": {
+     "ic": 0.0365,
+     "t": 2.05,
+     "days": 763,
+     "best4_pct": 0.49,
+     "all_pct": 0.15
+    },
+    "passes": false
+   },
+   "Boosted trees on all of these": {
+    "choosing": {
+     "ic": 0.0078,
+     "t": 0.89,
+     "days": 1544,
+     "best4_pct": 0.426,
+     "all_pct": 0.134
+    },
+    "final": {
+     "ic": 0.0353,
+     "t": 2.3,
+     "days": 763,
+     "best4_pct": 0.598,
+     "all_pct": 0.15
+    },
+    "passes": false
+   }
+  },
+  "1m": {
+   "Short-term reversal (last 5 days, against the sector)": {
+    "choosing": {
+     "ic": 0.0171,
+     "t": 2.01,
+     "days": 1544,
+     "best4_pct": 0.863,
+     "all_pct": 0.558
+    },
+    "final": {
+     "ic": 0.02,
+     "t": 1.6,
+     "days": 747,
+     "best4_pct": 0.653,
+     "all_pct": 0.662
+    },
+    "passes": false
+   },
+   "Trend (12 months ago to 1 month ago)": {
+    "choosing": {
+     "ic": 0.0232,
+     "t": 0.91,
+     "days": 1544,
+     "best4_pct": 1.796,
+     "all_pct": 0.548
+    },
+    "final": {
+     "ic": 0.0047,
+     "t": 0.14,
+     "days": 747,
+     "best4_pct": 1.386,
+     "all_pct": 0.662
+    },
+    "passes": false
+   },
+   "Trend (6 months ago to 1 month ago)": {
+    "choosing": {
+     "ic": -0.0004,
+     "t": -0.01,
+     "days": 1544,
+     "best4_pct": 2.144,
+     "all_pct": 0.554
+    },
+    "final": {
+     "ic": -0.0373,
+     "t": -1.2,
+     "days": 747,
+     "best4_pct": 0.946,
+     "all_pct": 0.662
+    },
+    "passes": false
+   },
+   "Closeness to the 52-week high": {
+    "choosing": {
+     "ic": -0.0217,
+     "t": -0.8,
+     "days": 1544,
+     "best4_pct": 0.602,
+     "all_pct": 0.548
+    },
+    "final": {
+     "ic": -0.0274,
+     "t": -1.01,
+     "days": 747,
+     "best4_pct": 0.297,
+     "all_pct": 0.662
+    },
+    "passes": false
+   },
+   "Low volatility": {
+    "choosing": {
+     "ic": -0.033,
+     "t": -1.24,
+     "days": 1544,
+     "best4_pct": 0.169,
+     "all_pct": 0.558
+    },
+    "final": {
+     "ic": -0.088,
+     "t": -2.71,
+     "days": 747,
+     "best4_pct": -0.542,
+     "all_pct": 0.662
+    },
+    "passes": false
+   },
+   "The app's own price factors with its weights": {
+    "choosing": {
+     "ic": 0.0259,
+     "t": 1.04,
+     "days": 1544,
+     "best4_pct": 1.736,
+     "all_pct": 0.548
+    },
+    "final": {
+     "ic": 0.0098,
+     "t": 0.31,
+     "days": 747,
+     "best4_pct": 1.481,
+     "all_pct": 0.662
+    },
+    "passes": false
+   },
+   "Snap-back against the sector (Avellaneda and Lee)": {
+    "choosing": {
+     "ic": 0.002,
+     "t": 0.18,
+     "days": 1544,
+     "best4_pct": 0.703,
+     "all_pct": 0.558
+    },
+    "final": {
+     "ic": -0.0109,
+     "t": -0.67,
+     "days": 747,
+     "best4_pct": 0.245,
+     "all_pct": 0.662
+    },
+    "passes": false
+   },
+   "Neural network on all of these": {
+    "choosing": {
+     "ic": 0.003,
+     "t": 0.11,
+     "days": 1544,
+     "best4_pct": 0.754,
+     "all_pct": 0.548
+    },
+    "final": {
+     "ic": 0.0705,
+     "t": 2.04,
+     "days": 747,
+     "best4_pct": 1.873,
+     "all_pct": 0.662
+    },
+    "passes": false
+   },
+   "Ridge regression on all of these": {
+    "choosing": {
+     "ic": -0.0009,
+     "t": -0.03,
+     "days": 1544,
+     "best4_pct": 0.766,
+     "all_pct": 0.548
+    },
+    "final": {
+     "ic": 0.0698,
+     "t": 2.02,
+     "days": 747,
+     "best4_pct": 1.729,
+     "all_pct": 0.662
+    },
+    "passes": false
+   },
+   "Boosted trees on all of these": {
+    "choosing": {
+     "ic": 0.0022,
+     "t": 0.1,
+     "days": 1544,
+     "best4_pct": 1.336,
+     "all_pct": 0.548
+    },
+    "final": {
+     "ic": 0.0605,
+     "t": 2.27,
+     "days": 747,
+     "best4_pct": 2.109,
+     "all_pct": 0.662
+    },
+    "passes": false
+   }
+  }
+ }
+}

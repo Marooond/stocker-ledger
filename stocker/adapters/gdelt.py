@@ -29,11 +29,15 @@ _BLOCKED_BYLINE = re.compile(r"\bBBC\b|\bGuardian\b|\bRNS\b|Regulatory News Serv
 
 
 def due_files(ctx: Ctx) -> list[str]:
-    """Files not handled yet, newest first, going back no further than catch_up_hours."""
+    """Files not handled yet, newest first: every file from the last catch_up_hours, then one an hour back to long_catch_up_hours.
+
+    Big stories are repeated for hours, so one file an hour finds them after a few days away without a very long download."""
     now = ctx.now().astimezone(UTC)
     newest = now.replace(minute=now.minute - now.minute % 15, second=0, microsecond=0)
     n = int(float(ctx.source(KEY).get("catch_up_hours", 24)) * 4)
-    names = [(newest - i * STEP).strftime(_STAMP) for i in range(n)]
+    far = int(float(ctx.source(KEY).get("long_catch_up_hours", 0)) * 4)
+    times = [newest - i * STEP for i in range(max(n, far))]
+    names = [t.strftime(_STAMP) for i, t in enumerate(times) if i < n or t.minute == 0]
     done = {r["name"] for r in ctx.conn.execute("SELECT name FROM gdelt_files WHERE name >= ?", (names[-1],))}
     return [x for x in names if x not in done]
 

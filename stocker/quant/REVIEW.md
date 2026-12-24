@@ -173,3 +173,39 @@ Same author, same five roles, still not independent.
 | Question | Views | Recommendation |
 |---|---|---|
 | Keep the 20% weight at 1 month after a bad test? | Statistician: cut it. Banker: decades of published evidence outweigh one biased test. | Keep the brief's weight for now, say so on the page, and let the saved forecasts decide. A version without it is the first thing to try in the Algorithm Lab. |
+
+# Forecasting methods, 24 December 2026
+
+## Mathematician
+- The app's own range is now the geometric mean of four daily volatilities. That is the plain average on a log scale, so no model can dominate by being large.
+- GJR-GARCH fixes the long-run variance at the sample's own. This leaves three numbers to fit per share and avoids the usual failures of the full fit.
+- Historical simulation is centred on the median past surprise. Without that, 12 years of rising prices would be passed off as a view on direction.
+- Snap-back returns zero, not a guess, when the gap does not close within about 30 trading days. This is the paper's own condition.
+
+## Statistician
+- The rule was written before the results: replace the default only if better with t > 2 in both periods, at two of three timeframes. The four-model average passed at all three (choosing t 3.0, 3.9, 3.6; testing t 4.3, 4.2, 5.1). The gain in score is 0.2% to 0.5%, so a reader will not notice it.
+- The 2024 to 2026 years have now been used for several studies. They are no longer untouched. The saved live forecasts are the only clean test left.
+- Official forecasts now wait up to 15 minutes after a start for the models and the news of each share. On 24 December some were saved in the first seconds, with the simpler formula, and those stay in the log as they are.
+- Live scores compare methods only on forecasts that all ten made. Shares move together, so the number of days matters more than the number of forecasts, and both are shown.
+- The practice run at 1 month uses overlapping periods. About 12 of its results are independent. The page says so.
+
+## Investment banker
+- "The models JPMorgan or Jane Street use" cannot be supplied: they are private. The page says this first, and each method names the public work behind it.
+- RiskMetrics is a real J.P. Morgan method, and it came last. A famous name is not evidence.
+
+## Quant researcher
+- Snap-back is run by trading firms within the day, across thousands of shares, at far lower cost. Here it has daily closes and 51 shares. A failed test here says little about theirs.
+- The neural network is small on purpose. Larger ones need more data than 51 shares can give.
+- Each method changes one step only, so a difference between two rows has one cause.
+
+## Risk officer
+- Ten methods invite picking the one that agrees with you. So the choice changes what is shown and never the suggestion, the pretend trades or the official log.
+- A replayed past can look like a track record. It has its own heading, says it was not saved at the time, and covers ranges only.
+- The app fetches more at each start. A press of the button is limited to once a minute, and each source's daily limit still applies.
+
+## Disagreements
+
+| Question | Views | Recommendation |
+|---|---|---|
+| Let the best live method take over by itself? | Quant: yes, after enough results. Risk officer: no, the switch is the user's. | Show the live record. The user presses the switch, which arrives with Stage 4. |
+| Keep RiskMetrics when it does worst? | Statistician: remove it. Banker: it is the best known yardstick. | Keep it, and say it came last. |

@@ -2,7 +2,7 @@
 
 A private practice app that shows sourced news beside 51 UK and US shares, explains past price moves, and gives fully worked
 1-day, 1-week and 1-month forecasts. A pretend £10,000 portfolio follows the suggestions, and a track record checks every
-forecast against what happened. It uses pretend money only.
+forecast against what happened. Ten forecasting methods can be compared side by side. It uses pretend money only.
 
 **Practice tool. Forecasts are often wrong. Not financial advice.**
 
@@ -17,7 +17,8 @@ forecast against what happened. It uses pretend money only.
 On Mac or Linux: `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt && cp .env.example .env && .venv/bin/python run.py`
 
 For live US prices, make a free [Alpaca](https://alpaca.markets) practice account and put its two keys in `.env`. Until then the app
-uses delayed Yahoo prices. The app updates only while it is open. Look at made-up data at any time with
+uses delayed Yahoo prices. The app updates only while it is open. Every start asks all price and news sources at once, collects the news
+missed while it was closed (up to three days), and shows what changed since the last visit. Look at made-up data at any time with
 http://127.0.0.1:8765/?demo=1.
 
 ## What is where
@@ -28,9 +29,10 @@ http://127.0.0.1:8765/?demo=1.
 | `stocker/permissions.py`, `config/sources.json` | What each source may be used for. Nothing is allowed unless it says so |
 | `stocker/labeller.py` | Sends allowed stories to the local AI and checks its answers. It never gives a price or a probability |
 | `stocker/quant` | The forecast formulas. `REVIEW.md` lists their weak points |
-| `stocker/ranges.py` | The price-range model |
-| `research/volatility_study.py` | The test that chose the price-range model, and its results |
-| `research/direction_study.py` | The test of eight ways to guess up or down, and its results |
+| `stocker/ranges.py` | The price-range model: four models averaged, and the practice run over the past year |
+| `stocker/methods.py`, `quant/methods.py` | The ten forecasting methods, saved and scored beside each other |
+| `research/volatility_study.py`, `methods_study.py` | The tests that chose the price-range model, and their results |
+| `research/direction_study.py` | The test of ten ways to guess up or down, and its results |
 | `stocker/accounts.py`, `quant/quality.py` | Company accounts, the check against official US filings, and the quality and value score |
 | `research/quality_study.py` | The test of "good and cheap" companies, and its results |
 | `stocker/shortlist.py` | Which stories the AI reads first, and when a news factor is ready to use |
@@ -51,12 +53,15 @@ page can be worked out again from that file. Saved forecasts, results and finish
 ## Data use
 
 News comes from GDELT's free 15-minute files, about 5 MB each while the app is open. After a day closed, catching up can use up to
-about 450 MB. Set `catch_up_hours` in `config/sources.json` to a smaller number to use less.
+about 450 MB, and after three days or more up to about 700 MB. Set `catch_up_hours` and `long_catch_up_hours` in `config/sources.json` to
+smaller numbers to use less.
 
 ## Limits
 
-- The app's price factors showed a small real skill at 1 day in tests (0.027, where 0 is luck and 1 is perfect). That is too small to
+- The app's price factors showed a small real skill at 1 day in tests (0.023, where 0 is luck and 1 is perfect). That is too small to
   cover the cost of trading. The news factors have no test yet, only the track record you build by running the app.
+- No bank or trading firm publishes the models it trades with. The methods here come from public research, and J.P. Morgan's RiskMetrics
+  from 1994. Changing method changes the figures you see, never the suggestions.
 - The local AI is a small model and makes mistakes. The About page has its test result.
 - Dividends are left out of the pretend portfolio and of the market line it is compared with.
 

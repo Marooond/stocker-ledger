@@ -71,3 +71,13 @@ GET /api/log.csv, /api/record, /api/portfolio, /api/alerts. POST /api/portfolio/
 - `accounts.refresh_accounts(ctx)`: weekly, on its own thread. `accounts.score_all(...)` -> `{ticker: (FactorScore, page block)}`.
 - `/api/share/{ticker}` gains `accounts: {bank, z, reason, measures[], figures[], peers[], checks[], market_value, fetched_at, ...} | null`.
 - With no readable company news, every timeframe says "No view", whatever the grade.
+
+## Forecasting methods
+
+- `stocker.methods.METHODS`: the ten methods. `ledger` is the app's own and the only one that makes suggestions and the official log. A range method swaps `sigma_d`; a direction method swaps `S`.
+- Each forecast carries `by_method: {key: {p_up, mid, ranges} | null}`. Share rows carry `by_method: {key: {horizon: {p_up, range80, mid}}}` without `ledger`.
+- Table `method_forecasts(forecast_id, method, p_up, low80, high80, low95, high95)`: every method's answer, saved with each official forecast.
+- `/api/methods` -> `{default, methods:[{key, changes, study:{horizon:{in80,gain,t}|{ic,t,passes}}, live:{horizon:{n,days,in80,brier,score}}}]}`. `live` counts only forecasts every method made.
+- `/api/past/{ticker}` -> `{unit, saved:[{horizon, made_at, base_price, target_date, status, final_price, reason, by:{key:[p_up,low80,high80]}}], replay:{horizon:{key:[[set, due, price, low, high, end]]}}, replay_why}`. `replay` is a practice run, never a saved forecast.
+- `/api/overview` gains `since` (last visit against now; settings keys `screen`, `screen_before`; visits under 30 minutes apart count as one) and `live` (`prices_at, news_at, unread, models, models_why`).
+- `POST /api/refresh` asks every source at once, at most once a minute -> `{ok, asked}`.

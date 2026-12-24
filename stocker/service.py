@@ -11,7 +11,8 @@ from pathlib import Path
 import httpx
 from scipy.stats import t as student_t
 
-from stocker import accounts, calendars, db, labeller, portfolio, ranges, refresh, results, shortlist
+from stocker import accounts, calendars, db, labeller, methods, portfolio, ranges, refresh, results, shortlist
+from stocker.quant import methods as maths
 from stocker.quant import FactorScore, NotAvailable, combine, events, factors, load_config, load_geo, moves, record, suggest, vol
 
 log = logging.getLogger(__name__)
@@ -20,7 +21,7 @@ PERIOD = {"1d": "day", "1w": "week", "1m": "month"}
 TYPE = {"sanctions_tariffs": "sanctions or tariffs", "energy_supply": "energy supply"}  # labeller name -> maths name
 NAMES = {"company_news": "Company news", "sector_news": "Sector news", "geopolitics": "Geopolitics"}
 NEWS_DAYS = 45
-RANGE_MODEL_VERSION = "ranges-1"
+RANGE_MODEL_VERSION = "ranges-2"
 RANK = {"Buy": 3, "Lean buy": 2, "Lean sell": 1}
 
 
@@ -45,6 +46,11 @@ class Service:
         self.lock, self.building = threading.Lock(), threading.Lock()
         self.costs = {m: suggest.round_trip_cost(m, self.model) for m in ("UK", "US")}
         self.auto_buy = True
+        self.waiting: set[str] = set()
+        self.ask_news, self.force, self.asked_at = threading.Event(), {"prices", "news"}, None  # every start asks every source at once
+        self.snap: dict[str, float | None] = {}
+        self.replays: dict[str, dict] = {}
+        self.before: dict | None = None  # what the app showed when it was last closed
         self.record: dict[str, dict] = results.track_record([], *self._skill())
         self.pages: dict[str, dict] = {}  # ticker -> share page
         self.front: dict | None = None
@@ -59,6 +65,8 @@ class Service:
         self.threads: list[threading.Thread] = []
         self.gap_hours: float | None = None
         self.session: int | None = None
+        self.started: datetime | None = None  # set while the background work runs
+        self.tried: set[str] = set()  # background steps that have finished at least once
 
     def connect(self):
         return db.connect(self.path)
@@ -168,6 +176,7 @@ class Service:
                 s["unscored_reason"] = ("A filing notice does not say what is in the document" if s["kind"] == "filing" else
                                         "The AI reads the most credible and recent stories first")
         unread = {s["id"] for s in out if s["_waiting"]}
+        self.waiting = unread & chosen
         self.unread = {k: shortlist.unread_share(lst, unread) for k, lst in lists.items()}
         return out
 
@@ -181,7 +190,10 @@ class Service:
 
         if not fresh("gdelt") or (market == "US" and not fresh("edgar")):
             return "sources_down"
-        return "ok" if fresh(labeller.KEY) and not st[labeller.KEY]["last_error"] else "not_labelled"
+        ai = st.get(labeller.KEY)
+        # One slow answer from the AI must not blank every share's news, so a failure counts once it has lasted 15 minutes.
+        good = fresh(labeller.KEY) and (not ai["last_error"] or now - db.from_iso(ai["last_ok_at"]) < timedelta(minutes=15))
+        return "ok" if good else "not_labelled"
 
     def _score_accounts(self, conn, book: portfolio.Book) -> dict[str, tuple]:
         rates = {"USD": 1.0}
@@ -305,6 +317,8 @@ class Service:
         row["grade"] = plans[best]["grade"]
         row["suggestion"] = {"label": plans[best]["label"], "horizon": best, "reason": plans[best]["reason"], "confidence": plans[best]["confidence"]["level"]}
         row["forecasts"] = {f["horizon"]: {"p_up": f["p_up"], "range80": f["ranges"]["80"], "mid": f["mid"]} for f in fc}
+        row["by_method"] = {k: {f["horizon"]: {"p_up": v["p_up"], "range80": v["ranges"]["80"], "mid": v["mid"]} for f in fc if (v := f["by_method"][k])}
+                            for k in methods.METHODS if k != methods.DEFAULT}
         ids = {i for f in fc for x in f["factors"] for i in x["story_ids"]}
         named = {s["id"]: s for s in mine}
         shown = {s["id"] for s in mine[:60]} | ids
@@ -341,22 +355,29 @@ class Service:
     def _forecast(self, share: dict, h: str, z: dict, simple: float, attention: float | None, quote: dict, now: datetime) -> dict:
         market = share["market"]
         got = self.range_model.sigma_d(share["id"], h, market, now) if self.range_model else None
+        f = self._app_forecast(z, got, simple, attention, quote, h)
+        surprise = self.range_model.fitted.surprise.get((share["id"], h)) if self.range_model else None
+        scores = {"trend": z["trend"].z if hasattr(z["trend"], "z") else z["trend"], "snapback": self.snap.get(share["id"])}
+        f["by_method"] = {k: methods.variant(f, k, got, simple, surprise, scores.get(k), self.model["params"]["t_df"]["value"]) for k in methods.METHODS}
+        f["target_date"] = calendars.add_sessions(market, _local(db.from_iso(quote["price_time"]), market), f["h"]).isoformat()
+        f["model_version"] = self.model_version()
+        return f
+
+    def _app_forecast(self, z: dict, got: dict | None, simple: float, attention: float | None, quote: dict, h: str) -> dict:
         ic = self.model["params"]["ic"] | {"value": self.record[h]["ic_used"]}
         model = self.model | {"params": self.model["params"] | {"ic": ic}}
         f = combine.forecast(z, got["sigma_d"] if got else simple, attention, quote["price"], h, model)
         if got:
             f["maths"][:0] = [
-                {"title": "Daily volatility from the price-range model", "formula": "sigma_d = sqrt(Log-HAR x boosted trees), each fitted to this timeframe",
-                 "filled": f"sqrt({got['har']:.6f} x {got['trees']:.6f}), using prices to {got['as_of']}", "result": f"{got['sigma_d']:.6f}"},
+                {"title": "Daily volatility from the price-range model", "formula": "sigma_d = (Log-HAR x boosted trees x GARCH x neural network)^(1/4), each fitted to this timeframe",
+                 "filled": f"({' x '.join(f'{got[k]:.6f}' for k in ranges.PARTS if k in got)})^(1/{sum(k in got for k in ranges.PARTS)}), using prices to {got['as_of']}", "result": f"{got['sigma_d']:.6f}"},
                 {"title": "For comparison: the simpler formula", "formula": "Exponentially weighted volatility, decay 0.94",
                  "filled": "Not used in this forecast", "result": f"{simple:.6f}"}]
-            f["range_model"] = {"name": "Average of Log-HAR and boosted trees", **got, "simple": simple}
+            f["range_model"] = {"name": "Average of four models", **got, "simple": simple}
         else:
             why = self.range_error if not self.range_model else "this share's price history is missing or behind"
             f["warnings"].append(f"The better price-range model was not used because {why}. The simpler formula was used instead")
             f["range_model"] = {"name": "Exponentially weighted (simpler fallback)", "sigma_d": simple, "simple": simple}
-        f["target_date"] = calendars.add_sessions(market, _local(db.from_iso(quote["price_time"]), market), f["h"]).isoformat()
-        f["model_version"] = self.model_version()
         return f
 
     def _plan(self, share: dict, f: dict, cost: float, quote: dict, now: datetime) -> dict:
@@ -470,6 +491,79 @@ class Service:
             out[w] = found
         return out
 
+    def _snap_back(self, conn) -> dict[str, float | None]:
+        """How stretched each share is against the average of the other shares in its sector, on the days they all traded."""
+        out = {}
+        for t, s in self.shares.items():
+            own = list(self._prices(conn, t).items())[-130:]
+            peers = [self._prices(conn, x["id"]) for x in self.shares.values() if x["category"] == s["category"] and x["id"] != t]
+            days = [d for d, _ in own if all(d in p for p in peers)][-maths.OU_DAYS - 1:]
+            if len(peers) < 3 or len(days) <= maths.OU_DAYS or days[-1] != own[-1][0] and len([d for d, _ in own if d > days[-1]]) > 3:
+                out[t] = None
+                continue
+            mine = dict(own)
+            pairs = list(zip(days, days[1:]))
+            z = maths.snap_back([math.log(mine[b] / mine[a]) for a, b in pairs],
+                                [math.fsum(math.log(p[b] / p[a]) for p in peers) / len(peers) for a, b in pairs])
+            out[t] = None if z is None else max(-3.0, min(3.0, z))
+        return out
+
+    # ---------- since last time, past forecasts and methods ----------
+
+    def _remember(self, conn, now: datetime) -> None:
+        """At the start, keep what the last visit showed. Two visits within half an hour count as one."""
+        got = {r["key"]: json.loads(r["value"]) for r in conn.execute("SELECT * FROM settings WHERE key IN ('screen','screen_before')")}
+        last = got.get("screen")
+        self.before = last if last and now - db.from_iso(last["at"]) > timedelta(minutes=30) else got.get("screen_before")
+        if self.before:
+            with conn:
+                conn.execute("INSERT OR REPLACE INTO settings VALUES('screen_before',?)", (json.dumps(self.before),))
+
+    def _since(self, conn, pages: dict, now: datetime) -> dict | None:
+        """What changed between the end of the last visit and now."""
+        seen = {t: {"price": p["share"]["price"], "p_up": {h: x["p_up"] for h, x in p["share"]["forecasts"].items()}, "label": p["share"]["suggestion"]["label"]}
+                for t, p in pages.items() if p["forecasts"]}
+        if seen:
+            with conn:
+                conn.execute("INSERT OR REPLACE INTO settings VALUES('screen',?)", (json.dumps({"at": db.to_iso(now), "shares": seen}),))
+        if not self.before:
+            return None
+        at, rows = self.before["at"], []
+        split = {r["symbol"] for r in conn.execute("SELECT symbol FROM splits WHERE date >= ?", (at[:10],))}
+        for t, x in seen.items():
+            old = self.before["shares"].get(t)
+            if old and t not in split and old["price"]:
+                rows.append({"ticker": t, "name": self.shares[t]["name"], "unit": pages[t]["share"]["unit"], "price_then": old["price"], "price_now": x["price"],
+                             "change_pct": 100 * (x["price"] / old["price"] - 1), "p_then": old["p_up"].get("1m"), "p_now": x["p_up"]["1m"],
+                             "label_then": old["label"], "label_now": x["label"]})
+        n, inside = conn.execute("SELECT COUNT(*), COALESCE(SUM(in80),0) FROM results WHERE status='scored' AND scored_at > ?", (at,)).fetchone()
+        return {"at": at, "stories": conn.execute("SELECT COUNT(DISTINCT cluster_id) FROM stories WHERE seen_at > ?", (at,)).fetchone()[0], "scored": n, "inside": inside,
+                "shares": sorted(rows, key=lambda r: -abs(r["change_pct"]))}
+
+    def _live_status(self, conn, pages: dict) -> dict:
+        st = {r["source"]: r["last_ok_at"] for r in conn.execute("SELECT source, last_ok_at FROM source_status")}
+        return {"prices_at": max((p["share"]["price_time"] for p in pages.values() if p["share"]["price_time"]), default=None), "news_at": st.get("gdelt"),
+                "unread": sum(1 for s in self.waiting), "models": bool(self.range_model), "models_why": None if self.range_model else self.range_error}
+
+    def methods_page(self, conn) -> dict:
+        tests, live = methods.study(), methods.live(conn)
+        return {"default": methods.DEFAULT, "methods": [{"key": k, "changes": kind, "study": tests[k], "live": live[k]} for k, (kind, _) in methods.METHODS.items()]}
+
+    def past_page(self, conn, ticker: str) -> dict:
+        """Forecasts already made for one share, by every method, beside what happened. Replays are kept apart from saved forecasts."""
+        saved: dict[int, dict] = {}
+        for r in conn.execute("SELECT f.id, f.horizon, f.made_at, f.base_price, f.target_date, f.payload, r.status, r.final_price, r.reason, m.method, m.p_up, m.low80, m.high80 "
+                              "FROM forecasts f LEFT JOIN results r ON r.forecast_id=f.id LEFT JOIN method_forecasts m ON m.forecast_id=f.id "
+                              "WHERE f.ticker=? AND f.official=1 ORDER BY f.id DESC LIMIT 6000", (ticker,)):
+            if r["id"] not in saved:
+                p = json.loads(r["payload"])
+                saved[r["id"]] = {**{k: r[k] for k in ("horizon", "made_at", "base_price", "target_date", "status", "final_price", "reason")},
+                                  "by": {methods.DEFAULT: [p["p_up"], *p["ranges"]["80"]]}}
+            if r["method"]:
+                saved[r["id"]]["by"][r["method"]] = [r["p_up"], r["low80"], r["high80"]]
+        return {"unit": self.pages[ticker]["share"]["unit"], "saved": list(saved.values()), "replay": self.replays.get(ticker),
+                "replay_why": None if self.replays else "The replay is worked out in the background and is not ready yet"}
+
     # ---------- all shares ----------
 
     def rebuild(self, conn) -> None:
@@ -489,6 +583,7 @@ class Service:
         book.fill()
         self.price_cache = {}
         self.accounts = self._score_accounts(conn, book)
+        self.snap = self._snap_back(conn)
         pages = {t: self.build_share(conn, t, now, stories, book) for t in self.shares}
         self._act(conn, book, pages, stories, now)
         self._save(conn, pages, now)
@@ -508,6 +603,7 @@ class Service:
                  "indices": indices, "lead_ticker": lead if pages[lead]["forecasts"] else None,
                  "offline_gap": {"hours": self.gap_hours} if self.gap_hours and self.gap_hours >= 1 else None,
                  "unseen_alerts": conn.execute("SELECT COUNT(*) FROM alerts WHERE seen=0").fetchone()[0],
+                 "since": self._since(conn, pages, now), "live": self._live_status(conn, pages),
                  "record_warnings": [h for h in HORIZONS if self.record[h]["warning"]], "shares": [p["share"] for p in pages.values()]}
         with self.lock:
             self.pages, self.front = pages, front
@@ -584,12 +680,18 @@ class Service:
         return {"alerts": [{**{k: r[k] for k in ("id", "created_at", "kind", "ticker", "text")}, "seen": bool(r["seen"])} for r in rows],
                 "unseen": conn.execute("SELECT COUNT(*) FROM alerts WHERE seen=0").fetchone()[0]}
 
+    def _ready(self, ticker: str, now: datetime) -> bool:
+        """A saved forecast can never be corrected, so just after a start it waits for the models and this share's news, for up to 15 minutes."""
+        if self.started is None or now - self.started > timedelta(minutes=15):
+            return True
+        return {"news", "ranges"} <= self.tried and self.unread.get("share:" + ticker, 0) <= 0.3
+
     def _save(self, conn, pages: dict, now: datetime) -> None:
         """One official forecast per share, timeframe and trading day: the first time the app is open between half an
         hour after that day's close and the next opening. A day without the app has none, and is never filled in later."""
         for t, p in pages.items():
             market = p["share"]["market"]
-            if not p["forecasts"] or p["share"]["stale"]:
+            if not p["forecasts"] or p["share"]["stale"] or not self._ready(t, now):
                 continue
             session = calendars.last_finished_session(market, now, timedelta(minutes=30))
             close = calendars.session_close_utc(market, session)
@@ -602,10 +704,11 @@ class Service:
                 if conn.execute("SELECT 1 FROM forecasts WHERE ticker=? AND official=1 AND made_at >= ?", (t, db.to_iso(close))).fetchone():
                     continue
                 for f in p["forecasts"]:
-                    payload = {**f, "suggestion": p["plan"][f["horizon"]], "unit": p["share"]["unit"]}
-                    conn.execute("INSERT INTO forecasts(ticker,horizon,made_at,official,base_price,base_price_time,target_date,model_version,payload) "
+                    payload = {**{k: v for k, v in f.items() if k != "by_method"}, "suggestion": p["plan"][f["horizon"]], "unit": p["share"]["unit"]}
+                    cur = conn.execute("INSERT INTO forecasts(ticker,horizon,made_at,official,base_price,base_price_time,target_date,model_version,payload) "
                                  "VALUES(?,?,?,1,?,?,?,?,?)", (t, f["horizon"], db.to_iso(now), f["price"], p["share"]["price_time"], f["target_date"],
                                                                f["model_version"], json.dumps(payload, allow_nan=False)))
+                    methods.save(conn, cur.lastrowid, f["by_method"])
 
     def log_page(self, conn, ticker: str | None) -> dict:
         out = []
@@ -660,20 +763,48 @@ class Service:
         with conn:
             self.session = conn.execute("INSERT INTO app_sessions(started_at,last_alive_at) VALUES(?,?)", (db.to_iso(now),) * 2).lastrowid
         refresh.relink_stories(conn, self.cfg["shares"]["shares"])
+        self._remember(conn, now)
         self.rebuild(conn)
         conn.close()
-        for step, seconds in ((self._price_step, 30), (self._news_step, 30), (self._label_step, 5), (self._range_step, 300), (self._accounts_step, 600)):
-            t = threading.Thread(target=self._loop, args=(step, seconds), name=step.__name__, daemon=True)
+        self.started = now
+        for step, seconds, wake in ((self._price_step, 30, self.fresh), (self._news_step, 30, self.ask_news), (self._label_step, 5, self.stop),
+                                    (self._range_step, 300, self.stop), (self._accounts_step, 600, self.stop)):
+            t = threading.Thread(target=self._loop, args=(step, seconds, wake), name=step.__name__, daemon=True)
             t.start()
             self.threads.append(t)
 
     def close(self) -> None:
         self.stop.set()
         self.fresh.set()
+        self.ask_news.set()
         for t in self.threads:
             t.join(3)
+        if self.started and self.pages:  # closed within the first minutes: save what was on screen
+            self.started = None
+            conn = self.connect()
+            try:
+                self._save(conn, self.pages, self.now())
+            finally:
+                conn.close()
 
-    def _loop(self, step, seconds: float) -> None:
+    def ask_now(self) -> bool:
+        """The reader pressed "Get new data". Asks every source at once, but not more than once a minute."""
+        now = self.now()
+        if self.asked_at and now - self.asked_at < timedelta(minutes=1):
+            return False
+        self.asked_at = now
+        self.force |= {"prices", "news"}
+        self.ask_news.set()
+        self.fresh.set()
+        return True
+
+    def _cfg(self, kind: str) -> dict:
+        """The settings for one update. The first after a start or a press of the button ignores the usual waiting times."""
+        forced = kind in self.force
+        self.force.discard(kind)
+        return {**self.cfg, "force": True} if forced else self.cfg
+
+    def _loop(self, step, seconds: float, wake: threading.Event) -> None:
         conn = self.connect()
         with httpx.Client() as client:
             while not self.stop.is_set():
@@ -681,14 +812,14 @@ class Service:
                     step(conn, client)
                 except Exception:
                     log.exception("A background update failed and will be tried again")
-                (self.fresh if step == self._price_step else self.stop).wait(seconds)
+                wake.wait(seconds)
         conn.close()
 
     def _price_step(self, conn, client) -> None:
         self.fresh.clear()
         with conn:
             conn.execute("UPDATE app_sessions SET last_alive_at=? WHERE id=?", (db.to_iso(self.now()), self.session))
-        refresh.refresh_prices(conn, client, self.cfg)
+        refresh.refresh_prices(conn, client, self._cfg("prices"))
         self.rebuild(conn)
 
     @staticmethod
@@ -696,9 +827,12 @@ class Service:
         return conn.execute("SELECT COUNT(*) FROM stories").fetchone()[0]
 
     def _news_step(self, conn, client) -> None:
+        self.ask_news.clear()
         before = self._count(conn)
-        refresh.refresh_news(conn, client, self.cfg)
-        if self._count(conn) != before:
+        refresh.refresh_news(conn, client, self._cfg("news"))
+        first = "news" not in self.tried
+        self.tried.add("news")
+        if first or self._count(conn) != before:
             self.fresh.set()
 
     def _label_step(self, conn, client) -> None:
@@ -711,12 +845,18 @@ class Service:
         if got["fetched"] or got["checked"]:
             self.fresh.set()
 
+    def _shape(self, *a) -> dict:
+        return methods.shape(*a, self.model["params"]["t_df"]["value"])
+
     def _range_step(self, conn, client) -> None:
         got = ranges.refresh_bars(refresh._ctx(conn, client, self.cfg))
         if self.range_model is None or got["fetched"]:
             try:
                 self.range_model = ranges.RangeModel(conn, self.cfg["shares"])
                 self.fresh.set()
+                self.replays = ranges.replay(conn, self.cfg["shares"], self.model["params"]["daily_drift"]["value"], self._shape)
+                self.fresh.set()
             except Exception as e:
                 self.range_error = str(e) or type(e).__name__
                 log.warning("Price-range model not trained: %s", e)
+        self.tried.add("ranges")

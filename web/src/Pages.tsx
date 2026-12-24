@@ -96,22 +96,18 @@ const WEIGHTS: [string, string, string, string, string][] = [
   ['Recent price move', 'Last 5 days against the sector, sign reversed', '0.15', '0.10', '0.05'], ['Trend', '12 months ago to 1 month ago, against the market', '0.05', '0.10', '0.20'],
   ['Company quality and value', 'Profitability, debt and price, ranked against its sector', '0', '0.05', '0.20'],
 ];
-// From research/volatility_results_51.json: the 2024 to 2026 test, which played no part in choosing the model.
-const RANGE_TEST: [string, string, string, string, string][] = [
-  ['Simple formula (exponentially weighted)', '78.4%', '74.8%', '74.0%', 'Starting point'],
-  ['Log-HAR, one per share', '80.9%', '77.9%', '78.0%', 'Better'],
-  ['Boosted trees (machine learning)', '80.1%', '77.3%', '78.2%', 'Better'],
-  ['Average of Log-HAR with VIX and boosted trees', '80.3%', '77.5%', '78.3%', 'Used in this app'],
-];
+// From research/direction_results_51.json
 const DIRECTION_TEST = [
-  ["Short-term reversal (last 5 days, against the sector)", '+0.026 (2.9)', '+0.025 (2.0)', '+0.014 (1.0)'],
-  ["Trend (12 months ago to 1 month ago)", '+0.019 (1.7)', '+0.002 (0.1)', '-0.048 (-1.2)'],
-  ["Trend (6 months ago to 1 month ago)", '+0.006 (0.6)', '-0.016 (-0.8)', '-0.095 (-2.6)'],
-  ["Closeness to the 52-week high", '-0.006 (-0.6)', '-0.021 (-1.0)', '-0.067 (-1.8)'],
-  ["Low volatility", '-0.018 (-1.7)', '-0.051 (-2.7)', '-0.091 (-2.7)'],
-  ["This app's price factors", '+0.027 (2.9)', '+0.014 (0.8)', '-0.046 (-1.1)'],
-  ["Ridge regression on all of these", '+0.024 (2.3)', '+0.043 (2.3)', '+0.080 (2.3)'],
-  ["Boosted trees on all of these", '+0.034 (3.4)', '+0.042 (2.5)', '+0.060 (2.1)'],
+  ["Short-term reversal (last 5 days, against the sector)", "+0.017 (2.5)", "+0.026 (2.5)", "+0.020 (1.6)"],
+  ["Trend (12 months ago to 1 month ago)", "+0.023 (2.4)", "+0.017 (1.0)", "+0.005 (0.1)"],
+  ["Trend (6 months ago to 1 month ago)", "+0.013 (1.3)", "+0.001 (0.1)", "-0.037 (-1.2)"],
+  ["Closeness to the 52-week high", "-0.001 (-0.1)", "-0.011 (-0.7)", "-0.027 (-1.0)"],
+  ["Low volatility", "-0.019 (-1.9)", "-0.044 (-2.4)", "-0.088 (-2.7)"],
+  ["This app's price factors", "+0.023 (3.2)", "+0.030 (2.1)", "+0.010 (0.3)"],
+  ["Snap-back against the sector (Avellaneda and Lee)", "+0.011 (1.6)", "+0.012 (1.2)", "-0.011 (-0.7)"],
+  ["Neural network on all of these", "+0.022 (2.4)", "+0.040 (2.2)", "+0.070 (2.0)"],
+  ["Ridge regression on all of these", "+0.024 (2.6)", "+0.036 (2.0)", "+0.070 (2.0)"],
+  ["Boosted trees on all of these", "+0.023 (2.8)", "+0.035 (2.3)", "+0.060 (2.3)"],
 ];
 
 export function AboutPage() {
@@ -124,26 +120,22 @@ export function AboutPage() {
           <p>Most forecasts sit close to 50%. That is on purpose. Even with the strongest signals this model allows, the chance of rising only reaches about 58% to 59%. If you ever see 80% or 90% here, it is a fault.</p>
         </section>
         <section className="block"><h2>How the price range was chosen</h2>
-          <p>Seven methods were tested on the first 20 shares. The choice used 2018 to 2023. The table shows a separate test on January 2024 to December 2026, for all 51 shares now in the app. A good 80% range should hold the real price about 80% of the time.</p>
-          <div className="scroll" tabIndex={0} role="region" aria-label="Price range test"><table className="data weights"><caption>How often the 80% range held the real price, 2024 to 2026</caption>
-            <thead><tr><th scope="col">Method</th><th scope="col">1 day</th><th scope="col">1 week</th><th scope="col">1 month</th></tr></thead>
-            <tbody>{RANGE_TEST.map(w => <tr key={w[0]}><th scope="row">{w[0]}<small>{w[4]}</small></th><td>{w[1]}</td><td>{w[2]}</td><td>{w[3]}</td></tr>)}</tbody></table></div>
+          <p>The app averages four models: Log-HAR, boosted trees, GARCH and a small neural network. They were compared with three other methods on all 51 shares. The choice used 2018 to 2023, and a separate test used January 2024 to December 2026. The average had the best score in both periods at all three timeframes, by a small margin. In the separate test its 80% range held the real price 80.1% of the time at 1 day, 77.3% at 1 week and 78.0% at 1 month. <a href={go({ page: 'lab' })}>See every method and its results</a></p>
           <ul className="plain">
-            <li>The average had the best overall score in the years used for choosing, and it beat the simple formula again in the later test. Its lead over plain Log-HAR is small.</li>
             <li>The 1-week and 1-month ranges are still a little too narrow.</li>
             <li>This improves how well the app judges the size of a move. It does not improve its guess about up or down.</li>
             <li>The shares were picked today, so companies that failed are missing from the test. Real results may be worse.</li>
           </ul>
         </section>
         <section className="block"><h2>Can any method guess up or down?</h2>
-          <p>Eight methods were tested on 12 years of prices for the first 20 shares, for each timeframe. To pass, a method had to rank the shares well in 2018 to 2023 and again in 2024 to 2026. One of the 24 tests passed: this app's own price factors, at 1 day.</p>
+          <p>Ten methods were tested on 12 years of prices for all 51 shares, for each timeframe. To pass, a method had to rank the shares well in 2018 to 2023 and again in 2024 to 2026. One of the 30 tests passed: this app's own price factors, at 1 day.</p>
           <div className="scroll" tabIndex={0} role="region" aria-label="Direction test"><table className="data weights"><caption>Ranking skill in 2024 to 2026, with its strength in brackets. Zero is pure luck, and a strength below 2 could easily be luck</caption>
             <thead><tr><th scope="col">Method</th><th scope="col">1 day</th><th scope="col">1 week</th><th scope="col">1 month</th></tr></thead>
             <tbody>{DIRECTION_TEST.map(w => <tr key={w[0]}><th scope="row">{w[0]}</th><td>{w[1]}</td><td>{w[2]}</td><td>{w[3]}</td></tr>)}</tbody></table></div>
           <ul className="plain">
-            <li>The skill found was 0.027, close to the 0.03 this app assumes.</li>
-            <li>It is too small to pay for trading. The four best-ranked shares rose about 0.10% a day, before a cost of 0.4% to 0.6% for buying and selling.</li>
-            <li>Boosted trees and ridge regression look good in this table, but they did not pass in 2018 to 2023, so they were not used.</li>
+            <li>The skill found was 0.023, a little below the 0.03 this app assumes.</li>
+            <li>It is too small to pay for trading. In an earlier test on the first 20 shares, the four best-ranked rose about 0.10% a day, before a cost of 0.4% to 0.6% for buying and selling.</li>
+            <li>The three machine-learning methods look good in this table, but they did not pass in 2018 to 2023, so they were not used.</li>
             <li>The news factors could not be tested, because no free archive shows what the news labels would have been at the time.</li>
           </ul>
         </section>
@@ -196,8 +188,4 @@ export function AboutPage() {
       </div>
     </>
   );
-}
-
-export function PlannedPage() {
-  return <><Head title="Algorithm Lab">Planned for Stage 4</Head><div className="prose"><p>A place to add new algorithms, test them on past data, run them beside the current one, and switch back if they do worse.</p><p>No other algorithms exist yet.</p></div></>;
 }

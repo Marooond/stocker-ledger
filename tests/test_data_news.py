@@ -177,8 +177,16 @@ def zipped(*lines, name="x.gkg.csv", files=1):
 
 def files_cfg(hours=0.25, **kw):
     cfg = make_cfg(only=["gdelt"], **kw)
-    cfg["sources"]["sources"]["gdelt"]["catch_up_hours"] = hours
+    cfg["sources"]["sources"]["gdelt"] |= {"catch_up_hours": hours, "long_catch_up_hours": 0}
     return cfg
+
+
+def test_after_days_away_older_news_is_read_from_one_file_an_hour(conn):
+    cfg = files_cfg(1)
+    cfg["sources"]["sources"]["gdelt"]["long_catch_up_hours"] = 5
+    ctx = refresh._ctx(conn, None, cfg)
+    got = gdelt.due_files(ctx)
+    assert len(got) == 4 + 4 and got == sorted(got, reverse=True) and all(x.endswith("0000") for x in got[4:])
 
 
 def test_file_stories_are_filtered_tagged_and_dated(conn):
