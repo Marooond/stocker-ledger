@@ -64,7 +64,7 @@ def _instruments(ctx: Ctx) -> list[tuple[str, str, str | None]]:
     c = ctx.cfg["shares"]
     return ([(s["id"], s["yahoo"], s["market"]) for s in c["shares"]]
             + [(b["id"], b["yahoo"], m) for m, b in c.get("benchmarks", {}).items()]
-            + [(m["id"], m["yahoo"], None) for m in c.get("macro", {}).values()])
+            + [(m["id"], m["yahoo"], None) for m in (*c.get("macro", {}).values(), *c.get("currencies", {}).values())])
 
 
 def _history_due(ctx: Ctx, symbol: str, market: str | None, now: datetime) -> bool:
@@ -90,6 +90,8 @@ def _quote_due(ctx: Ctx, symbol: str, market: str | None, now: datetime) -> bool
     if market is None:
         return now.weekday() < 5 and now - fetched >= timedelta(minutes=15)
     if calendars.is_open(market, now):
+        if now - fetched < timedelta(seconds=50):
+            return False  # the price is delayed by minutes anyway
         return not (row["source"] == alpaca.KEY and now - price_time < timedelta(minutes=15))
     close = calendars.session_close_utc(market, calendars.last_finished_session(market, now))
     return fetched < close + yahoo.SETTLE or (price_time < close and fetched < close + timedelta(hours=3))
@@ -110,7 +112,7 @@ def _check_scale(ctx: Ctx, symbol: str, price: float, unit: str, has_split: bool
 def _save_history(ctx: Ctx, symbol: str, c: yahoo.Chart, now: str) -> None:
     if not c.bars:
         raise SourceError("No finished daily prices in the reply")
-    _check_scale(ctx, symbol, c.bars[-1].close, c.unit, c.has_split)
+    _check_scale(ctx, symbol, c.bars[-1].close, c.unit, bool(c.splits))
     old = ctx.conn.execute("SELECT COUNT(*) FROM prices_daily WHERE symbol=?", (symbol,)).fetchone()[0]
     if len(c.bars) < old * 0.8:
         raise SourceError(f"Only {len(c.bars)} daily prices came back where {old} are stored; kept the old ones")
@@ -118,6 +120,8 @@ def _save_history(ctx: Ctx, symbol: str, c: yahoo.Chart, now: str) -> None:
         ctx.conn.execute("DELETE FROM prices_daily WHERE symbol=?", (symbol,))
         ctx.conn.executemany("INSERT INTO prices_daily VALUES(?,?,?,?,?,?,?,?,?)",
                              [(symbol, b.date, b.close, b.adj_close, b.volume, c.currency, c.unit, yahoo.KEY, now) for b in c.bars])
+        ctx.conn.execute("DELETE FROM splits WHERE symbol=?", (symbol,))
+        ctx.conn.executemany("INSERT OR REPLACE INTO splits VALUES(?,?,?)", [(symbol, d, ratio) for d, ratio in c.splits])
 
 
 def _save_quote(ctx: Ctx, symbol: str, price, prev, currency, unit, price_time: datetime, source: str, label: str, now: str) -> None:
@@ -132,8 +136,6 @@ def _save_quote(ctx: Ctx, symbol: str, price, prev, currency, unit, price_time: 
 
 def _restated(ctx: Ctx, symbol: str, c: yahoo.Chart) -> bool:
     """Do recent closes disagree with the stored ones (a split, a correction or a change of unit)?"""
-    if c.has_split:
-        return True
     for b in c.bars:
         row = ctx.conn.execute("SELECT close, unit FROM prices_daily WHERE symbol=? AND date=?", (symbol, b.date)).fetchone()
         if row and (row["unit"] != c.unit or abs(row["close"] / b.close - 1) > 0.005):
@@ -142,42 +144,65 @@ def _restated(ctx: Ctx, symbol: str, c: yahoo.Chart) -> bool:
 
 
 def _refresh_yahoo(ctx: Ctx, out: dict) -> None:
+    """Current prices come 20 symbols to a request. The two-year history is one request each, once a day."""
     check_on(ctx, yahoo.KEY)
     if not (permissions.allowed(yahoo.KEY, "store") and permissions.allowed(yahoo.KEY, "display")):
         raise SourceOff("Permissions in config/sources.json do not allow storing and showing this source")
-    force, tried, failures_in_a_row = ctx.cfg.get("force", False), 0, 0
-    for symbol, ysym, market in _instruments(ctx):
-        now = ctx.now()
-        history = _history_due(ctx, symbol, market, now)
-        if not (history or force or _quote_due(ctx, symbol, market, now)):
-            continue
-        tried += 1
+    force, now = ctx.cfg.get("force", False), ctx.now()
+    history, quotes = [], []
+    for x in _instruments(ctx):
+        if _history_due(ctx, x[0], x[2], now):
+            history.append(x)
+        elif force or _quote_due(ctx, x[0], x[2], now):
+            quotes.append(x)
+    in_a_row = 0
+
+    def failed(symbol: str, e: SourceError) -> None:
+        nonlocal in_a_row
+        out["errors"].append(f"{symbol}: {e}")
+        in_a_row += 1
+        if in_a_row >= 4 and not out["quotes"]:
+            raise e
+
+    def save(symbol: str, c: yahoo.Chart, full: bool) -> None:
+        nonlocal in_a_row
+        stamp = db.to_iso(ctx.now())
+        if full:
+            _save_history(ctx, symbol, c, stamp)
+            out["history"] += 1
+            if c.missing:
+                out["missing"][symbol] = c.missing
+        out["errors"] += [f"{symbol}: {w}" for w in c.warnings]
+        if c.price is None:
+            out["errors"].append(f"{symbol}: no current price in the reply")
+        else:
+            _check_scale(ctx, symbol, c.price, c.unit, bool(c.splits))
+            _save_quote(ctx, symbol, c.price, c.prev_close, c.currency, c.unit, c.price_time, yahoo.KEY, c.delay_label, stamp)
+            out["quotes"] += 1
+        in_a_row = 0
+
+    for i in range(0, len(quotes), yahoo.BATCH):
+        part = quotes[i:i + yahoo.BATCH]
+        got = yahoo.get_quotes(ctx, [(ysym, market) for _, ysym, market in part])
+        for symbol, ysym, market in part:
+            c = got[ysym]
+            try:
+                if isinstance(c, SourceError):
+                    raise c
+                if _restated(ctx, symbol, c):
+                    history.append((symbol, ysym, market))
+                else:
+                    save(symbol, c, False)
+            except SourceError as e:
+                failed(symbol, e)
+    for symbol, ysym, market in history:
         try:
-            c = yahoo.get_chart(ctx, ysym, market, "2y" if history else "5d")
-            if not history and _restated(ctx, symbol, c):
-                history, c = True, yahoo.get_chart(ctx, ysym, market, "2y")
-            stamp = db.to_iso(ctx.now())
-            if history:
-                _save_history(ctx, symbol, c, stamp)
-                out["history"] += 1
-                if c.missing:
-                    out["missing"][symbol] = c.missing
-            out["errors"] += [f"{symbol}: {w}" for w in c.warnings]
-            if c.price is None:
-                out["errors"].append(f"{symbol}: no current price in the reply")
-            else:
-                _check_scale(ctx, symbol, c.price, c.unit, c.has_split)
-                _save_quote(ctx, symbol, c.price, c.prev_close, c.currency, c.unit, c.price_time, yahoo.KEY, c.delay_label, stamp)
-                out["quotes"] += 1
-            failures_in_a_row = 0
+            save(symbol, yahoo.get_chart(ctx, ysym, market, "2y"), True)
         except (SourceBusy, SourceOff):
             raise
         except SourceError as e:
-            out["errors"].append(f"{symbol}: {e}")
-            failures_in_a_row += 1
-            if failures_in_a_row >= 4 and not out["quotes"]:
-                raise
-    if tried:
+            failed(symbol, e)
+    if history or quotes:
         note_status(ctx, yahoo.KEY, ok=out["quotes"] > 0, error="; ".join(out["errors"])[:300] or None)
     else:
         note_status(ctx, yahoo.KEY)

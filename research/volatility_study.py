@@ -1,13 +1,14 @@
 """Which model best predicts how far a share may move? Walk-forward test on the app's 20 shares.
 
-Usage: volatility_study.py OHLC_DIR
+Usage: volatility_study.py OHLC_DIR [RESULTS_FILE]
 Seven candidates, fixed before looking at any result. The choice uses 2018 to 2023 only; 2024 onwards is the final test.
 The study was run twice. The first run showed impossible highs and lows in the free data, so a cap was added in
 stocker/ranges.py (daily_variance) and it was run again. Candidates and settings did not change between runs.
 Every model is refitted each January and July on data whose outcome was already known on that day.
 Scores: QLIKE (how well variance is predicted, lower is better) and the average log score of the app's own
 Student-t range for the realised return (higher is better), plus how often the 80% range held the result.
-Limits: the 20 shares were chosen today, so past failures are missing; no news or earnings dates are used.
+Stage 3 ran it once more, unchanged, on all 51 shares, to see whether the chosen model also holds for the new ones (volatility_results_51.json).
+Limits: the shares were chosen today, so past failures are missing; no news or earnings dates are used.
 """
 import json, sys
 from pathlib import Path
@@ -112,4 +113,4 @@ if __name__ == "__main__":
                 tt = (0, 0) if n == base else (nw_t(g, x["day"], lag), nw_t(q, x["day"], lag))
                 print(f"{n:32}{g.mean():15.4f}{tt[0]:7.1f}{q.mean():12.4f}{tt[1]:7.1f}{x['c80']:8.1%}{x['c95']:8.1%}")
                 res[f"{k}|{period}|{n}"] = dict(log_gain=g.mean(), t=tt[0], qlike_gain=q.mean(), qt=tt[1], in80=x["c80"], in95=x["c95"], n=len(g))
-    Path(__file__).with_name("volatility_results.json").write_text(json.dumps(res, indent=1, default=float))
+    Path(__file__).with_name(sys.argv[2] if len(sys.argv) > 2 else "volatility_results.json").write_text(json.dumps(res, indent=1, default=float))

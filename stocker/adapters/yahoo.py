@@ -12,6 +12,8 @@ from stocker.adapters.base import BROWSER_UA, Ctx, SourceError, fetch, json_of
 
 KEY = "yahoo"
 URL = "https://query1.finance.yahoo.com/v8/finance/chart/"
+BATCH_URL = "https://query1.finance.yahoo.com/v7/finance/spark"
+BATCH = 20  # the most symbols Yahoo answers in one request
 SETTLE = timedelta(minutes=20)  # closing auction plus the feed's own delay
 UNITS = {"GBp": ("GBP", "pence"), "GBX": ("GBP", "pence"), "GBP": ("GBP", "pounds"), "USD": ("USD", "dollars")}
 
@@ -34,7 +36,7 @@ class Chart:
     prev_close: float | None
     price_time: datetime | None
     delay_label: str
-    has_split: bool
+    splits: list[tuple[str, str]]  # (date, "4:1")
     warnings: list[str]
 
 
@@ -122,6 +124,8 @@ def parse(data: dict, market: str | None, now: datetime) -> Chart:
     missing = sorted(d for d, b in rows.items() if b is None)
 
     events, warnings = res.get("events") or {}, []
+    splits = sorted((datetime.fromtimestamp(v["date"], UTC).astimezone(zone).date().isoformat(), str(v.get("splitRatio", ""))[:20])
+                    for v in (events.get("splits") or {}).values() if isinstance(v.get("date"), (int, float)))
     if unit == "pence" and bars:
         # Yahoo's adjusted close divides pence dividends by 100, so the adjustment is redone here.
         divs = [(datetime.fromtimestamp(v["date"], UTC).astimezone(zone).date().isoformat(), a)
@@ -150,10 +154,28 @@ def parse(data: dict, market: str | None, now: datetime) -> Chart:
         day = price_time.astimezone(zone).date()
         if calendars.is_session(market, day) and price_time >= (close := calendars.session_close_utc(market, day)) and now >= close + SETTLE:
             label = "End of day"
-    return Chart(bars, missing, currency, unit, price if price_time else None, prev, price_time, label, bool(events.get("splits")), warnings)
+    return Chart(bars, missing, currency, unit, price if price_time else None, prev, price_time, label, splits, warnings)
 
 
 def get_chart(ctx: Ctx, yahoo_symbol: str, market: str | None, range_: str) -> Chart:
     r = fetch(ctx, KEY, URL + urlquote(yahoo_symbol, safe="=^"), params={"range": range_, "interval": "1d", "events": "split,div"},
               headers={"User-Agent": BROWSER_UA}, ok_statuses=(200, 404))
     return parse(json_of(r), market, ctx.now())
+
+
+def get_quotes(ctx: Ctx, symbols: list[tuple[str, str | None]]) -> dict[str, Chart | SourceError]:
+    """The last five days and the current price for up to 20 (symbol, market) pairs in one request.
+    One bad symbol does not spoil the others. Splits and dividends are not in this reply."""
+    r = fetch(ctx, KEY, BATCH_URL, params={"symbols": ",".join(s for s, _ in symbols), "range": "5d", "interval": "1d"},
+              headers={"User-Agent": BROWSER_UA})
+    try:
+        found = {x["symbol"]: x["response"][0] for x in json_of(r)["spark"]["result"]}
+    except (KeyError, TypeError, IndexError) as e:
+        raise SourceError("The price reply was not in the expected format") from e
+    out: dict[str, Chart | SourceError] = {}
+    for sym, market in symbols:
+        try:
+            out[sym] = parse({"chart": {"result": [found[sym]] if sym in found else None}}, market, ctx.now())
+        except SourceError as e:
+            out[sym] = e
+    return out

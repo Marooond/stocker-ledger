@@ -1,6 +1,6 @@
 # The Stocker Ledger
 
-A private practice app that shows sourced news beside 20 UK and US shares, explains past price moves, and gives fully worked
+A private practice app that shows sourced news beside 51 UK and US shares, explains past price moves, and gives fully worked
 1-day, 1-week and 1-month forecasts. A pretend £10,000 portfolio follows the suggestions, and a track record checks every
 forecast against what happened. It uses pretend money only.
 
@@ -10,7 +10,7 @@ forecast against what happened. It uses pretend money only.
 
 1. Install [Python 3.13](https://www.python.org/downloads/) and tick "Add python.exe to PATH".
 2. Install [Ollama](https://ollama.com/download), then run `ollama pull qwen2.5:3b` in a terminal. This is the free AI model that
-   labels the news on your own computer. It reads the most useful stories first. The first catch-up can take 10 to 40 minutes on a
+   labels the news on your own computer. It reads the most useful stories first. The first catch-up can take about an hour on a
    computer without a graphics card, and shares show "No view" until enough has been read. Without it, news is shown but not scored, and the app gives no suggestions.
 3. Double-click `start.bat`. The first start takes a few minutes to set up. Your browser then opens http://127.0.0.1:8765.
 
@@ -31,6 +31,8 @@ http://127.0.0.1:8765/?demo=1.
 | `stocker/ranges.py` | The price-range model |
 | `research/volatility_study.py` | The test that chose the price-range model, and its results |
 | `research/direction_study.py` | The test of eight ways to guess up or down, and its results |
+| `stocker/accounts.py`, `quant/quality.py` | Company accounts, the check against official US filings, and the quality and value score |
+| `research/quality_study.py` | The test of "good and cheap" companies, and its results |
 | `stocker/shortlist.py` | Which stories the AI reads first, and when a news factor is ready to use |
 | `stocker/portfolio.py`, `quant/sizing.py` | Pretend orders, limits, costs and automatic exits |
 | `stocker/results.py`, `quant/record.py` | Scores for finished forecasts, worked out from the saved log only |
@@ -60,5 +62,8 @@ about 450 MB. Set `catch_up_hours` in `config/sources.json` to a smaller number 
 
 - The weights, half-lives, thresholds and skill setting are judgements. Nobody has shown that they predict share prices.
 - Yahoo prices are unofficial and for personal use only. They can stop without notice.
-- Company quality and value is not calculated yet, and next results dates are not available from the free sources.
+- Company accounts come from Yahoo, which is not an official source. Yearly profit, equity and total assets are checked against US filings
+  where the company makes them. Rolls-Royce, BAE Systems, Tesco, Glencore, Antofagasta, SSE and Centrica do not, so theirs are unchecked.
+- "Good and cheap" companies did slightly worse, not better, in our own test. See the About page.
+- Next results dates are not available from the free sources.
 - Before sharing this app or using real money, check the data licences and the FCA rules.

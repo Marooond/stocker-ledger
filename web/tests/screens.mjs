@@ -67,6 +67,9 @@ for (const w of [1440, 820, 390]) {
   await p.getByRole('tab', { name: 'Day' }).focus(); await p.keyboard.press('ArrowRight'); check(await p.getByRole('tab', { name: 'Week' }).getAttribute('aria-selected') === 'true', 'tabs work by arrow keys');
   await p.goto('about:blank'); await p.goto(base + '?demo=1#/share/DEMOA'); await p.waitForTimeout(900);
   const t = await text(p); check(t.includes('at the same time as') && !/caused by/i.test(t), 'no causal wording'); check(!t.includes('\u2014'), 'no em dashes');
+  check(t.includes('stronger than most of') && t.includes('1st of 6') && t.includes('22.2%'), 'quality block ranks the company'); await p.getByText('See the figures, every company').click(); check((await text(p)).includes('Matches. Total assets') && (await text(p)).includes('$20.0 billion'), 'official check is shown');
+  await p.goto('about:blank'); await p.goto(base + '?demo=1#/'); await p.waitForTimeout(700); const heads = await p.locator('.shares .group').count(); await p.getByLabel('Show first').selectOption('move');
+  check(heads === 7 && await p.locator('.shares .group').count() === 0 && (await p.locator('.shares .pick').first().innerText()) === 'Dummy Medicines', 'shares can be sorted by today\'s move');
   check(t.includes('Practice tool. Forecasts are often wrong. Not financial advice.'), 'footer');
 }
 { // pretend trading

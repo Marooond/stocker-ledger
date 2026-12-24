@@ -78,7 +78,7 @@ def test_good_label_is_stored_once(conn, stub):
 
 @pytest.mark.parametrize("change,why", [
     ({"effect": 1.5}, "Unknown effect"), ({"size": "huge"}, "Unknown size"), ({"directness": ["main"]}, "Unknown directness"),
-    ({"freshness": True}, "Unknown freshness"), ({"direction": 1}, "unexpected fields"), ({"tickers": ["TSLA"]}, "Unknown ticker"), ({"tickers": ["XOM"]}, "does not name"), ({"tickers": "NVDA"}, "not a list"),
+    ({"freshness": True}, "Unknown freshness"), ({"direction": 1}, "unexpected fields"), ({"tickers": ["ZZZZ"]}, "Unknown ticker"), ({"tickers": ["XOM"]}, "does not name"), ({"tickers": "NVDA"}, "not a list"),
     ({"event_type": "party"}, "Unknown event_type"), ({"driver": "vibes"}, "Unknown driver"), ({"category": "crypto"}, "Unknown category"),
     ({"evidence": "9"}, "not a line"), ({"evidence": "0"}, "not a line"), ({"evidence": 1}, "not a line"), ({"evidence_quote": "x"}, "unexpected fields"),
     ({"evidence": ""}, "not a line"), ({"reason": " "}, "empty"), ({"reason": "Shares will rise 80 percent."}, "number that is not in the story"), ({"reason": "<b>x</b>"}, "markup"),

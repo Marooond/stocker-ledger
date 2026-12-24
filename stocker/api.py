@@ -74,7 +74,9 @@ def create_app(service: Service | None = None, background: bool = True) -> FastA
         def in_category(s):
             return category in s["categories"] or any(svc.shares[t]["category"] == category for t in s["tickers"] if t in svc.shares)
 
-        return {"stories": [s for s in svc.news if (not ticker or ticker in s["tickers"]) and (not category or in_category(s))][:200]}
+        found = [s for s in svc.news if (not ticker or ticker in s["tickers"]) and (not category or in_category(s))]
+        kept = {s["id"] for minor in (False, True) for s in [x for x in found if x["minor"] == minor][:200]}  # so gossip cannot crowd out the rest
+        return {"stories": [s for s in found if s["id"] in kept]}
 
     @app.get("/api/share/{ticker}")
     def share(ticker: str):

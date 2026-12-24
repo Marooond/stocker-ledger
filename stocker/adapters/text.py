@@ -89,18 +89,54 @@ _NOT_AFTER = {
     "Alphabet": r"[\s-]+(?i:soup|letters?|agenc(?:y|ies)|city|songs?)\b",
     "HSBC": r"\s+(?i:championships?|svns|sevens|women's|golf|world rugby|open|stadium|arena)\b",
     "BP": r"\s*(?i:monitors?|readings?|levels|medication|\d{2,3}/\d{2,3}|mmhg|control|cuffs?)\b",
+    "Meta": r"[\s-]*(?i:analy[sz]\w+|physic\w+|data|descriptions?|tags?|games?|narratives?|cognition|commentary)\b",
+    "Apple": r"[\s-]+(?i:tv|pies?|cider|juice|orchards?|trees?|crops?|farm(?:s|ers?|ing)?|picking|harvests?|growers?|sauce|blossoms?|valley|crumble|martin|varieties)\b",
+    "Intel": r"\s+(?i:agenc(?:y|ies)|officials?|chiefs?|communit(?:y|ies)|reports?|officers?|sharing|sources?|brief(?:ing)?s?|assessments?|services?|committee|panel|operations?|analysts?|directorate|gathering|inputs?|failures?|headquarters|hq|wing|bureau|leaks?|dossier)\b",
+    "Tesla": r"\s+(?i:coils?|valves?|scans?|mri|magnets?|tower|museum)\b",
+    "RTX": r"\s*(?:\d|(?i:pro|spark|graphics|gpus?|laptops?|powered|ai pcs?)\b)",  # Nvidia's graphics cards
+    "Barclays": r"\s+(?i:cent(?:er|re)|arena|women's|wsl|premier league|championships?|scottish open|dubai)\b",
+    "Bank of America": r"\s+(?i:stadium|plaza|tower|chicago marathon|arena|cent(?:er|re))\b",
+    "Lloyds": r"\s+(?i:pharmac(?:y|ies)|metals|register|list|building|auctions?)\b",
+    "Rolls-Royce": r"\s+(?i:cars?|motor cars|motor|phantom|ghosts?|cullinan|spectre|wraith|dawn|silver|corniche|limousines?|suvs?|sedans?|convertible|owners?)\b",
+    "Walmart": r"\s+(?i:parking lot|shoot(?:ing|er)|car ?park|robbery|shoplift\w+|arrest|stabbing|amp)\b",
+    "Tesco": r"\s+(?i:car ?park|shoplift\w+|robbery|stabbing)\b",
+    "Merck": r",?\s+KGaA\b",  # a separate German company
+    "British Gas": r"\s+(?i:field|works)\b",
 }
 _NOT_BEFORE = {
     "AMD": r"\d[\d,.]*\s*(?i:million|billion|bn|mn|m)?\s+$",  # Armenian drams
     "Shell": r"(?i:mortal|taco|egg|turtle|sea|tortoise|mortar|artillery|tank|bomb|outer|hard|soft|empty|clam|snail|crab|nut)[\s-]+$",
     "BP": r"(?i:high|low|systolic|diastolic|your)\s+$",
+    "Apple": r"(?i:big|fiona|adam's|candy|toffee|custard|kashmiri?|washington)[\s-]+$",
+    "Intel": r"(?i:military|army|naval|cia|us|u\.s\.|israeli|russian|ukrainian|iranian|pakistani?|indian|british|foreign|police|criminal|defen[cs]e|national|threat|secret|western|chinese|spy|human)\s+$",
+    "Tesla": r"(?i:nikola|\d)[\s-]*$",
+    "Chevron": r"(?i:gold|striped|sergeant's)\s+$",
 }
-_NOT_WITH = {"BP": r"(?i)blood pressure|hypertension|mmhg", "AMD": r"(?i)macular|\bwet AMD|\bdry AMD|retina|eye disease"}
+_LOCAL = (r"(?i)\b(?:police|killed|murder\w*|stabb\w+|shot|gunman|arrest\w*|accused|pedestrian|shoplift\w*|robb\w+|dies|(?:car|fatal|deadly) crash|sentenced|pleads|jailed)\b"
+          r"|\b(?:opening|closing|christmas|holiday) (?:times|hours)\b|\bopen on\b")
+_NOT_WITH = {"BP": r"(?i)blood pressure|hypertension|mmhg", "AMD": r"(?i)macular|\bwet AMD|\bdry AMD|retina|eye disease",
+             "RTX": r"(?i)geforce|nvidia|graphics card|gaming (?:laptop|pc)",
+             "Merck": r"(?i)KGaA|Darmstadt",
+             "Rolls-Royce": r"(?i)\bBMW\b|bentley|lamborghini|ferrari|wedding|chauffeur|vintage|luxury car|car collection|goodwood|police|stealing|stolen|driver|wheels|(?:car|fatal|deadly) crash|rapper|supercar",
+             "Rolls Royce": r"(?i)\bBMW\b|bentley|lamborghini|ferrari|wedding|chauffeur|vintage|luxury car|car collection|goodwood|police|stealing|stolen|driver|wheels|(?:car|fatal|deadly) crash|rapper|supercar|\b(?:phantom|ghost|cullinan|spectre)\b",
+             # Other countries also call their power network the national grid.
+             "National Grid": r"(?i)nigeria|kenya|ghana|uganda|zambia|zimbabwe|tanzania|malawi|bangladesh|sri lanka|pakistan|\bindia|nepal|philippines|vietnam|cuba|lebanon|iraq|jamaica|guyana|ethiopia|cameroon|south africa|eskom|\bTCN\b|\bKPLC\b|\bNGCP\b|ukrain|malaysia|indonesia|australia|spain|disco?s\b",
+             # Supermarkets are also where things happen that have nothing to do with the company.
+             "Walmart": _LOCAL, "Tesco": _LOCAL,
+             "SSE": r"(?i)shanghai|shenzhen|composite|\bSSE \d|china|chinese|beijing|server-sent|colombo"}
 
 # A bank giving its opinion on another company is not news about the bank.
-_BROKER_AFTER = (r"(?:\s+Chase)?(?:'s)?\s+(?i:analysts?\b|strategists?\b|(?:downgrades|upgrades|reiterates|initiates)\b"
+_BROKER_AFTER = (r"(?:\s+(?:Chase|Sachs))?(?:'s)?\s+(?i:analysts?\b|strategists?\b|(?:downgrades|upgrades|reiterates|initiates)\b"
                  r"|(?:cuts|raises|lifts|lowers|trims|hikes|sets|maintains|boosts)\s+(?:[\w&.'-]+\s+){0,4}(?:targets?|ratings?)\b)")
 _BROKER_BEFORE = r"(?i:downgraded|upgraded|(?:targets?|ratings?)\s+(?:cut|raised|lifted|lowered|trimmed|set))\s+(?:by|at)\s+$"
+
+
+# Law firms looking for clients, and shopping offers. They name companies but report nothing about them.
+_ADVERT = re.compile(
+    r"(?i)pomerantz|levi & korsinsky|\brosen law|\bROSEN,|faruqi|hagens berman|robbins geller|schall law|glancy prongay|bronstein, gewirtz|kessler topaz|bragar eagel"
+    r"|\b(?:investor|shareholder|stockholder|securities (?:lawsuit|fraud)) (?:alert|deadline|reminder)\b|class action filed against .{0,60}\([A-Z]{1,5}\)"
+    r"|investors? (?:with losses|who lost|may contact|to secure counsel)|^for sale\b"
+    r"|\bdeals?: .*(?:\bsave\b|% off|\bdown \d+%|(?:under|only) [$\u00a3]\d|[$\u00a3]\d+ off|record.low|lowest)|\bbest (?:[\w'-]+ ){1,3}deals\b|\bdeal alert\b|\d% off (?:at|on|this|these|right|now|for)\b|lowest price (?:ever|yet)|\bon sale for\b|\bsave (?:up to )?[$\u00a3]\d")
 
 
 @lru_cache(maxsize=256)
@@ -112,6 +148,8 @@ def match_tickers(text: str, shares: list[dict]) -> set[str]:
     """Shares named in the text: whole words, same capital letters, and not an ordinary phrase such as "shell company"."""
     text = text.replace("\u2019", "'")
     found = set()
+    if _ADVERT.search(text):
+        return found
     for s in shares:
         for a in s["aliases"]:
             if a in _NOT_WITH and re.search(_NOT_WITH[a], text):
@@ -136,6 +174,7 @@ _TOPICS = {k: re.compile(r"\b(?:" + v + r")\b", re.I) for k, v in {
     "energy": r"oil (?:prices?|supply|output|exports?|tankers?|fields?|majors?|production|giants?)|crude|brent|opec\+?|natural gas|gas prices?|LNG|refiner(?:y|ies)|energy (?:prices?|crisis|supply)|windfall tax",
     "defence": r"defen[cs]e (?:spending|budgets?|contracts?|stocks?|firms?|contractors?|industry)|arms (?:sales?|deals?|exports?)|fighter jets?|missile defen[cs]e|NATO spending|warships?|submarines?",
     "banks": r"banks? (?:shares|stocks|profits?|capital|levy|regulation|rules)|banking (?:sector|rules|crisis)|lenders|investment banks?|bank stress tests?|net interest margins?",
+    "utilities": r"electricity (?:prices?|bills?|demand|supply|networks?|grid)|power (?:grids?|bills?|demand|plants?|stations?|networks?)|energy bills?|nuclear (?:power|plants?|reactors?|energy)|utilit(?:y|ies) (?:bills?|stocks?|shares|compan(?:y|ies)|sector)|renewable (?:energy|power)|(?:offshore|onshore) wind|wind farms?|ofgem|price cap|small modular reactors?",
     "consumer": r"retail sales|consumer (?:spending|confidence)|retailers?|e-commerce|online shopping|holiday sales",
     WORLD: r"sanctions?|tariffs?|trade war|ceasefire|invasion|invades?|missiles?|air ?strikes?|drone (?:strikes?|attacks?)|military|troops|war|blockade|export controls?|embargo|geopolitical|strait of hormuz|red sea|peace (?:talks|deal)",
     ECONOMY: r"interest rates?|rate (?:cuts?|hikes?|rises?|decision)|cuts rates|raises rates|holds rates|inflation|CPI|central banks?|federal reserve|the fed|bank of england|gilts?|treasury yields?|bond yields|GDP|unemployment|jobs report|payrolls|recession|FOMC",

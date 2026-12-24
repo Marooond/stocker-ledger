@@ -1,4 +1,4 @@
-"""Download 12 years of daily open, high, low, close for the 20 shares, the trackers and the VIX. Usage: fetch_ohlc.py OUT_DIR"""
+"""Download 12 years of daily open, high, low, close for the followed shares, the trackers and the VIX. Usage: fetch_ohlc.py OUT_DIR"""
 import json, sys, time
 from pathlib import Path
 import httpx

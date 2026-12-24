@@ -104,6 +104,20 @@
     "value": 0.5,
     "why": "Judgement. Dearer fuel raises delivery cost and leaves households less to spend."
    }
+  },
+  "utilities": {
+   "conflict": {
+    "value": 0.1,
+    "why": "Judgement. People keep using power in a crisis, and investors often move to steadier shares, so the group falls less than the market."
+   },
+   "sanctions or tariffs": {
+    "value": 0.2,
+    "why": "Judgement. Sales are local. Tariffs matter mainly through dearer cables, turbines and transformers."
+   },
+   "energy supply": {
+    "value": 0.4,
+    "why": "Judgement. Dearer fuel raises costs and invites political limits on bills, although networks are largely protected and nuclear generators can gain."
+   }
   }
  }
 }

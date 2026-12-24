@@ -128,3 +128,48 @@ Same author, same five roles, still not independent.
 |---|---|---|
 | Score news before every story is read? | Statistician: wait for all. Banker: the top stories carry the information. | Use it at 70% of the shortlist by importance, and show what is waiting. |
 | Use boosted trees, which did best in 2024 to 2026? | Quant: they failed in the choosing years, so picking them now is hindsight. | Not used. Run them beside the current model in the Algorithm Lab. |
+
+# Stage 3 review
+
+Same author, same five roles, still not independent.
+
+## Mathematician
+- Each measure is a place in the sector, turned into a point on a normal curve. Scores in a sector add up to zero, by test, so no sector is favoured as a whole.
+- Ranks throw away distance: first by a mile and first by an inch score the same. With six to eight companies that is safer than letting one set the scale.
+- The average of three scores has a smaller spread than the other factors (about 0.7 against 1), so this factor pushes a little less than its weight suggests. Left alone, because the evidence for it is weak.
+
+## Statistician
+- One test was run, on a simpler version of the score. At 1 month the ranking skill was -0.044 (t = -2.3, 143 months), at 1 week -0.018 (t = -1.9). It points the wrong way and does not reach the t > 3 asked of any new signal, in either direction.
+- The shares were chosen today. Winners that once looked expensive are over-represented, which pulls the result down. How much cannot be measured with free data, because failed companies are missing.
+- The price ranges were tested again on all 51 shares with nothing changed. The 80% range held 80.3% (1 day), 77.5% (1 week) and 78.3% (1 month) in 2024 to 2026. Still slightly narrow beyond a day.
+
+## Investment banker
+- Banks are measured on return on equity, equity to assets and earnings yield. Net debt and operating profit mean nothing for a bank.
+- Operating profit is compared with the price of the whole business, debts included, so a company cannot look cheap only because it borrowed.
+- UK and US accounting differ (leases, development costs, and how banks net their derivatives), so a close ranking between a UK and a US company means little. US banks look slightly better cushioned than UK banks for this reason.
+- Sectors are broad. Tesla, Tesco and Diageo share a group, and an oil-services firm sits with oil producers.
+
+## Quant researcher
+- Figures have no filing date in Yahoo's data, so past scores cannot be rebuilt from the app's own table. The study used SEC filing dates instead.
+- A share split after the last share count would make the market value wrong by the split ratio. The app detects this and leaves the price measure out.
+
+## Risk officer
+- Adding this factor raised the 1-month data quality to C when no news could be read, which would have allowed a suggestion without news. Now no share gets a view without its own news. This is stricter than the brief.
+- Accounts are up to six months old for UK companies. A profit warning reaches the forecast through news, not through this factor.
+- A figure that disagrees with the official filing by more than 1% is shown and not used.
+
+## Found by running it on live data, 24 December 2026
+
+| Problem | Effect | Fix |
+|---|---|---|
+| Prices were asked for one share at a time, twice a minute | 3,106 requests by 17:23 on 22 December with 20 shares. With 51, the app's own daily limit would have been reached the same afternoon | 20 shares to a request, at most once a minute |
+| Names with a second meaning (Apple, Intel, Rolls-Royce cars, RTX graphics cards, other countries' national grids) | Unrelated stories linked to shares | Exclusions, by test |
+| Law firms looking for clients, and shopping offers | 220 of the stored stories named a followed share but reported nothing about it. The AI marked one law firm advert as bad for Intel | Such headlines are no longer linked to shares |
+| Yahoo's servers do not all hold the newest quarter | HSBC's accounts went back from June to March | A newer quarter already stored is kept |
+| Only six banks | One missing figure removed the score for all of them | A seventh bank, NatWest |
+
+## Disagreements
+
+| Question | Views | Recommendation |
+|---|---|---|
+| Keep the 20% weight at 1 month after a bad test? | Statistician: cut it. Banker: decades of published evidence outweigh one biased test. | Keep the brief's weight for now, say so on the page, and let the saved forecasts decide. A version without it is the first thing to try in the Algorithm Lab. |

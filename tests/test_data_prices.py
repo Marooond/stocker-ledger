@@ -206,3 +206,41 @@ def test_times_need_a_timezone():
     with pytest.raises(ValueError):
         db.to_iso(datetime(2026, 1, 1))
     assert db.to_iso(datetime.fromisoformat("2026-07-01T09:00:00+01:00")) == "2026-07-01T08:00:00Z"
+
+
+def test_current_prices_come_twenty_to_a_request(conn):
+    cfg = make_cfg(now=utc(2026, 12, 21, 15, 0))
+    uk, us = days("UK", "2026-12-21", 5), days("US", "2026-12-21", 5)
+
+    def reply(r):
+        return (chart("UK", dict(zip(uk, [100, 101, 102, 103, 104])), currency="GBp", price_time=utc(2026, 12, 21, 14, 59)) if ".L" in str(r.url)
+                else chart("US", dict(zip(us, [10, 11, 12, 13, 14])), currency="USD", price_time=utc(2026, 12, 21, 14, 59)))
+
+    n = len(cfg["shares"]["shares"])
+    first = client(reply)
+    assert refresh.refresh_prices(conn, first, cfg)["history"] == n == len(first.calls)
+    again = client(reply)
+    assert refresh.refresh_prices(conn, again, cfg)["quotes"] == 0 and not again.calls  # asked again within a minute
+    cfg["t"]["now"] += timedelta(minutes=1)
+    out = refresh.refresh_prices(conn, again, cfg)
+    assert out["quotes"] == n and out["history"] == 0 and out["errors"] == [] and len(again.calls) == -(-n // 20)
+    # Open all day, both markets: every minute from 8:00 to 21:00, with room to spare under our own daily limit.
+    assert len(again.calls) * 60 * 13 + 3 * n < cfg["sources"]["sources"]["yahoo"]["daily_limit"]
+
+
+def test_one_bad_symbol_does_not_spoil_a_batch(conn):
+    cfg = make_cfg(now=utc(2026, 12, 21, 18, 0), tickers=["NVDA", "AMD", "PFE"])
+    d = days("US", "2026-12-21", 4)
+    good = chart("US", dict(zip(d, [10, 11, 12, 13])), currency="USD", price_time=utc(2026, 12, 21, 17, 50))
+    refresh.refresh_prices(conn, client(lambda r: good), cfg)
+    cfg["t"]["now"] += timedelta(minutes=2)
+    newer = chart("US", dict(zip(d, [10, 11, 12, 13.5])), currency="USD", price_time=utc(2026, 12, 21, 18, 1))
+    out = refresh.refresh_prices(conn, client(lambda r: {"chart": {"result": None, "error": {"description": "gone"}}} if "AMD" in str(r.url) else newer), cfg)
+    assert out["quotes"] == 2 and out["errors"] == ["AMD: No data: empty reply"]
+    assert (quote(conn, "NVDA")["price"], quote(conn, "AMD")["price"]) == (13.5, 13)
+
+
+def test_splits_are_kept_for_the_market_value(conn):
+    d = days("US", "2026-12-21", 4)
+    refresh.refresh_prices(conn, client(lambda r: chart("US", dict(zip(d, [10, 11, 12, 13])), currency="USD", splits={d[2]: 4})), make_cfg(tickers=["NVDA"]))
+    assert [tuple(r) for r in conn.execute("SELECT * FROM splits")] == [("NVDA", d[2], "4:1")]

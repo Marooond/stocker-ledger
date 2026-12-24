@@ -11,7 +11,7 @@ from pathlib import Path
 import httpx
 from scipy.stats import t as student_t
 
-from stocker import calendars, db, labeller, portfolio, ranges, refresh, results, shortlist
+from stocker import accounts, calendars, db, labeller, portfolio, ranges, refresh, results, shortlist
 from stocker.quant import FactorScore, NotAvailable, combine, events, factors, load_config, load_geo, moves, record, suggest, vol
 
 log = logging.getLogger(__name__)
@@ -50,6 +50,9 @@ class Service:
         self.front: dict | None = None
         self.news: list[dict] = []
         self.unread: dict[str, float] = {}  # how much of each reading list the AI has not read yet
+        self.price_cache: dict[tuple[str, str], dict[str, float]] = {}
+        self.move_cache: dict[str, tuple] = {}
+        self.accounts: dict[str, tuple] = {}  # ticker -> (quality score, what its page shows)
         self.version = 0                  # goes up whenever the pages change
         self.stop = threading.Event()
         self.fresh = threading.Event()    # something arrived, so rebuild the pages without waiting
@@ -86,8 +89,15 @@ class Service:
     # ---------- reading ----------
 
     @staticmethod
-    def _prices(conn, symbol: str, col: str = "adj_close") -> dict[str, float]:
+    def _read_prices(conn, symbol: str, col: str) -> dict[str, float]:
         return {r["date"]: r[col] for r in conn.execute(f"SELECT date, {col} FROM prices_daily WHERE symbol=? ORDER BY date", (symbol,)) if r[col]}
+
+    def _prices(self, conn, symbol: str, col: str = "adj_close") -> dict[str, float]:
+        """Read once in each rebuild, because every share in a sector needs its peers' prices."""
+        key = (symbol, col)
+        if key not in self.price_cache:
+            self.price_cache[key] = self._read_prices(conn, symbol, col)
+        return self.price_cache[key]
 
     def _quote(self, conn, symbol: str, market: str, now: datetime) -> dict | None:
         row = conn.execute("SELECT * FROM quotes WHERE symbol=?", (symbol,)).fetchone()
@@ -151,7 +161,8 @@ class Service:
                                    and s["_when"] >= now - timedelta(days=NEWS_DAYS)), now)
         chosen = {gid for lst in lists.values() for gid, _ in lst}
         for s in out:
-            if s["_waiting"] and s["id"] not in chosen:
+            s["minor"] = s["_waiting"] and s["id"] not in chosen
+            if s["minor"]:
                 s["unscored_reason"] = ("A filing notice does not say what is in the document" if s["kind"] == "filing" else
                                         "The AI reads the most credible and recent stories first")
         unread = {s["id"] for s in out if s["_waiting"]}
@@ -169,6 +180,14 @@ class Service:
         if not fresh("gdelt") or (market == "US" and not fresh("edgar")):
             return "sources_down"
         return "ok" if fresh(labeller.KEY) and not st[labeller.KEY]["last_error"] else "not_labelled"
+
+    def _score_accounts(self, conn, book: portfolio.Book) -> dict[str, tuple]:
+        rates = {"USD": 1.0}
+        for code, symbol in (("GBP", self.cfg["shares"].get("macro", {}).get("sterling", {}).get("id")), *(
+                (c, x["id"]) for c, x in self.cfg["shares"].get("currencies", {}).items())):
+            if r := conn.execute("SELECT price FROM quotes WHERE symbol=?", (symbol,)).fetchone():
+                rates[code] = r["price"]
+        return accounts.score_all(conn, self.shares, book.quotes, rates, book.now.date(), self.model)
 
     # ---------- one share ----------
 
@@ -252,8 +271,8 @@ class Service:
         page = {"share": row, "made_at": db.to_iso(now), "model_version": self.model_version(),
                 **dict.fromkeys(("forecasts", "sentence", "cases", "strongest_objection", "would_change", "changed_since", "plan", "trade")),
                 "history": [{"date": d, "close": c} for d, c in self._prices(conn, ticker, "close").items()],
-                "moves": self._moves(own, mkt, mine, market), "stories": [public(s) for s in mine[:60]],
-                "costs": {"round_trip_pct": 100 * cost}}
+                "moves": self._moves(ticker, own, mkt, mine, market), "stories": [public(s) for s in mine[:60]],
+                "costs": {"round_trip_pct": 100 * cost}, "accounts": self.accounts.get(ticker, (None, None))[1]}
         if not quote:
             row["price_reason"] = row["forecast_reason"] = "No price has arrived yet"
             return page
@@ -266,7 +285,7 @@ class Service:
             peers = {s["id"]: self._prices(conn, s["id"]) for s in self.shares.values() if s["category"] == cat and s["id"] != ticker}
             drivers = {k: self._prices(conn, m["id"]) for k, m in self.cfg["shares"]["macro"].items()}
             fixed = {"economy": factors.economy_z(own, mkt, drivers, self.model), "reversal": factors.reversal_z(own, peers, mkt, self.model),
-                     "trend": factors.trend_z(own, mkt, self.model), "quality": None}
+                     "trend": factors.trend_z(own, mkt, self.model), "quality": self.accounts.get(ticker, (None,))[0]}
             attention = self._attention(conn, ticker, now)
             fc = [self._forecast(share, h, fixed | {k: v[h] for k, v in news.items()}, simple, attention, quote, now) for h in HORIZONS]
             shown = [c for d, c in self._prices(conn, ticker, "close").items() if d <= _local(db.from_iso(quote["price_time"]), market).isoformat()]
@@ -343,10 +362,12 @@ class Service:
         p, market = self.model["params"], share["market"]
         grade = suggest.data_grade(f["factors"], self.model)
         got = suggest.suggestion(f["S"], f["alpha"], cost, quote["stale"], grade)
-        if got["label"] == "No view" and not quote["stale"]:
-            off = next((x["reason"] for x in f["factors"] if x["key"] in NAMES and not x["available"]), None)
-            if off:
-                got["reason"] = f"Too much information is missing. {off}."
+        if not quote["stale"]:
+            off = {x["key"]: x["reason"] for x in f["factors"] if x["key"] in NAMES and not x["available"]}
+            if "company_news" in off:  # stricter than the brief: accounts and past prices cannot show what happened this morning
+                got = {"label": "No view", "reason": f"The app has no view without this share's own news. {off['company_news']}."}
+            elif off and got["label"] == "No view":
+                got["reason"] = f"Too much information is missing. {next(iter(off.values()))}."
         df = p["t_df"]["value"]
         beat = float(student_t.sf((math.log1p(cost) - f["mu"]) / (f["sigma_h"] * combine.scale_k(df)), df))
         lo, hi = f["ranges"]["80"]
@@ -420,14 +441,25 @@ class Service:
                 out += [f"New story counted: {titles[i]}" for i in sorted(new) if i in titles][:3]
         return out if any_old else None
 
-    def _moves(self, own: dict, mkt: dict, mine: list[dict], market: str) -> dict | None:
-        try:
-            days, ri, rm = factors.aligned_returns(own, mkt, self.model)
-        except NotAvailable:
+    def _find_moves(self, ticker: str, own: dict, mkt: dict) -> dict[str, list[dict]] | None:
+        """Two years of moves are worked out again only when a new daily close arrives."""
+        key = tuple((len(p), *(list(p.items())[-1] if p else ()), sum(p.values())) for p in (own, mkt))
+        if self.move_cache.get(ticker, (None,))[0] != key:
+            try:
+                days, ri, rm = factors.aligned_returns(own, mkt, self.model)
+                got = {w: moves.unusual_moves(days, ri, rm, w)[::-1][:25] for w in ("day", "week", "month")}
+            except NotAvailable:
+                got = None
+            self.move_cache[ticker] = (key, got)
+        return self.move_cache[ticker][1]
+
+    def _moves(self, ticker: str, own: dict, mkt: dict, mine: list[dict], market: str) -> dict | None:
+        got = self._find_moves(ticker, own, mkt)
+        if got is None:
             return None
         out = {}
-        for w in ("day", "week", "month"):
-            found = moves.unusual_moves(days, ri, rm, w)[::-1][:25]
+        for w, kept in got.items():
+            found = [dict(m) for m in kept]
             for m in found:
                 # From the close before the move began (four hours earlier, for news that leaked late) to its last close.
                 a = calendars.session_close_utc(market, calendars.previous_session(market, m["start"])) - timedelta(hours=4)
@@ -453,6 +485,8 @@ class Service:
         stories = self._stories(conn, now)
         book = self.book(conn, now)
         book.fill()
+        self.price_cache = {}
+        self.accounts = self._score_accounts(conn, book)
         pages = {t: self.build_share(conn, t, now, stories, book) for t in self.shares}
         self._act(conn, book, pages, stories, now)
         self._save(conn, pages, now)
@@ -625,7 +659,7 @@ class Service:
             self.session = conn.execute("INSERT INTO app_sessions(started_at,last_alive_at) VALUES(?,?)", (db.to_iso(now),) * 2).lastrowid
         self.rebuild(conn)
         conn.close()
-        for step, seconds in ((self._price_step, 30), (self._news_step, 30), (self._label_step, 5), (self._range_step, 300)):
+        for step, seconds in ((self._price_step, 30), (self._news_step, 30), (self._label_step, 5), (self._range_step, 300), (self._accounts_step, 600)):
             t = threading.Thread(target=self._loop, args=(step, seconds), name=step.__name__, daemon=True)
             t.start()
             self.threads.append(t)
@@ -667,6 +701,11 @@ class Service:
     def _label_step(self, conn, client) -> None:
         got = refresh.label_pending(conn, self.cfg)
         if got.get("labelled") or got.get("rejected"):
+            self.fresh.set()
+
+    def _accounts_step(self, conn, client) -> None:
+        got = accounts.refresh_accounts(refresh._ctx(conn, client, self.cfg))
+        if got["fetched"] or got["checked"]:
             self.fresh.set()
 
     def _range_step(self, conn, client) -> None:

@@ -272,7 +272,7 @@ def test_stories_are_kept_if_storing_them_fails(conn, monkeypatch):
 def test_search_queries_fit_and_name_every_share():
     ctx = refresh._ctx(None, None, make_cfg())
     qs = gdelt_search.queries(ctx)
-    assert max(map(len, qs)) <= gdelt_search.MAX_QUERY and len(qs) <= 6
+    assert max(map(len, qs)) <= gdelt_search.MAX_QUERY and len(qs) <= 8
     assert '"BP"' not in " ".join(qs)  # GDELT refuses two-letter words
     for s in S:
         assert any(f'"{t}"'.replace("-", " ") in q for q in qs for t in SOURCES["sources"]["gdelt_search"]["search_terms"].get(s["id"], s["aliases"]))
@@ -448,3 +448,18 @@ def test_env_file(tmp_path, monkeypatch):
         monkeypatch.delenv(k, raising=False)
     (tmp_path / ".env").write_text('# note\nSTOCKER_MODEL="m:1"\nEMPTY=\nexport SEC_CONTACT=someone\n', encoding="utf-8")
     assert refresh.read_env(tmp_path / ".env") == {"STOCKER_MODEL": "m:1", "SEC_CONTACT": "someone"}
+
+
+@pytest.mark.parametrize("title,want", [
+    ("Intel Officials Warn of New Threat", set()), ("New Intel CEO outlines plan", {"INTC"}), ("Big Apple braces for snow", set()), ("Apple shares slip", {"AAPL"}),
+    ("Meta-analysis finds statins work", set()), ("Meta fined by the EU", {"META"}), ("RTX 5090 prices rise", set()), ("RTX wins Patriot order", {"RTX"}),
+    ("Rolls-Royce Cullinan owner sues", set()), ("Rolls-Royce lifts profit forecast", {"RR"}), ("Nigeria's National Grid collapses again", set()), ("National Grid raises dividend", {"NG"}),
+    ("SSE Composite falls 1%", set()), ("SSE agrees stake sale", {"SSE"}), ("Barclays Center concert tonight", set()), ("Barclays cuts Tesco price target", {"TSCO"}),
+    ("Merck KGaA buys rival", set()), ("Lloyd's of London losses grow", set()), ("Lloyds shares rise", {"LLOY"}), ("Tesco opening times for Christmas", set()),
+    ("Police: man shot at Walmart", set()), ("Walmart shares crash after warning", {"WMT"}), ("Goldman Sachs raises Nvidia price target", {"NVDA"}), ("Antofagasta region hit by quake", set()),
+    ("INVESTOR ALERT: Pomerantz Law Firm Reminds Investors with Losses in Intel", set()), ("Levi & Korsinsky Notifies Intel Corporation Shareholders of", set()),
+    ("For Sale (30 Pieces) New Apple iPhone 18 Pro", set()), ("Best Amazon deal: Meta Ray-Ban down 25%", set()), ("Judge approves class action against Amazon", {"AMZN"}),
+    ("Amazon signs cloud deal with the Pentagon", {"AMZN"}), ("Amazon nears deal: sources say talks could end this week", {"AMZN"}),
+    ("Class action filed against Amazon over warehouse injuries", {"AMZN"}), ("JBL Amazon Deals: Flip 7 Under $100, Audio Up to 55% Off", set()), ("A Rare Apple TV Miniseries Better Than the Book", set())])
+def test_names_that_mean_something_else(title, want):
+    assert match_tickers(title, S) == want

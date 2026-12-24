@@ -8,6 +8,7 @@ from datetime import UTC, datetime, timedelta
 import httpx
 
 from stocker import calendars, db, permissions
+from stocker.adapters import yahoo
 from stocker.refresh import ROOT
 
 SHARES = json.loads((ROOT / "config" / "shares.json").read_text(encoding="utf-8"))
@@ -21,7 +22,7 @@ def make_cfg(now=NOW, only=None, env=None, tickers=None, benchmarks=False):
     if tickers is not None:
         shares["shares"] = [s for s in shares["shares"] if s["id"] in tickers]
     if not benchmarks:
-        shares["benchmarks"], shares["macro"] = {}, {}
+        shares["benchmarks"], shares["macro"], shares["currencies"] = {}, {}, {}
     if only is not None:
         for k, s in sources["sources"].items():
             s["enabled"] = k in only
@@ -38,9 +39,23 @@ def make_cfg(now=NOW, only=None, env=None, tickers=None, benchmarks=False):
 def client(handler):
     calls = []
 
+    def batch(request):
+        """A many-symbol price reply, put together from the handler's one-symbol replies."""
+        found = []
+        for sym in request.url.params["symbols"].split(","):
+            out = handler(httpx.Request("GET", yahoo.URL + sym))
+            if isinstance(out, httpx.Response):
+                if out.status_code != 200:
+                    return out
+                out = out.json()
+            if out["chart"]["result"]:
+                res = {k: v for k, v in out["chart"]["result"][0].items() if k != "events"}
+                found.append({"symbol": sym, "response": [res]})
+        return {"spark": {"result": found, "error": None}}
+
     def wrapped(request):
         calls.append(request)
-        out = handler(request)
+        out = batch(request) if request.url.path.endswith("/spark") else handler(request)
         return out if isinstance(out, httpx.Response) else httpx.Response(200, json=out)
 
     c = httpx.Client(transport=httpx.MockTransport(wrapped))

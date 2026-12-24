@@ -34,7 +34,7 @@ quant.factors: beta(r_i, r_m); car_since(...); reversal_z; trend_z; economy_z(sh
 quant.combine: forecast(z:dict[str,float|None], sigma_d, attention, price, horizon, cfg) -> dict matching `Forecast` below. None z scores 0 and marks unavailable.
 quant.moves: unusual_moves(dates, r_i, r_m, window='day'|'week'|'month') -> list of {start,end,return_pct,market_part_pct,own_part_pct,z}; |z|>=2 using only prior data for sigma and beta. No look-ahead.
 quant.suggest: suggestion(S, alpha, cost, stale, grade) -> label per SPEC section 8 (held=False for Stage 1)
-Company quality and value: always None in Stage 1, reason "Needs at least five sector peers; planned for Stage 3".
+Company quality and value: see "Stage 3 additions".
 
 ## Forecast JSON
 {"horizon":"1w","h":5,"p_up":0.513,"mid":100.13,"ranges":{"50":[lo,hi],"80":[..],"95":[..]},"mu":..,"alpha":..,"S":..,"sigma_d":..,"sigma_h":..,"attention":..,"ic":0.03,"price":..,
@@ -62,3 +62,12 @@ labeller: the model answers in words (effect, size, directness, freshness) and l
 quant.events.distinct: one share, one event type, same direction, within two trading days = one event, strongest kept.
 quant.record: scores from log rows alone. quant.sizing: limits and costs. results.settle_due writes each result once, at the close of target_date.
 GET /api/log.csv, /api/record, /api/portfolio, /api/alerts. POST /api/portfolio/{buy|sell|cancel}, /api/settings, /api/alerts/seen.
+
+## Stage 3 additions
+
+- `config/shares.json`: 51 shares in 8 categories, at least six in each. `cik` = US filer (news filings and accounts check). `sec_accounts` = UK company that also files accounts with the SEC (accounts check only). `currencies` = extra exchange rates for accounts, not economic drivers.
+- `yahoo.get_quotes`: up to 20 symbols a request. Current prices are asked for at most once a minute. The two-year history is one request a share a day.
+- Tables `accounts` (figures), `accounts_checks` (the official figure beside ours), `accounts_status`, `splits`.
+- `accounts.refresh_accounts(ctx)`: weekly, on its own thread. `accounts.score_all(...)` -> `{ticker: (FactorScore, page block)}`.
+- `/api/share/{ticker}` gains `accounts: {bank, z, reason, measures[], figures[], peers[], checks[], market_value, fetched_at, ...} | null`.
+- With no readable company news, every timeframe says "No view", whatever the grade.

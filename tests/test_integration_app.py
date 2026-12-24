@@ -20,7 +20,10 @@ def fill(conn, cfg, now=NOW, days=420):
     c = cfg["shares"]
     items = [(s["id"], s["market"], "pence" if s["market"] == "UK" else "dollars") for s in c["shares"]]
     items += [(b["id"], m, "pence" if m == "UK" else "dollars") for m, b in c["benchmarks"].items()]
-    items += [(m["id"], "US", "index") for m in c["macro"].values()]
+    items += [(m["id"], "US", "index") for m in (*c["macro"].values(), *c["currencies"].values())]
+    for s in c["shares"]:
+        for item in ("operating_profit", "net_profit", "total_assets", "equity", "debt", "cash", "shares"):
+            conn.execute("INSERT INTO accounts VALUES(?,?,?,?,?,?,?)", (s["id"], item, "balance", (now - timedelta(days=60)).date().isoformat(), rnd.uniform(1e9, 5e9), "USD", db.to_iso(now)))
     for sym, market, unit in items:
         last, p, cur = calendars.last_finished_session(market, now), 100.0, "GBP" if unit == "pence" else "USD"
         for d in calendars.sessions_between(market, last - timedelta(days=int(days * 1.45)), last):
@@ -91,6 +94,38 @@ def test_every_page_builds_and_adds_up(svc):
     assert factor(svc, "AMD", "company_news")["z"] == 0  # looked, and found nothing
 
 
+def test_quality_and_value_reaches_the_forecast_and_the_page(svc):
+    fill(svc.conn, svc.cfg)
+    sources_ok(svc.conn)
+    svc.rebuild(svc.conn)
+    for t, p in svc.pages.items():
+        q, a = factor(svc, t, "quality", "1m"), p["accounts"]
+        assert q["available"] and q["z"] == a["z"] and q["weight"] == 0.2, t
+        assert {x["ticker"] for x in a["peers"]} == {k for k, s in svc.shares.items() if s["category"] == p["share"]["category"]}
+        assert any(m["title"] == "Company quality and value: z" for f in p["forecasts"] for m in f["maths"])
+    for cat in svc.cfg["shares"]["categories"]:  # ranks within a sector cancel out, so no sector is favoured as a whole
+        assert abs(sum(svc.pages[t]["accounts"]["z"] for t, s in svc.shares.items() if s["category"] == cat)) < 1e-9
+    with svc.conn:
+        svc.conn.execute("DELETE FROM accounts WHERE ticker='NVDA'")
+    svc.rebuild(svc.conn)
+    q = factor(svc, "NVDA", "quality", "1m")
+    assert not q["available"] and q["contribution"] == 0 and "not arrived" in q["reason"] and svc.pages["NVDA"]["accounts"] is None
+
+
+def test_large_moves_are_worked_out_again_only_for_new_prices(svc, monkeypatch):
+    from stocker.quant import moves
+    fill(svc.conn, svc.cfg)
+    svc.rebuild(svc.conn)
+    before, calls, real = svc.pages["NVDA"]["moves"], [], moves.unusual_moves
+    monkeypatch.setattr(moves, "unusual_moves", lambda *a: calls.append(1) or real(*a))
+    svc.rebuild(svc.conn)
+    assert not calls and svc.pages["NVDA"]["moves"] == before
+    with svc.conn:
+        svc.conn.execute("UPDATE prices_daily SET adj_close=adj_close*1.2 WHERE symbol='NVDA' AND date=(SELECT MAX(date) FROM prices_daily WHERE symbol='NVDA')")
+    svc.rebuild(svc.conn)
+    assert len(calls) == 3 and svc.pages["NVDA"]["moves"] != before
+
+
 def test_forecast_cannot_use_a_story_or_label_from_later(svc):
     fill(svc.conn, svc.cfg)
     sources_ok(svc.conn)
@@ -152,7 +187,7 @@ def test_forecasts_are_saved_once_a_day_and_never_changed(svc):
     for m in (0, 5, 50):
         svc.clock = NOW + timedelta(minutes=m)
         svc.rebuild(svc.conn)
-    assert svc.conn.execute("SELECT COUNT(*), COUNT(DISTINCT ticker||horizon) FROM forecasts").fetchone()[:] == (60, 60)
+    assert svc.conn.execute("SELECT COUNT(*), COUNT(DISTINCT ticker||horizon) FROM forecasts").fetchone()[:] == (3 * len(svc.shares),) * 2
     assert svc.conn.execute("SELECT DISTINCT target_date FROM forecasts WHERE ticker='AZN' AND horizon='1d'").fetchone()[0] == "2026-12-17"
     for sql in ("UPDATE forecasts SET base_price=1", "DELETE FROM forecasts"):
         with pytest.raises(sqlite3.DatabaseError):
@@ -217,6 +252,17 @@ def test_api_answers_this_computer_only(svc):
     assert c.get("/api/share/NOPE").status_code == 404
     assert c.get("/api/overview", headers={"host": "evil.example"}).status_code == 403
     assert c.post("/api/refresh", headers={"origin": "https://evil.example"}).status_code == 403
+
+
+def test_unread_small_stories_never_push_out_the_shortlist(svc):
+    fill(svc.conn, svc.cfg)
+    sources_ok(svc.conn)
+    for i in range(260):
+        story(svc.conn, f"n{i}", "NVDA", NOW - timedelta(minutes=10 + i))
+    story(svc.conn, "old", "HSBA", NOW - timedelta(days=2))
+    svc.rebuild(svc.conn)
+    got = TestClient(create_app(svc, background=False), base_url="http://127.0.0.1:8765").get("/api/news").json()["stories"]
+    assert len([x for x in got if x["minor"]]) == 200 and [x["id"] for x in got if not x["minor"]][-1] == "old"
 
 
 def test_no_probability_is_extreme(svc):

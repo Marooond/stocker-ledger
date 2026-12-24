@@ -249,8 +249,9 @@ def test_results_are_filled_in_once_and_scores_come_from_the_log_alone(svc):  # 
     run_days(svc, 6, "2026-12-14")
     rows = results.log_rows(svc.conn, svc.shares)
     done = [r for r in rows if r["status"] == "scored"]
-    assert len(rows) == 6 * 20 * 3 and {r["horizon"] for r in done} == {"1d", "1w"}
-    assert len([r for r in done if r["horizon"] == "1d"]) == 100 and len([r for r in done if r["horizon"] == "1w"]) == 20
+    n = len(svc.shares)
+    assert len(rows) == 6 * n * 3 and {r["horizon"] for r in done} == {"1d", "1w"}
+    assert len([r for r in done if r["horizon"] == "1d"]) == 5 * n and len([r for r in done if r["horizon"] == "1w"]) == n
     r = done[0]
     closes = dict(svc.conn.execute("SELECT date, close FROM prices_daily WHERE symbol=?", (r["ticker"],)).fetchall())
     assert r["ret"] == pytest.approx(closes[r["target_date"]] / closes[r["day"]] - 1) and r["in80"] == int(r["low80"] <= closes[r["target_date"]] <= r["high80"])
@@ -324,7 +325,7 @@ def test_the_api_places_orders_and_explains_refusals(ready):
         assert c.post("/api/portfolio/cancel", json={"id": page["orders"][0]["id"]}).status_code == 200
         for bad in ({"ticker": "NVDA", "horizon": "9y"}, {"ticker": "NVDA", "horizon": "1w", "amount": -5}, {"ticker": "NVDA", "horizon": "1w", "amount": "all"}):
             assert c.post("/api/portfolio/buy", json=bad).status_code == 422
-        assert c.post("/api/portfolio/buy", json={"ticker": "TSLA", "horizon": "1w"}).status_code == 404
+        assert c.post("/api/portfolio/buy", json={"ticker": "ZZZZ", "horizon": "1w"}).status_code == 404
         assert c.post("/api/portfolio/buy", json={"ticker": "NVDA", "horizon": "1w"}, headers={"Origin": "https://evil.example"}).status_code == 403
 
 

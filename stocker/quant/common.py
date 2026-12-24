@@ -19,7 +19,7 @@ FACTORS = {
     "quality": "Company quality and value",
 }
 HORIZONS = ("1d", "1w", "1m")
-QUALITY_REASON = "Needs at least five sector peers; planned for Stage 3"
+QUALITY_REASON = "The company accounts have not arrived yet"
 CONFIG_DIR = Path(__file__).resolve().parents[2] / "config"
 
 

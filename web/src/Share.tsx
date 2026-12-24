@@ -5,6 +5,7 @@ import { chance, day, HORIZONS, HORIZON_LABEL, isNum, money, plain, pounds, sig,
 import { Change, ErrorBox, Loading, NA, Outdated, StoryLine, Tabs, Term, usePersist } from './ui';
 import { BAND, BLUE, PriceChart } from './PriceChart';
 import { TradeBox } from './Trading';
+import { AccountsBlock } from './Accounts';
 import { Waterfall } from './Waterfall';
 import { PriceNote } from './Front';
 import { go } from './route';
@@ -178,7 +179,7 @@ export function SharePage({ ticker, version, ov }: { ticker: string; version: nu
           <div><span className="fl">Price</span><span className="fv num">{isNum(s.price) ? money(s.price, s.unit) : <NA reason={s.price_reason ?? 'No price received.'} />}</span><PriceNote s={s} /></div>
           <div><span className="fl">Today</span><span className="fv"><Change v={s.change_pct} /></span></div>
           <div><span className="fl"><Term k="grade">Data quality</Term></span><span className="fv">{s.grade ? `Grade ${s.grade}` : <NA reason="No grade given." />}</span>{missing.length > 0 && <span className="meta">{missing.length} of {f!.factors.length} factors missing</span>}</div>
-          <div><span className="fl">Practice suggestion</span><span className="fv">{s.suggestion?.label ?? <NA reason="No suggestion made." />}</span>{s.suggestion?.horizon && <span className="meta">{HORIZON_LABEL[s.suggestion.horizon]} view{s.suggestion.confidence && s.suggestion.confidence !== 'None' ? `, confidence ${s.suggestion.confidence.toLowerCase()}` : ''}</span>}</div>
+          <div><span className="fl">Practice suggestion</span><span className="fv">{s.suggestion?.label ?? <NA reason="No suggestion made." />}</span>{s.suggestion?.horizon && s.suggestion.label !== 'No view' && <span className="meta">{HORIZON_LABEL[s.suggestion.horizon]} view{s.suggestion.confidence && s.suggestion.confidence !== 'None' ? `, confidence ${s.suggestion.confidence.toLowerCase()}` : ''}</span>}</div>
           <div><span className="fl">Forecast made</span><span className="fv small num">{stamp(d.made_at, true) ?? <NA reason="No forecast made." />}</span><span className="meta">Model version {d.model_version ?? 'not given'}</span></div>
         </div>
         {s.suggestion?.reason && <p className="quiet">Why "{s.suggestion.label}": {s.suggestion.reason}</p>}
@@ -195,6 +196,8 @@ export function SharePage({ ticker, version, ov }: { ticker: string; version: nu
 
       <BuySell d={d} h={h} reload={q.reload} />
       <Sec title="What pushes it up and down" id="wf-h">{f ? <Waterfall f={f} stories={d.stories ?? []} /> : <NA block reason={s.forecast_reason ?? 'No forecast has been made for this timeframe.'} />}</Sec>
+
+      <Sec title="Company quality and value" id="acc-h"><AccountsBlock d={d} sector={cat ?? s.category} /></Sec>
 
       <Sec title={<Term k="bbb">Bear, base and bull cases</Term>} id="case-h">
         {!c ? <NA block reason="No cases were supplied for this timeframe." /> : (

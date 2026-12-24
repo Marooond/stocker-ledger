@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, useState } from 'react';
 import type { MiniForecast, Overview, ShareDetail, ShareRow, Story } from './types';
 import { useApi, type Loaded } from './api';
 import { chance, HORIZONS, HORIZON_LABEL, isNum, lean, money, stamp } from './format';
@@ -71,7 +71,7 @@ const PAGE = 20;
 
 export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Route; version: number }) {
   const [tab, setTab] = useState<'news' | 'forecasts'>('news');
-  const [shown, setShown] = useState(PAGE), [all, setAll] = useState(false);
+  const [shown, setShown] = useState(PAGE), [all, setAll] = useState(false), [sort, setSort] = useState('group');
   const { cat, share: sel, story } = route;
   const qs = new URLSearchParams();
   if (cat) qs.set('category', cat);
@@ -80,12 +80,14 @@ export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Rou
   const o = ov.data;
   const set = (p: Partial<Route>) => { location.hash = go({ page: 'front', cat, share: sel, story, ...p }).slice(1); };
 
-  const rows = (o?.shares ?? []).filter(s => !cat || s.category === cat);
+  const order = o?.categories.map(c => c.key) ?? [], swing = (s: ShareRow) => Math.max(0, ...HORIZONS.map(h => Math.abs((s.forecasts?.[h]?.p_up ?? 0.5) - 0.5)));
+  const rows = (o?.shares ?? []).filter(s => !cat || s.category === cat).sort((a, b) =>
+    sort === 'signal' ? swing(b) - swing(a) : sort === 'move' ? Math.abs(b.change_pct ?? 0) - Math.abs(a.change_pct ?? 0) : order.indexOf(a.category) - order.indexOf(b.category));
   const names = new Map((o?.shares ?? []).map(s => [s.ticker, s.name]));
   const picked = o?.shares.find(s => s.ticker === sel) ?? null;
   const lead = picked ?? rows.find(s => s.ticker === o?.lead_ticker) ?? rows.find(s => s.forecasts) ?? rows[0];
   const stories = news.data?.stories ?? [];
-  const linked = stories.filter(s => s.scored || s.tickers.length > 0), list = all ? stories : linked, others = stories.length - linked.length;
+  const linked = stories.filter(s => s.scored || (s.tickers.length > 0 && !s.minor)), list = all ? stories : linked, others = stories.length - linked.length;
   const active = stories.find(s => s.id === story);
   const hit = new Set(active?.affects ?? active?.tickers ?? []);
   const catName = o?.categories.find(c => c.key === cat)?.label;
@@ -106,7 +108,7 @@ export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Rou
             : <><p className="quiet hint">Select a headline to highlight the shares it affects.</p>
               <ul className={news.busy ? 'stories busy' : 'stories'}>{list.slice(0, shown).map(s => <NewsItem key={s.id} s={s} names={names} on={s.id === story} select={() => set({ story: s.id === story ? undefined : s.id })} />)}</ul>
               {list.length > shown ? <button type="button" className="btn" onClick={() => setShown(shown + PAGE)}>Show more news</button>
-                : !all && others > 0 && <button type="button" className="btn" onClick={() => { setAll(true); setShown(shown + PAGE); }}>Show {others} other {others === 1 ? 'story' : 'stories'} not linked to a share</button>}</>}
+                : !all && others > 0 && <button type="button" className="btn" onClick={() => { setAll(true); setShown(shown + PAGE); }}>Show {others} smaller {others === 1 ? 'story' : 'stories'} the AI has not read</button>}</>}
         </section>
         <div className="fc">
           {!o ? (ov.error ? <ErrorBox what="Forecasts" message={ov.error} retry={ov.reload} /> : <Loading what="forecasts" />) : (
@@ -119,6 +121,8 @@ export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Rou
                     : 'Select a share to show only its news. Forecast columns give the chance of rising, with the 80% range below.'}
                 </p>
                 {rows.length > 0 && rows.every(s => s.suggestion?.label === 'No view') && <p className="notice amber">There are no suggestions right now. {rows[0].suggestion?.reason} <a href={go({ page: 'sources' })}>See what is missing</a></p>}
+                {rows.length > 1 && <label className="sort">Show first<select value={sort} onChange={e => setSort(e.target.value)}>
+                  <option value="group">{cat ? 'UK and US together' : 'By sector'}</option><option value="signal">Furthest from 50%</option><option value="move">Biggest move today</option></select></label>}
                 {rows.length === 0 ? <p className="quiet">No shares in this category.</p> : (
                   <table className="shares cards" role="table">
                     <thead role="rowgroup"><tr role="row">
@@ -126,8 +130,10 @@ export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Rou
                       {HORIZONS.map(h => <th role="columnheader" key={h} scope="col">{HORIZON_LABEL[h]}{h === '1d' && <small> <Term k="experimental">Experimental</Term></small>}</th>)}
                       <th role="columnheader" scope="col">Suggestion</th>
                     </tr></thead>
-                    <tbody role="rowgroup">{rows.map(s => (
-                      <tr role="row" key={s.ticker} className={`${hit.has(s.ticker) ? 'hit' : ''} ${s.ticker === sel ? 'sel' : ''}`}>
+                    <tbody role="rowgroup">{rows.map((s, i) => (
+                      <Fragment key={s.ticker}>
+                      {!cat && sort === 'group' && s.category !== rows[i - 1]?.category && <tr role="row" className="group"><th role="rowheader" scope="rowgroup" colSpan={7}>{o.categories.find(c => c.key === s.category)?.label ?? s.category}</th></tr>}
+                      <tr role="row" className={`${hit.has(s.ticker) ? 'hit' : ''} ${s.ticker === sel ? 'sel' : ''}`}>
                         <th role="rowheader" scope="row">
                           <button type="button" className="pick" aria-pressed={s.ticker === sel} onClick={() => set({ share: s.ticker === sel ? undefined : s.ticker, story: undefined })}>{s.name}</button>
                           <span className="meta">{s.ticker}, {s.market} <a className="open" href={go({ page: 'share', ticker: s.ticker })}>Full forecast<span className="sr"> for {s.name}</span></a>{hit.has(s.ticker) && <b className="tag">In this story</b>}</span>
@@ -135,8 +141,8 @@ export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Rou
                         <td role="cell" data-l="Price">{isNum(s.price) ? <span className="num">{money(s.price, s.unit)}</span> : <NA reason={s.price_reason ?? 'No price received.'} />}{s.stale && <PriceNote s={s} />}</td>
                         <td role="cell" data-l="Today"><Change v={s.change_pct} /></td>
                         {HORIZONS.map(h => <td role="cell" key={h} data-l={h === '1d' ? '1 day, experimental' : HORIZON_LABEL[h]}><Mini f={s.forecasts?.[h]} s={s} /></td>)}
-                        <td role="cell" data-l="Suggestion">{s.suggestion ? <><strong className="sug">{s.suggestion.label}</strong>{s.suggestion.horizon && <span className="meta">{HORIZON_LABEL[s.suggestion.horizon]} view{s.suggestion.confidence && s.suggestion.confidence !== 'None' ? `, confidence ${s.suggestion.confidence.toLowerCase()}` : ''}</span>}</> : <NA reason="No suggestion made." />}</td>
-                      </tr>))}</tbody>
+                        <td role="cell" data-l="Suggestion">{s.suggestion ? <><strong className="sug">{s.suggestion.label}</strong>{s.suggestion.horizon && s.suggestion.label !== 'No view' && <span className="meta">{HORIZON_LABEL[s.suggestion.horizon]} view{s.suggestion.confidence && s.suggestion.confidence !== 'None' ? `, confidence ${s.suggestion.confidence.toLowerCase()}` : ''}</span>}</> : <NA reason="No suggestion made." />}</td>
+                      </tr></Fragment>))}</tbody>
                   </table>
                 )}
                 <p className="quiet">Suggestions are for practice only. Most will say "No clear edge" or "Lean", because the model has not yet proved any skill.</p>

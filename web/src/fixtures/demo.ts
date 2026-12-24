@@ -2,17 +2,17 @@
  * DEMO data. Loaded only when the address has ?demo=1. Every company, price and story is invented,
  * and prices use repeated digits so they cannot be mistaken for real ones.
  */
-import type { AlertsData, Forecast, Horizon, LogData, Move, Overview, PortfolioData, RecordData, RecordRow, ShareDetail, ShareRow, SourcesData, Story } from '../types';
+import type { Accounts, AlertsData, Forecast, Horizon, LogData, Move, Overview, PortfolioData, RecordData, RecordRow, ShareDetail, ShareRow, SourcesData, Story } from '../types';
 
 const now = Date.now(), iso = (hoursAgo: number) => new Date(now - hoursAgo * 3600e3).toISOString();
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 
-const CATS = [['ai_chips', 'AI and chips'], ['pharma', 'Pharma'], ['materials', 'Materials'], ['energy', 'Energy'], ['defence', 'Defence'], ['banks', 'Banks'], ['consumer', 'Consumer']];
+const CATS = [['ai_chips', 'AI and chips'], ['pharma', 'Pharma'], ['materials', 'Materials'], ['energy', 'Energy'], ['defence', 'Defence'], ['banks', 'Banks'], ['consumer', 'Consumer'], ['utilities', 'Utilities']];
 
 // ticker, name, market, category, price, unit, today %, signals z[7] (null = missing)
 type Row = [string, string, 'UK' | 'US', string, number | null, 'pence' | 'dollars', number | null, (number | null)[]];
 const ROWS: Row[] = [
-  ['DEMOA', 'Acorn Pretend Chips', 'US', 'ai_chips', 111.11, 'dollars', 2.22, [1.9, 0.8, -0.6, 0.3, -0.9, 1.4, null]],
+  ['DEMOA', 'Acorn Pretend Chips', 'US', 'ai_chips', 111.11, 'dollars', 2.22, [1.9, 0.8, -0.6, 0.3, -0.9, 1.4, 0.55]],
   ['DEMOB', 'Bogus Silicon', 'US', 'ai_chips', 222.22, 'dollars', -1.11, [-1.2, 0.8, -0.6, 0.2, 0.5, 0.4, null]],
   ['DEMOC', 'Cardboard Pharma', 'UK', 'pharma', 3333.3, 'pence', 0.33, [0.4, 0.2, 0, -0.1, 0.1, -0.3, null]],
   ['DEMOD', 'Dummy Medicines', 'UK', 'pharma', 444.44, 'pence', -4.44, [-2.6, -0.4, 0, -0.1, 1.3, -0.8, null]],
@@ -56,7 +56,7 @@ function forecast(r: Row, horizon: Horizon, h: number): Forecast {
     horizon, h, p_up: cdf5(mu / (sh * k)), mid: P * Math.exp(mu), ranges: { '50': q(T['50']), '80': q(T['80']), '95': q(T['95']) },
     mu, alpha, S, sigma_d: sd, sigma_h: sh, attention: att, ic, price: P, drift,
     factors: F.map(([key, label], i) => ({
-      key, label, weight: w[i], z: z[i] ?? null, contribution: ic * sh * w[i] * (z[i] ?? 0), available: z[i] !== null, reason: z[i] !== null ? null : i === 6 ? 'Needs at least five sector peers; planned for Stage 3.' : 'The labeller has not finished reading this company\'s stories.',
+      key, label, weight: w[i], z: z[i] ?? null, contribution: ic * sh * w[i] * (z[i] ?? 0), available: z[i] !== null, reason: z[i] !== null ? null : i === 6 ? 'The company accounts have not arrived yet.' : 'The labeller has not finished reading this company\'s stories.',
       story_ids: z[i] === null ? [] : i === 0 ? STORIES.filter(s => s.scored && s.tickers.includes(r[0]) && s.id !== 's3').map(s => s.id) : i === 2 && ['energy', 'defence'].includes(r[3]) ? ['s3'] : i === 1 && r[3] === 'ai_chips' ? ['s8'] : [],
     })),
     maths: [
@@ -96,6 +96,18 @@ function history(r: Row) {
   return out;
 }
 
+const GROUP = ['Acorn Pretend Chips', 'Bogus Silicon', 'Clockwork Circuits', 'Daydream Devices', 'Everso Electric', 'Fairground Phones'];
+const ACCOUNTS: Accounts = {
+  bank: false, z: 0.55, reason: null, fetched_at: iso(30), market_value: 111.1e9, market_value_currency: 'USD', files_in_us: true,
+  measures: [
+    { key: 'profit', name: 'Profitability', title: 'Operating profit as a share of assets', value: 0.222, z: 0.67, rank: 5, of: 6, reason: null, higher_is_better: true },
+    { key: 'debt', name: 'Debt', title: 'Debt left after cash, as a share of assets', value: -0.055, z: 1.38, rank: 6, of: 6, reason: null, higher_is_better: false },
+    { key: 'price', name: 'Price', title: 'Operating profit as a share of the full price, debts included', value: 0.033, z: -0.4, rank: 2.5, of: 6, reason: null, higher_is_better: true }],
+  figures: [{ key: 'revenue', value: 11.1e9, as_of: '2026-09-30', currency: 'USD' }, { key: 'operating_profit', value: 4.44e9, as_of: '2026-09-30', currency: 'USD' }, { key: 'total_assets', value: 20e9, as_of: '2026-09-30', currency: 'USD' }],
+  peers: GROUP.map((name, i) => ({ ticker: `DEMO${'ABUVWX'[i]}`, name, values: { profit: [0.222, 0.111, 0.055, 0.166, 0.088, 0.333][i], debt: [-0.055, 0.111, 0.333, 0.222, 0.055, 0.166][i], price: [0.033, 0.033, 0.022, 0.044, 0.055, 0.066][i] } })),
+  checks: [{ item: 'total_assets', as_of: '2026-09-30', ours: 20e9, official: 20e9, currency: 'USD', form: '10-Q', filed: '2026-10-28', ok: true, url: 'https://example.com/demo/filing' }],
+};
+
 function detail(ticker: string): ShareDetail | null {
   const r = ROWS.find(x => x[0] === ticker);
   if (!r) return null;
@@ -114,7 +126,7 @@ function detail(ticker: string): ShareDetail | null {
     strongest_objection: fs ? 'Most of the push comes from one made-up story. If the price already reflects it, little of the expected edge is left.' : null,
     would_change: fs ? [{ text: 'The next pretend results', date: dayOf(now + 12 * 864e5) }, { text: 'The end of the demo regulator\'s review', date: null }] : null,
     changed_since: fs ? ['Company news now adds more, because of one new story.', 'The price range is slightly wider, because more stories than usual were published.'] : null,
-    history: hist, moves: hist.length ? { day: [mv(7, 1, mine.filter(x => x.id === 's7')), mv(40, 1, [])], week: [mv(6, 5, mine.filter(x => x.id === 's7'))], month: [] } : null,
+    history: hist, accounts: ticker === 'DEMOA' ? ACCOUNTS : null, moves: hist.length ? { day: [mv(7, 1, mine.filter(x => x.id === 's7')), mv(40, 1, [])], week: [mv(6, 5, mine.filter(x => x.id === 's7'))], month: [] } : null,
     stories: STORIES.filter(x => x.tickers.includes(ticker) || used.has(x.id)), costs: { round_trip_pct: r[2] === 'UK' ? 0.6 : 0.4 },
     plan: fs && Object.fromEntries(fs.map(f => [f.horizon, {
       label: s.suggestion!.label, reason: s.suggestion!.reason!, grade: 'B', p_beat_cost: 0.45, confidence: { level: 'Low', why: 'The demo has no track record.' },

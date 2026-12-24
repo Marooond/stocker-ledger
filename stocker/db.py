@@ -17,6 +17,15 @@ CREATE TABLE IF NOT EXISTS quotes(
   unit TEXT NOT NULL CHECK(unit IN ('pence','pounds','dollars','index')),
   price_time TEXT NOT NULL, fetched_at TEXT NOT NULL, source TEXT NOT NULL,
   delay_label TEXT NOT NULL CHECK(delay_label IN ('Live (IEX only)','Delayed','End of day')));
+CREATE TABLE IF NOT EXISTS splits(symbol TEXT NOT NULL, date TEXT NOT NULL, ratio TEXT NOT NULL, PRIMARY KEY(symbol, date));
+CREATE TABLE IF NOT EXISTS accounts(
+  ticker TEXT NOT NULL, item TEXT NOT NULL, period TEXT NOT NULL CHECK(period IN ('trailing','annual','balance')), as_of TEXT NOT NULL,
+  value REAL NOT NULL, currency TEXT NOT NULL CHECK(currency IN ('GBP','USD','EUR')), fetched_at TEXT NOT NULL, PRIMARY KEY(ticker, item, period, as_of));
+CREATE TABLE IF NOT EXISTS accounts_checks(
+  ticker TEXT NOT NULL, item TEXT NOT NULL, as_of TEXT NOT NULL, ours REAL NOT NULL, official REAL NOT NULL, currency TEXT NOT NULL,
+  form TEXT NOT NULL, filed TEXT NOT NULL, cik TEXT NOT NULL, ok INTEGER NOT NULL, PRIMARY KEY(ticker, item));
+CREATE TABLE IF NOT EXISTS accounts_status(
+  ticker TEXT NOT NULL, part TEXT NOT NULL CHECK(part IN ('figures','official')), tried_at TEXT NOT NULL, error TEXT, PRIMARY KEY(ticker, part));
 CREATE TABLE IF NOT EXISTS stories(
   id TEXT PRIMARY KEY, source TEXT NOT NULL, source_story_id TEXT, url TEXT, domain TEXT, title TEXT NOT NULL,
   summary TEXT, published_at TEXT, seen_at TEXT NOT NULL, credibility REAL NOT NULL,

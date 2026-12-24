@@ -66,7 +66,7 @@ def test_missing_factor_scores_zero_and_is_marked():
     assert len(rows) == 7 and rows["trend"]["available"]
     for k in ("company_news", "economy", "quality"):
         assert rows[k]["z"] is None and not rows[k]["available"] and rows[k]["contribution"] == 0 and rows[k]["reason"]
-    assert "Stage 3" in rows["quality"]["reason"]
+    assert "accounts have not arrived" in rows["quality"]["reason"]
     assert f["attention"] is None and any("attention" in w for w in f["warnings"])
     empty = combine.forecast({}, 0.02, 0, 50, "1w", CFG)
     assert empty["S"] == 0 and any("only the assumed" in w for w in empty["warnings"])

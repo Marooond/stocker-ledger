@@ -1,0 +1,60 @@
+{
+ "shares": 31,
+ "note": "Known faults: the shares were chosen today, so firms that failed are missing and today's famous winners are included, many of which looked\nexpensive on the way up. The sectors are tiny (two to eight shares). One version was tested, with nothing tuned.",
+ "1w": {
+  "periods": 603,
+  "shares_each": 26.729684908789388,
+  "score": {
+   "mean_ic": -0.018339486107654363,
+   "t": -1.9300939584564332,
+   "first_half": -0.02304184952011234,
+   "second_half": -0.01365269343497273
+  },
+  "profit": {
+   "mean_ic": -0.0028285810538991557,
+   "t": -0.29783919075638277,
+   "first_half": -0.002071202148566796,
+   "second_half": -0.003583452082061541
+  },
+  "debt": {
+   "mean_ic": -0.02023425714342428,
+   "t": -2.138067439520909,
+   "first_half": -0.02763217382052889,
+   "second_half": -0.012860836879157775
+  },
+  "price": {
+   "mean_ic": -0.01574975857813068,
+   "t": -1.5137720553523821,
+   "first_half": -0.022761432425204835,
+   "second_half": -0.008761302194126307
+  }
+ },
+ "1m": {
+  "periods": 143,
+  "shares_each": 26.713286713286713,
+  "score": {
+   "mean_ic": -0.04423507949354529,
+   "t": -2.296995645678375,
+   "first_half": -0.05111337309765988,
+   "second_half": -0.03745231774504343
+  },
+  "profit": {
+   "mean_ic": -0.01693795707613931,
+   "t": -0.8429149054365823,
+   "first_half": -0.014542789534290964,
+   "second_half": -0.019299858402128656
+  },
+  "debt": {
+   "mean_ic": -0.041504126798296556,
+   "t": -2.1942275658072465,
+   "first_half": -0.05514401617053041,
+   "second_half": -0.028053680334010418
+  },
+  "price": {
+   "mean_ic": -0.035676047055763604,
+   "t": -1.685502302248265,
+   "first_half": -0.04159094364331951,
+   "second_half": -0.02984330180970154
+  }
+ }
+}

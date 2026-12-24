@@ -1,5 +1,5 @@
 {
- "model_version": "1.0.0",
+ "model_version": "1.1.0",
  "notice": "Every number in this file is a judgement or an assumption, not a proven value. Change model_version whenever any number changes, so old forecasts stay traceable.",
  "horizon_days": {
   "1d": 1,
@@ -60,7 +60,7 @@
    "1d": 0,
    "1w": 0.05,
    "1m": 0.2,
-   "why": "Judgement, not a proven value. Quality and value work slowly, so they have no weight at one day. Not calculated in Stage 1."
+   "why": "Judgement, not a proven value. Quality and value work slowly, so they have no weight at one day. Published studies measure them over months and years, so even the 1-month weight is generous."
   }
  },
  "params": {
@@ -159,6 +159,14 @@
   "min_earnings_moves": {
    "value": 4,
    "why": "Judgement, not a proven value. Fewest past earnings-day moves, about a year, needed to widen the range."
+  },
+  "quality_min_peers": {
+   "value": 5,
+   "why": "Judgement set by the brief, not a proven value. Fewest other companies in the sector that must have a figure before this share is ranked on it."
+  },
+  "accounts_max_age_days": {
+   "value": 460,
+   "why": "Judgement, not a proven value. About 15 months: a year of accounts plus the time a company takes to publish the next ones."
   },
   "unusual_z": {
    "value": 2,

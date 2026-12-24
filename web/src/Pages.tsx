@@ -94,14 +94,14 @@ const WEIGHTS: [string, string, string, string, string][] = [
   ['Company news', 'Stories about the share', '0.40', '0.35', '0.25'], ['Sector news', 'Stories about its category, without its own', '0.15', '0.15', '0.10'],
   ['Geopolitics', 'Conflict, sanctions, tariffs and energy events', '0.15', '0.15', '0.10'], ['Economy', 'Rates, oil, metals and sterling', '0.10', '0.10', '0.10'],
   ['Recent price move', 'Last 5 days against the sector, sign reversed', '0.15', '0.10', '0.05'], ['Trend', '12 months ago to 1 month ago, against the market', '0.05', '0.10', '0.20'],
-  ['Company quality and value', 'Not available yet', '0', '0.05', '0.20'],
+  ['Company quality and value', 'Profitability, debt and price, ranked against its sector', '0', '0.05', '0.20'],
 ];
-// From research/volatility_results.json: the 2024 to 2026 test, which played no part in choosing the model.
+// From research/volatility_results_51.json: the 2024 to 2026 test, which played no part in choosing the model.
 const RANGE_TEST: [string, string, string, string, string][] = [
-  ['Simple formula (exponentially weighted)', '78.2%', '74.4%', '73.3%', 'Starting point'],
-  ['Log-HAR, one per share', '80.6%', '77.0%', '76.7%', 'Better'],
-  ['Boosted trees (machine learning)', '80.1%', '76.6%', '77.3%', 'Better'],
-  ['Average of Log-HAR with VIX and boosted trees', '80.4%', '76.9%', '77.4%', 'Used in this app'],
+  ['Simple formula (exponentially weighted)', '78.4%', '74.8%', '74.0%', 'Starting point'],
+  ['Log-HAR, one per share', '80.9%', '77.9%', '78.0%', 'Better'],
+  ['Boosted trees (machine learning)', '80.1%', '77.3%', '78.2%', 'Better'],
+  ['Average of Log-HAR with VIX and boosted trees', '80.3%', '77.5%', '78.3%', 'Used in this app'],
 ];
 const DIRECTION_TEST = [
   ["Short-term reversal (last 5 days, against the sector)", '+0.026 (2.9)', '+0.025 (2.0)', '+0.014 (1.0)'],
@@ -124,7 +124,7 @@ export function AboutPage() {
           <p>Most forecasts sit close to 50%. That is on purpose. Even with the strongest signals this model allows, the chance of rising only reaches about 58% to 59%. If you ever see 80% or 90% here, it is a fault.</p>
         </section>
         <section className="block"><h2>How the price range was chosen</h2>
-          <p>Seven methods were tested on these 20 shares. The choice used 2018 to 2023. The table shows a separate test on January 2024 to December 2026. A good 80% range should hold the real price about 80% of the time.</p>
+          <p>Seven methods were tested on the first 20 shares. The choice used 2018 to 2023. The table shows a separate test on January 2024 to December 2026, for all 51 shares now in the app. A good 80% range should hold the real price about 80% of the time.</p>
           <div className="scroll" tabIndex={0} role="region" aria-label="Price range test"><table className="data weights"><caption>How often the 80% range held the real price, 2024 to 2026</caption>
             <thead><tr><th scope="col">Method</th><th scope="col">1 day</th><th scope="col">1 week</th><th scope="col">1 month</th></tr></thead>
             <tbody>{RANGE_TEST.map(w => <tr key={w[0]}><th scope="row">{w[0]}<small>{w[4]}</small></th><td>{w[1]}</td><td>{w[2]}</td><td>{w[3]}</td></tr>)}</tbody></table></div>
@@ -132,11 +132,11 @@ export function AboutPage() {
             <li>The average had the best overall score in the years used for choosing, and it beat the simple formula again in the later test. Its lead over plain Log-HAR is small.</li>
             <li>The 1-week and 1-month ranges are still a little too narrow.</li>
             <li>This improves how well the app judges the size of a move. It does not improve its guess about up or down.</li>
-            <li>The 20 shares were picked today, so companies that failed are missing from the test. Real results may be worse.</li>
+            <li>The shares were picked today, so companies that failed are missing from the test. Real results may be worse.</li>
           </ul>
         </section>
         <section className="block"><h2>Can any method guess up or down?</h2>
-          <p>Eight methods were tested on 12 years of prices for the 20 shares, for each timeframe. To pass, a method had to rank the shares well in 2018 to 2023 and again in 2024 to 2026. One of the 24 tests passed: this app's own price factors, at 1 day.</p>
+          <p>Eight methods were tested on 12 years of prices for the first 20 shares, for each timeframe. To pass, a method had to rank the shares well in 2018 to 2023 and again in 2024 to 2026. One of the 24 tests passed: this app's own price factors, at 1 day.</p>
           <div className="scroll" tabIndex={0} role="region" aria-label="Direction test"><table className="data weights"><caption>Ranking skill in 2024 to 2026, with its strength in brackets. Zero is pure luck, and a strength below 2 could easily be luck</caption>
             <thead><tr><th scope="col">Method</th><th scope="col">1 day</th><th scope="col">1 week</th><th scope="col">1 month</th></tr></thead>
             <tbody>{DIRECTION_TEST.map(w => <tr key={w[0]}><th scope="row">{w[0]}</th><td>{w[1]}</td><td>{w[2]}</td><td>{w[3]}</td></tr>)}</tbody></table></div>
@@ -145,6 +145,17 @@ export function AboutPage() {
             <li>It is too small to pay for trading. The four best-ranked shares rose about 0.10% a day, before a cost of 0.4% to 0.6% for buying and selling.</li>
             <li>Boosted trees and ridge regression look good in this table, but they did not pass in 2018 to 2023, so they were not used.</li>
             <li>The news factors could not be tested, because no free archive shows what the news labels would have been at the time.</li>
+          </ul>
+        </section>
+        <section className="block"><h2>Does "good and cheap" work?</h2>
+          <p>Each company is ranked against its sector on profitability, debt and price. Published studies found that profitable, cheaper companies did better, but over months and years, and the advantage of cheap shares was much smaller after 1991, although the figures jump about too much to be sure it has gone. Evidence: strong for profitability over long periods, mixed for cheapness, weak for a month or less.</p>
+          <p><strong>Our own test did not support it.</strong> A simpler version was tested on the 31 US shares over 12 years, using only accounts already filed on each day. Shares with better scores did slightly worse in the next month: the ranking skill was -0.044, with a strength of -2.3. A likely reason is that these shares were picked today, so the list is full of companies that looked expensive on the way up. The test cannot show whether that is the whole story.</p>
+          <p>The factor keeps the weight set in the original brief: nothing at 1 day, 5% at 1 week and 20% at 1 month. Turning it round because of one weak, biased test would be guessing. If the saved forecasts show that it hurts, it should be cut.</p>
+          <ul className="plain">
+            <li><Ext url="https://link.springer.com/10.1007/s11142-018-9470-2">Asness, Frazzini and Pedersen, Quality minus junk</Ext>: high-quality shares had better risk-adjusted returns in the US and 24 other countries.</li>
+            <li><Ext url="https://www.nber.org/papers/w33601">Novy-Marx and Medhat, 2025 (abstract read)</Ext>: profitability explains most of what "quality" strategies earn.</li>
+            <li><Ext url="https://ideas.repec.org/a/cup/jfinqa/v46y2012i06p1629-1650_00.html">Loughran and Wellman, 2011 (abstract read)</Ext>: shares cheap against profits, with debts included in the price, earned about 5% a year more.</li>
+            <li><Ext url="https://ideas.repec.org/a/oup/rasset/v11y2021i1p105-121..html">Fama and French, 2021 (abstract read)</Ext>: the extra return from cheap shares was much lower in the second half of 1963 to 2019, but the difference is not certain.</li>
           </ul>
         </section>
         <section className="block"><h2>How well the AI reads news</h2>
@@ -177,7 +188,7 @@ export function AboutPage() {
             <li>It cannot tell whether a story caused a price move, only that they happened at the same time.</li>
             <li>It only updates while the app is open on your computer.</li>
             <li>It uses free data, which can be late, incomplete or wrong.</li>
-            <li>Company quality and value is not available yet, so every forecast is missing one factor.</li>
+            <li>It has no free source for the date of a company's next results, so it cannot widen the range for them.</li>
             <li>It places no orders and has no link to a real-money account.</li>
           </ul>
           <p>Before sharing this app or using real money, check the data licences and FCA rules first.</p>

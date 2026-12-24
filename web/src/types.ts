@@ -33,7 +33,7 @@ export interface Story {
   id: string; title: string; summary: string | null; url: string | null; source: string | null; domain: string | null;
   published_at: string | null; seen_at: string | null; tickers: string[]; affects?: string[] | null; categories: string[];
   direction: number | null; breaking: boolean; credibility: number | null; kind: string;
-  scored: boolean; unscored_reason: string | null; copies: number; tone?: number | null;
+  scored: boolean; unscored_reason: string | null; copies: number; minor?: boolean; tone?: number | null;
 }
 
 export interface Factor {
@@ -65,7 +65,15 @@ export interface ShareDetail {
   changed_since: string[] | null; history: { date: string; close: number }[] | null;
   moves: { day: Move[]; week: Move[]; month: Move[] } | null; stories: Story[] | null;
   costs: { round_trip_pct: number | null } | null;
-  plan?: Partial<Record<Horizon, Plan>> | null; trade?: Trade | null;
+  plan?: Partial<Record<Horizon, Plan>> | null; trade?: Trade | null; accounts?: Accounts | null;
+}
+
+export interface Accounts {
+  bank: boolean; z: number | null; reason: string | null; fetched_at: string | null; market_value: number | null; market_value_currency: string | null; files_in_us: boolean;
+  measures: { key: string; name: string; title: string; value: number | null; z: number | null; rank: number | null; of: number | null; reason: string | null; higher_is_better: boolean }[];
+  figures: { key: string; value: number; as_of: string; currency: string | null }[];
+  peers: { ticker: string; name: string; values: Record<string, number | null> }[];
+  checks: { item: string; as_of: string; ours: number; official: number; currency: string; form: string; filed: string; ok: boolean; url: string }[];
 }
 
 export interface LogRow {
