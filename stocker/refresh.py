@@ -11,6 +11,7 @@ import httpx
 
 from stocker import calendars, db, labeller, permissions
 from stocker.adapters import alpaca, edgar, feeds, gdelt, gdelt_search, x, yahoo
+from stocker.adapters import text as names
 from stocker.adapters.base import Ctx, SourceBusy, SourceError, SourceOff, Story, check_on, note_status
 from stocker.adapters.text import credibility, headline_tokens, same_event
 
@@ -332,6 +333,38 @@ def store_stories(ctx: Ctx, stories: list[Story]) -> int:
             conn.executemany("INSERT OR IGNORE INTO story_categories VALUES(?,?)",
                              [(sid, c) for c in sorted(s.categories | {share_category[t] for t in s.tickers if t in share_category})])
     return new
+
+
+def relink_stories(conn, shares: list[dict]) -> int:
+    """After an update adds shares or changes how names are matched, apply the new rules to the news already stored.
+
+    The AI reads a story again if the shares it names have changed. With new shares, the last day of news files is read again."""
+    rules = hashlib.sha1((json.dumps(shares, sort_keys=True) + Path(names.__file__).read_text(encoding="utf-8")).encode()).hexdigest()
+    row = conn.execute("SELECT value FROM settings WHERE key='name_matching'").fetchone()
+    before = json.loads(row[0]) if row else {"rules": None, "shares": []}
+    if before["rules"] == rules:
+        return 0
+    category, changed = {s["id"]: s["category"] for s in shares}, 0
+    old: dict[str, set] = {}
+    for sid, t in conn.execute("SELECT story_id, ticker FROM story_tickers"):
+        old.setdefault(sid, set()).add(t)
+    by_title = ("gdelt", "gdelt_search", *feeds.KEYS)
+    with conn:
+        for sid, title, cluster in conn.execute(f"SELECT id, title, cluster_id FROM stories WHERE kind='news' AND source IN ({','.join('?' * len(by_title))})", by_title).fetchall():
+            now = names.match_tickers(title, shares)
+            if now == old.get(sid, set()):
+                continue
+            conn.execute("DELETE FROM story_tickers WHERE story_id=?", (sid,))
+            topics = {r[0] for r in conn.execute("SELECT category FROM story_categories WHERE story_id=?", (sid,))} - {category.get(t) for t in old.get(sid, ())}
+            conn.execute("DELETE FROM story_categories WHERE story_id=?", (sid,))
+            conn.executemany("INSERT INTO story_tickers VALUES(?,?)", [(sid, t) for t in sorted(now)])
+            conn.executemany("INSERT INTO story_categories VALUES(?,?)", [(sid, c) for c in sorted(topics | names.match_categories(title) | {category[t] for t in now})])
+            conn.execute("DELETE FROM labels WHERE cluster_id=?", (cluster,))
+            changed += 1
+        if set(category) - set(before["shares"]):
+            conn.execute("DELETE FROM gdelt_files")
+        conn.execute("INSERT OR REPLACE INTO settings VALUES('name_matching',?)", (json.dumps({"rules": rules, "shares": sorted(category)}),))
+    return changed
 
 
 def refresh_news(conn, client: httpx.Client, cfg: dict | None = None) -> dict:

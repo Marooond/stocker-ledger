@@ -460,6 +460,8 @@ def test_env_file(tmp_path, monkeypatch):
     ("INVESTOR ALERT: Pomerantz Law Firm Reminds Investors with Losses in Intel", set()), ("Levi & Korsinsky Notifies Intel Corporation Shareholders of", set()),
     ("For Sale (30 Pieces) New Apple iPhone 18 Pro", set()), ("Best Amazon deal: Meta Ray-Ban down 25%", set()), ("Judge approves class action against Amazon", {"AMZN"}),
     ("Amazon signs cloud deal with the Pentagon", {"AMZN"}), ("Amazon nears deal: sources say talks could end this week", {"AMZN"}),
-    ("Class action filed against Amazon over warehouse injuries", {"AMZN"}), ("JBL Amazon Deals: Flip 7 Under $100, Audio Up to 55% Off", set()), ("A Rare Apple TV Miniseries Better Than the Book", set())])
+    ("Class action filed against Amazon over warehouse injuries", {"AMZN"}), ("JBL Amazon Deals: Flip 7 Under $100, Audio Up to 55% Off", set()), ("JPMorgan Forecasts $140 Billion Of Stock Buying Into Year's End", set()), ("Bank of America resets SpaceX stock forecast", set()),
+    ("Penalty risk triggers JPMorgan downgrade", set()), ("Barclays forecasts higher profits for 2027", {"BARC"}), ("Goldman Sachs to take control of Tmap Mobility", {"GS"}),
+    ("Walmart, Target cut hours on Christmas Eve", set()), ("Tesco raises profit forecast after strong Christmas", {"TSCO"}), ("A Rare Apple TV Miniseries Better Than the Book", set())])
 def test_names_that_mean_something_else(title, want):
     assert match_tickers(title, S) == want

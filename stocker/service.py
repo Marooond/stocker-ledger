@@ -135,6 +135,8 @@ class Service:
             groups.setdefault(r["cluster_id"], []).append(dict(r))
         out = []
         for cid, g in groups.items():
+            if not any(tick.get(r["id"]) or cat.get(r["id"]) for r in g):
+                continue  # nothing we follow, since the matching rules changed
             first = min(g, key=lambda r: r["published_at"] or r["seen_at"])
             when = db.from_iso(first["published_at"] or first["seen_at"])
             best, lab = max(g, key=lambda r: r["credibility"]), labels.get(cid)
@@ -657,6 +659,7 @@ class Service:
         self.gap_hours = round((now - db.from_iso(last)).total_seconds() / 3600, 1) if last else None
         with conn:
             self.session = conn.execute("INSERT INTO app_sessions(started_at,last_alive_at) VALUES(?,?)", (db.to_iso(now),) * 2).lastrowid
+        refresh.relink_stories(conn, self.cfg["shares"]["shares"])
         self.rebuild(conn)
         conn.close()
         for step, seconds in ((self._price_step, 30), (self._news_step, 30), (self._label_step, 5), (self._range_step, 300), (self._accounts_step, 600)):

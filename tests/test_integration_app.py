@@ -254,6 +254,21 @@ def test_api_answers_this_computer_only(svc):
     assert c.post("/api/refresh", headers={"origin": "https://evil.example"}).status_code == 403
 
 
+def test_an_update_applies_new_name_rules_to_stored_news(svc):
+    shares = svc.cfg["shares"]["shares"]
+    story(svc.conn, "a", None, NOW, title="Barclays to close 40 branches", category="banks", label={})
+    story(svc.conn, "b", "INTC", NOW, title="INVESTOR ALERT: Pomerantz Law Firm Reminds Investors in Intel", category="ai_chips", label={})
+    story(svc.conn, "c", "NVDA", NOW, title="Nvidia opens a plant", category="ai_chips", label={})
+    svc.conn.execute("INSERT INTO gdelt_files VALUES('20261216220000','x','read',3)")
+    assert refresh.relink_stories(svc.conn, shares) == 2
+    assert {tuple(r) for r in svc.conn.execute("SELECT * FROM story_tickers")} == {("a", "BARC"), ("c", "NVDA")}
+    assert [r[0] for r in svc.conn.execute("SELECT cluster_id FROM labels")] == ["c"]  # the other two are read again
+    assert not svc.conn.execute("SELECT 1 FROM gdelt_files").fetchone()  # so new shares get the last day's news
+    assert {s["id"] for s in svc._stories(svc.conn, NOW)} == {"a", "c"}
+    svc.conn.execute("INSERT INTO gdelt_files VALUES('20261216220000','x','read',3)")
+    assert refresh.relink_stories(svc.conn, shares) == 0 and svc.conn.execute("SELECT 1 FROM gdelt_files").fetchone()
+
+
 def test_unread_small_stories_never_push_out_the_shortlist(svc):
     fill(svc.conn, svc.cfg)
     sources_ok(svc.conn)

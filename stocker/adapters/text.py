@@ -113,7 +113,8 @@ _NOT_BEFORE = {
     "Chevron": r"(?i:gold|striped|sergeant's)\s+$",
 }
 _LOCAL = (r"(?i)\b(?:police|killed|murder\w*|stabb\w+|shot|gunman|arrest\w*|accused|pedestrian|shoplift\w*|robb\w+|dies|(?:car|fatal|deadly) crash|sentenced|pleads|jailed)\b"
-          r"|\b(?:opening|closing|christmas|holiday) (?:times|hours)\b|\bopen on\b")
+          r"|\b(?:opening|closing|christmas|holiday) (?:times|hours)\b|\bopen on\b"
+          r"|\b(?:thefts?|thief|assault\w*|yellow sticker|donat\w+)\b|\b(?:hours|clos\w+) (?:on|for) (?:christmas|new year)|\bstores? (?:are )?(?:open|clos\w+)\b")
 _NOT_WITH = {"BP": r"(?i)blood pressure|hypertension|mmhg", "AMD": r"(?i)macular|\bwet AMD|\bdry AMD|retina|eye disease",
              "RTX": r"(?i)geforce|nvidia|graphics card|gaming (?:laptop|pc)",
              "Merck": r"(?i)KGaA|Darmstadt",
@@ -126,8 +127,9 @@ _NOT_WITH = {"BP": r"(?i)blood pressure|hypertension|mmhg", "AMD": r"(?i)macular
              "SSE": r"(?i)shanghai|shenzhen|composite|\bSSE \d|china|chinese|beijing|server-sent|colombo"}
 
 # A bank giving its opinion on another company is not news about the bank.
-_BROKER_AFTER = (r"(?:\s+(?:Chase|Sachs))?(?:'s)?\s+(?i:analysts?\b|strategists?\b|(?:downgrades|upgrades|reiterates|initiates)\b"
-                 r"|(?:cuts|raises|lifts|lowers|trims|hikes|sets|maintains|boosts)\s+(?:[\w&.'-]+\s+){0,4}(?:targets?|ratings?)\b)")
+_BROKER_AFTER = (r"(?:\s+(?:Chase|Sachs))?(?:'s)?\s+(?i:analysts?\b|strategists?\b|(?:downgrades?|upgrades?|reiterates|initiates)\b"
+                 r"|(?:cuts|raises|lifts|lowers|trims|hikes|sets|maintains|boosts)\s+(?:[\w&.'-]+\s+){0,4}(?:targets?|ratings?)\b"
+                 r"|(?:forecasts|resets|predicts|sees|calls)\b(?!.*\b(?:profits?|earnings|its|dividends?|costs|income)\b))")
 _BROKER_BEFORE = r"(?i:downgraded|upgraded|(?:targets?|ratings?)\s+(?:cut|raised|lifted|lowered|trimmed|set))\s+(?:by|at)\s+$"
 
 
