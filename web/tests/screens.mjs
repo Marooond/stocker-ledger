@@ -46,7 +46,7 @@ for (const w of [1440, 820, 390]) {
   check((await text(p)).includes('DEMO'), `${w}: demo banner`);
   if (w === 390) await shot(p, `front-forecasts-${w}`, D, p => p.getByRole('tab', { name: 'Forecasts' }).click());
   await shot(p, `share-${w}`, D + 'share/DEMOA', async p => { await p.getByRole('button', { name: /Company news/ }).click(); await p.getByText('Open the formulas').click(); });
-  for (const n of ['log', 'sources', 'about', 'portfolio', 'record', 'lab', 'alerts']) if (w !== 820) await shot(p, `${n}-${w}`, D + n);
+  for (const n of ['log', 'sources', 'about', 'portfolio', 'record', 'lab', 'algorithms', 'alerts']) if (w !== 820) await shot(p, `${n}-${w}`, D + n);
   await shot(p, `missing-price-${w}`, D + 'share/DEMOI');
   check(!p.errs.length, `${w}: no console errors ${p.errs}`); check(!p.ext.length, `${w}: no external requests ${p.ext}`);
 }
@@ -90,6 +90,33 @@ for (const w of [1440, 820, 390]) {
   await open('share/DEMOB'); check((await text(p)).includes('does not have enough price history'), 'a method with no answer says so');
   await open('lab'); t = await text(p); check(t.includes('not the private models of any bank') && t.includes('J.P. Morgan gave the method away') && await p.locator('.method').count() === 10, 'methods page explains all ten');
   check(!/NaN|undefined|Infinity/.test(t) && !t.includes('\u2014') && !p.errs.length, `methods page is clean ${p.errs}`);
+}
+{ // the Algorithm Lab, in the demo
+  const p = await page(1440), at = (n, v) => `?demo=1#/algorithms?name=${n}&version=${v}`, btn = n => p.getByRole('button', { name: n, exact: true });
+  for (const w of [1440, 390]) { const m = w === 1440 ? p : await page(w); await shot(m, `algorithm-trial-${w}`, at('pretend-trial', '1.1.0')); await shot(m, `algorithm-draft-${w}`, at('pretend-draft', '0.1.0')); await shot(m, `algorithm-tested-${w}`, at('pretend-tested', '1.0.0')); check(!m.errs.length, `${w}: algorithm pages have no console errors ${m.errs}`); }
+  await shot(p, 'algorithms-brief-1440', '?demo=1#/algorithms', p => btn('Make the brief').click()); let t = await text(p);
+  check(await p.locator('.log tbody tr').count() === 5 && t.includes('pretend-broken') && t.includes('Pretend range in use') && t.includes('33.3% done'), 'the Lab lists algorithms, a broken folder and a running test');
+  check(t.includes('no longer') === false && t.includes('those that failed or were taken over are missing') && t.includes('60 trading days of live results are the fair test'), 'the Lab says what tests cannot show');
+  check(await btn('Add it as a draft').isDisabled(), 'nothing to add until something is pasted'); await p.getByLabel('The reply from Claude').fill('x'); await btn('Add it as a draft').click(); await p.waitForTimeout(200); check((await text(p)).includes('nothing was changed'), 'the demo changes nothing');
+  await p.getByRole('link', { name: 'Pretend draft' }).click(); await p.waitForTimeout(400); check((await text(p)).includes('Nothing has run yet') && await btn('Approve it and run its own tests').isDisabled(), 'a draft cannot run until it is read and approved');
+  await p.getByLabel('I have read the code').check(); check(await btn('Approve it and run its own tests').isEnabled(), 'then it can be approved');
+  await p.goto('about:blank'); await p.goto(base + at('pretend-trial', '1.1.0')); await p.waitForTimeout(700); check(await btn('Switch it on').isEnabled(), 'the switch opens when every condition is met');
+  await p.getByLabel('Compare with').selectOption({ index: 1 }); await p.waitForTimeout(300); check((await text(p)).includes('Pretend signal, first try 1.0.0') && await p.locator('table.data').last().locator('tbody tr').count() > 6, 'two versions can be compared');
+  await p.getByRole('tab', { name: 'Live' }).focus(); await p.keyboard.press('ArrowLeft'); check((await p.locator('#lab-results').innerText()).includes('9 shares, 1,111 runs'), 'results tabs work by arrow keys');
+  t = await text(p); check(!/NaN|undefined|Infinity/.test(t) && !t.includes('\u2014'), 'the Lab is clean');
+}
+{ // the Algorithm Lab against a pretend server: what is sent, refusals, polling
+  const got = []; let status = 'draft', job = null, refuse = '';
+  const info = () => ({ name: 'a', version: '1.0.0', title: 'Test one', author: 'x', idea: '<img src=x onerror=alert(1)>', point: 'factor', point_label: 'A new factor', timeframes: ['1w'], weight: 0.2, status, note: null, sha: 'abc123', files: { 'algorithm.py': '<script>alert(1)</script>', 'CARD.md': 'c', 'manifest.json': '{}', 'test_algorithm.py': 't' },
+    inputs: [], settings: {}, history_days: 9, returns: '', approved_at: status === 'draft' ? null : '2026-12-20T10:00:00Z', own_tests: [], tests: {}, live: {}, gates: status === 'draft' ? [] : [{ label: 'Past', ok: null, detail: 'Run the past test' }], shadow_from: null, tried: 0 });
+  const p = await page(1440, (path, u) => path === '/api/lab/job' ? { job } : path === '/api/lab/algorithm' ? info() : path === '/api/lab' ? { algorithms: [], bad: [], folder: 'x', job, needed_days: 60, points: [], events: [] } : undefined);
+  await p.route('**/api/lab/{approve,test,shadow,activate,retire,stop,add}', r => { got.push([new URL(r.request().url()).pathname, r.request().postDataJSON()]); if (refuse) return r.fulfill({ status: 409, json: { detail: refuse } }); if (r.request().url().endsWith('/approve')) status = 'backtest'; if (r.request().url().endsWith('/test')) job = { name: 'a', version: '1.0.0', period: 'choosing', running: true, done: 1, total: 4, words: 'Running', error: null }; return r.fulfill({ json: { ok: true } }); });
+  await p.goto(base + '#/algorithms?name=a&version=1.0.0'); await p.waitForTimeout(600);
+  check(await p.locator('main img, main script').count() === 0 && (await p.locator('.code').innerText()).includes('<script>'), 'hostile text in an algorithm is shown, never run');
+  refuse = 'The files have changed since you opened them'; await p.getByLabel('I have read the code').check(); await p.getByRole('button', { name: /^Approve it/ }).click(); await p.waitForTimeout(300); check((await text(p)).includes('The files have changed since you opened them.') && status === 'draft', 'a refusal is shown in full');
+  refuse = ''; await p.getByRole('button', { name: /^Approve it/ }).click(); await p.waitForTimeout(400); check(got.at(-1)[1].sha === 'abc123' && (await text(p)).includes('Approved. Its own tests passed'), 'approval names the exact code that was read');
+  await p.getByRole('button', { name: 'Run the past test' }).click(); await p.waitForTimeout(500); check((await text(p)).includes('25.0% done') && await p.getByRole('button', { name: 'Run the past test' }).isDisabled(), 'progress appears by itself');
+  job = { ...job, running: false, error: 'You stopped the test. Nothing was saved' }; await p.waitForTimeout(1700); check((await text(p)).includes('did not finish') && (await text(p)).includes('Nothing was saved'), 'a stopped test says so');
 }
 { // pretend trading
   const p = await page(1440), D = '?demo=1#/';

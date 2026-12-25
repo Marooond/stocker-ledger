@@ -3,7 +3,7 @@
  * and prices use repeated digits so they cannot be mistaken for real ones.
  */
 import { METHODS, OWN } from '../catalogue';
-import type { Accounts, AlertsData, Forecast, Horizon, LogData, MethodsData, Move, Overview, PastData, PortfolioData, RecordData, RecordRow, ShareDetail, ShareRow, SourcesData, Story } from '../types';
+import type { Accounts, AlertsData, Forecast, Horizon, LabData, LabDetail, LabRow, LabScore, LogData, MethodsData, Move, Overview, PastData, PortfolioData, RecordData, RecordRow, ShareDetail, ShareRow, SourcesData, Story } from '../types';
 
 const now = Date.now(), iso = (hoursAgo: number) => new Date(now - hoursAgo * 3600e3).toISOString();
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -218,5 +218,47 @@ export function respond(path: string, method = 'GET'): unknown {
   if (u.pathname === '/api/portfolio') return PORTFOLIO;
   if (u.pathname === '/api/record') return RECORD;
   if (u.pathname === '/api/alerts') return ALERTS;
+  if (u.pathname === '/api/lab') return LAB;
+  if (u.pathname === '/api/lab/job') return { job: LAB.job };
+  if (u.pathname === '/api/lab/brief') return { text: 'DEMO BRIEF\n\nThe real app puts the full brief for Claude here.' };
+  if (u.pathname === '/api/lab/algorithm') { const x = labDetail(q.get('name'), q.get('version')); if (x) return x; throw new Error('The demo has no algorithm with that name.'); }
   throw new Error('The demo has no data for this page.');
+}
+
+// ---------- the Algorithm Lab ----------
+const labRow = (name: string, version: string, title: string, point: LabRow['point'], point_label: string, status: LabRow['status'], more: Partial<LabRow> = {}): LabRow => ({
+  name, version, title, author: 'Demo author', idea: `A made-up idea, shown so that you can see how the page works. ${title} is not a real algorithm.`, point, point_label, timeframes: ['1w', '1m'],
+  weight: point === 'factor' ? 0.2 : null, status, note: null, days: 0, met: 0, conditions: 0, changed: false, ...more });
+const LAB: LabData = {
+  algorithms: [
+    labRow('pretend-switch', '2.0.0', 'Pretend range in use', 'volatility', 'How big the moves will be', 'active', { days: 74, met: 6, conditions: 6 }),
+    labRow('pretend-trial', '1.1.0', 'Pretend signal on trial', 'factor', 'A new factor', 'shadow', { days: 60, met: 8, conditions: 8 }),
+    labRow('pretend-trial', '1.0.0', 'Pretend signal, first try', 'factor', 'A new factor', 'retired', { days: 12, met: 1, conditions: 8, note: 'You retired it' }),
+    labRow('pretend-tested', '1.0.0', 'Pretend signal being tested', 'factor', 'A new factor', 'backtest', { met: 3, conditions: 8 }),
+    labRow('pretend-draft', '0.1.0', 'Pretend draft', 'exit_rule', 'When to sell', 'draft', { timeframes: ['1m'] }),
+  ],
+  bad: [{ folder: 'pretend-broken', why: 'manifest.json is missing' }], folder: 'C:\\demo\\algorithms', needed_days: 60,
+  job: { name: 'pretend-tested', version: '1.0.0', period: 'final', running: true, done: 333, total: 1000, words: 'Running it on past days', error: null },
+  points: [['news_scorer', 'How each story is scored'], ['factor', 'A new factor'], ['volatility', 'How big the moves will be'], ['combiner', 'How the factors are combined'], ['probability', 'How the signal becomes a chance'], ['exit_rule', 'When to sell']]
+    .map(([key, label]) => ({ key: key as LabRow['point'], label, returns: 'A made-up description of the answer.', in_use: key === 'volatility' ? 'Pretend range in use' : "The app's own" })),
+  events: [{ at: iso(3), name: 'pretend-trial', version: '1.1.0', what: 'Live trial started. It does not affect suggestions' }, { at: iso(200), name: 'pretend-switch', version: '2.0.0', what: 'You switched it on' }],
+};
+const labScore = (d: number, k: number): LabScore => ({ days: d, n: d * 9, answered: 1, ic_new: 0.0222 * k, ic_old: 0.0111, ic_gap: 0.0222 * k - 0.0111, ic_gap_t: 3.3 * k, brier_new: 0.2489, brier_old: 0.2499, brier_gap: -0.001, brier_t: -2.2 * k, cal_new: 0.0111, cal_old: 0.0122,
+  raw_ic: 0.0333 * k, raw_t: 3.4 * k, top_pct: 0.44 * k, deflated: { sharpe: 0.2, bar: 0.05, dsr: k > 0.9 ? 0.966 : 0.333, periods: 72, trials: 3 }, years: [[2022, 0.0222 * k, 0.0111], [2023, -0.0111, 0.0111]] });
+const labRange = (d: number): LabScore => ({ days: d, n: d * 9, answered: 1, in80_new: 0.801, in80_old: 0.777, range_gap_pct: -1.11, range_t: -3.3 });
+function labDetail(name: string | null, version: string | null): LabDetail | null {
+  const r = LAB.algorithms.find(x => x.name === name && x.version === version);
+  if (!r) return null;
+  const range = r.point === 'volatility', draft = r.status === 'draft', live = r.status === 'shadow' || r.status === 'active', k = live ? 1 : 0.4;
+  const set = (d: number) => Object.fromEntries(r.timeframes.map(h => [h, range ? labRange(d) : labScore(d, k)]));
+  const about = (from: string, to: string) => ({ from, to, every: 5, shares: 9, runs: 1111 });
+  const labels = ['Its own score predicts returns, strength 3 or more', 'Beats the version in use, 2018 to 2023', 'Still pays after costs and luck', 'Beats it again from 2024 on, strength 2 or more', 'Calibration no worse from 2024 on', '60 trading days of live results', 'Beats the version in use live, strength 2 or more', 'Live calibration no worse'];
+  return {
+    ...r, sha: 'demo', inputs: ['close'], settings: { days: 11 }, history_days: 252, returns: 'A made-up answer.', approved_at: draft ? null : iso(2000), shadow_from: live || r.days ? iso(2100) : null, tried: draft ? 0 : 3,
+    files: { 'algorithm.py': '# DEMO: this code is never run.\ndef run(snapshot, settings):\n    return {ticker: {"1m": 0.0} for ticker in snapshot["shares"]}\n', 'CARD.md': '# Demo card\n\nFormula, evidence and weaknesses go here.\n', 'manifest.json': '{\n "name": "demo"\n}\n', 'test_algorithm.py': 'def test_demo():\n    assert True\n' },
+    own_tests: draft ? [] : [{ name: 'test_demo', ok: true, why: null }, { name: 'test_demo_two', ok: true, why: null }, { name: 'test_demo_three', ok: true, why: null }],
+    tests: draft ? {} : { choosing: { ...set(1444), about: about('2018-01-02', '2023-12-29'), made_at: iso(1900) }, ...(live ? { final: { ...set(555), about: about('2024-01-02', '2026-11-20'), made_at: iso(1800) } } : {}) },
+    live: live || r.days ? set(r.days) : {},
+    gates: draft ? [] : (range ? labels.slice(1).filter((_, i) => i !== 1) : labels).map((label, i) => ({ label, ok: live ? true : i < r.met ? true : i === r.met ? false : null, detail: live || i < r.met ? '1w: a made-up result; 1m: a made-up result' : i === r.met ? '1w: a made-up result that fell short' : 'Waiting for more results' })),
+  };
 }

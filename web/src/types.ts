@@ -136,3 +136,30 @@ export interface RecordRow {
 }
 export interface RecordData { horizons: Record<Horizon, RecordRow>; saved: number; first: string | null; prior: number }
 export interface AlertsData { alerts: { id: number; created_at: string; kind: string; ticker: string | null; text: string; seen: boolean }[]; unseen: number }
+
+export type Point = 'factor' | 'volatility' | 'combiner' | 'probability' | 'news_scorer' | 'exit_rule';
+export type LabStatus = 'draft' | 'backtest' | 'shadow' | 'active' | 'retired';
+export interface LabRow {
+  name: string; version: string; title: string; author: string; idea: string; point: Point; point_label: string; timeframes: Horizon[]; weight: number | null;
+  status: LabStatus; note: string | null; days: number; met: number; conditions: number; changed: boolean;
+}
+export interface LabJob { name: string; version: string; period: 'choosing' | 'final'; running: boolean; done: number; total: number; words: string; error: string | null }
+export interface LabData {
+  algorithms: LabRow[]; bad: { folder: string; why: string }[]; folder: string; job: LabJob | null; needed_days: number;
+  points: { key: Point; label: string; returns: string; in_use: string }[]; events: { at: string; name: string; version: string; what: string }[];
+}
+type N = number | null;
+/** One timeframe of one test. Which fields are present depends on the step. */
+export interface LabScore {
+  days: number; n: number; answered?: number;
+  ic_new?: N; ic_old?: N; ic_gap?: N; ic_gap_t?: N; brier_new?: number; brier_old?: number; brier_gap?: N; brier_t?: N; cal_new?: number; cal_old?: number; raw_ic?: N; raw_t?: N; top_pct?: N;
+  in80_new?: number; in80_old?: number; range_gap_pct?: number; range_t?: N;
+  gap_pct?: N; gap_t?: N; changed?: number;
+  deflated?: { sharpe: number; bar: number; dsr: number; periods: number; trials: number } | null; years?: [number, N, N][];
+}
+export type LabTest = Partial<Record<Horizon, LabScore>> & { untestable?: string; made_at?: string; about?: { from: string; to: string; every: number; shares: number; runs: number } };
+export interface LabDetail extends Omit<LabRow, 'days' | 'met' | 'conditions' | 'changed'> {
+  sha: string; files: Record<string, string>; inputs: string[]; settings: Record<string, unknown>; history_days: number; returns: string; approved_at: string | null;
+  own_tests: { name: string; ok: boolean; why: string | null }[]; tests: Partial<Record<'choosing' | 'final', LabTest>>; live: Partial<Record<Horizon, LabScore>>;
+  gates: { label: string; ok: boolean | null; detail: string }[]; shadow_from: string | null; tried: number;
+}

@@ -4,11 +4,11 @@ export const DEMO = new URLSearchParams(location.search).get('demo') === '1';
 
 export class ApiError extends Error {}
 
-async function request(path: string, init?: RequestInit): Promise<unknown> {
+async function request(path: string, init?: RequestInit, wait = 30000): Promise<unknown> {
   if (DEMO) return (await import('./fixtures/demo')).respond(path, init?.method);
   let r: Response;
   try {
-    r = await fetch(path, { ...init, headers: { Accept: 'application/json', ...init?.headers }, signal: AbortSignal.timeout(30000) });
+    r = await fetch(path, { ...init, headers: { Accept: 'application/json', ...init?.headers }, signal: AbortSignal.timeout(wait) });
   } catch {
     throw new ApiError('The app on this computer did not answer. Check that it is still running.');
   }
@@ -43,7 +43,8 @@ export function useApi<T>(path: string, version: number): Loaded<T> {
   return { ...st, reload: useCallback(() => setN(x => x + 1), []) };
 }
 
-export const send = (path: string, body: object) => request(path, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } });
+/** `wait` is longer for the few instructions that run code before they answer. */
+export const send = (path: string, body: object, wait?: number) => request(path, { method: 'POST', body: JSON.stringify(body), headers: { 'Content-Type': 'application/json' } }, wait);
 export const refreshAll = () => request('/api/refresh', { method: 'POST' }) as Promise<{ asked?: boolean }>;
 
 export type Live = 'demo' | 'on' | 'off' | 'connecting';

@@ -8,11 +8,12 @@ import { Front } from './Front';
 import { SharePage } from './Share';
 import { AboutPage, LogPage, SourcesPage } from './Pages';
 import { MethodsPage } from './Methods';
+import { AlgorithmsPage } from './Algorithms';
 import { AlertsPage, PortfolioPage, RecordPage } from './Trading';
 
-const LATER: [Page, string][] = [['portfolio', 'My portfolio'], ['record', 'Track record'], ['lab', 'Forecasting methods']];
+const LATER: [Page, string][] = [['portfolio', 'My portfolio'], ['record', 'Track record'], ['lab', 'Forecasting methods'], ['algorithms', 'Algorithm Lab']];
 const UTIL: [Page, string][] = [['log', 'Forecast log'], ['sources', 'Sources'], ['about', 'About the model']];
-const TITLES: Record<Page, string> = { front: '', share: '', log: 'Forecast log', sources: 'Sources', about: 'About the model', portfolio: 'My portfolio', record: 'Track record', lab: 'Forecasting methods', alerts: 'Alerts' };
+const TITLES: Record<Page, string> = { front: '', share: '', log: 'Forecast log', sources: 'Sources', about: 'About the model', portfolio: 'My portfolio', record: 'Track record', lab: 'Forecasting methods', algorithms: 'Algorithm Lab', alerts: 'Alerts' };
 
 export function App() {
   const route = useRoute(), { version, live } = useLive();
@@ -22,7 +23,7 @@ export function App() {
   const [, tick] = useState(0);
   useEffect(() => { const t = setInterval(() => tick(x => x + 1), 60000); return () => clearInterval(t); }, []);
 
-  const place = `${route.page}/${route.page === 'share' ? route.ticker : ''}`;
+  const place = `${route.page}/${route.page === 'share' ? route.ticker : route.page === 'algorithms' ? `${route.name ?? ''} ${route.version ?? ''}` : ''}`;
   useEffect(() => {
     const t = route.page === 'share' ? route.ticker : TITLES[route.page];
     document.title = `${DEMO ? 'DEMO: ' : ''}${t ? `${t} | ` : ''}The Stocker Ledger`;
@@ -77,6 +78,7 @@ export function App() {
             : route.page === 'about' ? <AboutPage />
             : route.page === 'portfolio' ? <PortfolioPage version={version} cats={new Map(cats.map(c => [c.key, c.label]))} />
             : route.page === 'record' ? <RecordPage version={version} />
+            : route.page === 'algorithms' ? <AlgorithmsPage name={route.name} version={route.version} tick={version} />
             : route.page === 'alerts' ? <AlertsPage version={version} /> : <MethodsPage version={version} />}
         </Boundary>
       </main>

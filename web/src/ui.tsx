@@ -42,6 +42,10 @@ const TERMS: Record<string, string> = {
   icm: 'Whether shares the app scored higher went on to do better than those it scored lower. 0 is no skill. 0.05 would be very good.',
   brier: 'The average squared gap between the chance given and what happened. Always saying 50% scores 0.25.',
   cal: 'Whether the chances mean what they say. Of all forecasts near 55%, about 55% should rise.',
+  tval: 'How sure we can be that a result is not luck. 0 is no evidence. 2 is fair, 3 is strong. A minus sign means the evidence points the other way.',
+  dsr: 'How sure we can be that the result is not just the best of several lucky tries. It is a form of the Sharpe ratio, which compares gains with how much they jump about. 95% or more is needed.',
+  rscore: 'Marks a price range for being narrow, and takes marks off when the price ends outside it.',
+  sandbox: 'A small, separate program that runs the algorithm. It cannot reach the internet, your files, your keys or other programs, and is stopped if it takes too long or uses too much memory.',
   bbb: 'The 10%, 50% and 90% points of the 80% range: one weak outcome, the middle, and one strong outcome.',
 };
 

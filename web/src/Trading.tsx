@@ -6,12 +6,12 @@ import { ErrorBox, Loading, NA, Outdated, Term } from './ui';
 import { BLUE } from './PriceChart';
 import { go } from './route';
 
-const Head = ({ title, children }: { title: string; children: ReactNode }) => <header className="page-head"><h1 tabIndex={-1}>{title}</h1><p className="sentence">{children}</p></header>;
-const Block = ({ title, children }: { title: ReactNode; children: ReactNode }) => { const id = useId(); return <section className="block" aria-labelledby={id}><h2 id={id}>{title}</h2>{children}</section>; };
+export const Head = ({ title, children }: { title: string; children: ReactNode }) => <header className="page-head"><h1 tabIndex={-1}>{title}</h1><p className="sentence">{children}</p></header>;
+export const Block = ({ title, children }: { title: ReactNode; children: ReactNode }) => { const id = useId(); return <section className="block" aria-labelledby={id}><h2 id={id}>{title}</h2>{children}</section>; };
 const Gain = ({ v }: { v: number }) => { const z = Math.abs(v) < 0.005; return <span className={`num chg ${z ? '' : v > 0 ? 'up' : 'down'}`}><span aria-hidden="true">{z ? '●' : v > 0 ? '▲' : '▼'} </span><span className="sr">{z ? '' : v > 0 ? 'gain of ' : 'loss of '}</span>{pounds(Math.abs(v))}</span>; };
-const Table = ({ label, heads, children }: { label: string; heads: string[]; children: ReactNode }) =>
+export const Table = ({ label, heads, children }: { label: string; heads: string[]; children: ReactNode }) =>
   <table className="log cards" role="table" aria-label={label}><thead role="rowgroup"><tr role="row">{heads.map(x => <th role="columnheader" scope="col" key={x}>{x}</th>)}</tr></thead><tbody role="rowgroup">{children}</tbody></table>;
-const Cell = ({ l, children }: { l: string; children: ReactNode }) => <td role="cell" data-l={l} className="num">{children}</td>;
+export const Cell = ({ l, children }: { l: string; children: ReactNode }) => <td role="cell" data-l={l} className="num">{children}</td>;
 const who = (p: string) => (p === 'app' ? 'The app' : 'You');
 
 /** Sends one instruction, shows what came back, and never guesses that it worked. */

@@ -174,7 +174,7 @@ export function MethodsPage({ version }: { version: number }) {
             <p>Neither passed. To pass, a method had to show clear skill in both periods. The only one that did was the app&rsquo;s own mix of price factors, at 1 day, and even that was too small to pay for trading. <a href={go({ page: 'about' })}>See the full test</a></p>
           </section>
           {METHODS.map(m => <Card key={m.key} m={m} x={by.get(m.key)} />)}
-          <section className="block"><h2>Adding your own</h2><p>Adding, testing and switching to algorithms of your own is planned for Stage 4.</p>
+          <section className="block"><h2>Adding your own</h2><p>The <a href={go({ page: 'algorithms' })}>Algorithm Lab</a> lets you add an algorithm of your own, test it, run it beside the app and switch it on once it has earned it.</p>
             <p className="quiet"><Term k="brier">Chance score</Term>: lower is better, and always saying 50% scores 0.25. Test source: the research folder of this app. The shares were picked today, so companies that failed are missing and real results may be worse.</p></section>
         </div>
       )}
