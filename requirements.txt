@@ -5,3 +5,4 @@ numpy>=2,<3
 scipy>=1.14,<2
 scikit-learn>=1.5,<2
 tzdata
+pydantic-monty==1.7.0

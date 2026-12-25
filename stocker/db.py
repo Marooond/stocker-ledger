@@ -81,6 +81,26 @@ CREATE TRIGGER IF NOT EXISTS orders_no_delete BEFORE DELETE ON orders BEGIN SELE
 CREATE TABLE IF NOT EXISTS method_forecasts(
   forecast_id INTEGER NOT NULL REFERENCES forecasts(id), method TEXT NOT NULL, p_up REAL NOT NULL, low80 REAL NOT NULL, high80 REAL NOT NULL,
   low95 REAL NOT NULL, high95 REAL NOT NULL, PRIMARY KEY(forecast_id, method));
+CREATE TABLE IF NOT EXISTS algorithms(
+  name TEXT NOT NULL, version TEXT NOT NULL, point TEXT NOT NULL, files TEXT NOT NULL, sha TEXT NOT NULL, approved_at TEXT NOT NULL, tests TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('backtest','shadow','active','retired')), shadow_from TEXT, replaced TEXT, note TEXT, PRIMARY KEY(name, version));
+CREATE UNIQUE INDEX IF NOT EXISTS ix_algorithms_one_active ON algorithms(point) WHERE status = 'active';
+CREATE TRIGGER IF NOT EXISTS algorithms_same_code BEFORE UPDATE OF name, version, point, files, sha ON algorithms
+  BEGIN SELECT RAISE(ABORT, 'approved code is never edited'); END;
+CREATE TRIGGER IF NOT EXISTS algorithms_no_delete BEFORE DELETE ON algorithms BEGIN SELECT RAISE(ABORT, 'algorithms are never deleted'); END;
+CREATE TABLE IF NOT EXISTS lab_tests(
+  id INTEGER PRIMARY KEY, name TEXT NOT NULL, version TEXT NOT NULL, point TEXT NOT NULL, period TEXT NOT NULL CHECK(period IN ('choosing','final')),
+  made_at TEXT NOT NULL, result TEXT NOT NULL, UNIQUE(name, version, period), FOREIGN KEY(name, version) REFERENCES algorithms(name, version));
+CREATE TRIGGER IF NOT EXISTS lab_tests_no_update BEFORE UPDATE ON lab_tests BEGIN SELECT RAISE(ABORT, 'test results are never edited'); END;
+CREATE TRIGGER IF NOT EXISTS lab_tests_no_delete BEFORE DELETE ON lab_tests BEGIN SELECT RAISE(ABORT, 'test results are never deleted'); END;
+CREATE TABLE IF NOT EXISTS lab_events(id INTEGER PRIMARY KEY, at TEXT NOT NULL, name TEXT NOT NULL, version TEXT NOT NULL, what TEXT NOT NULL);
+CREATE TABLE IF NOT EXISTS lab_forecasts(
+  forecast_id INTEGER NOT NULL REFERENCES forecasts(id), name TEXT NOT NULL, version TEXT NOT NULL, S REAL NOT NULL, p_up REAL NOT NULL,
+  low80 REAL NOT NULL, high80 REAL NOT NULL, low95 REAL NOT NULL, high95 REAL NOT NULL, PRIMARY KEY(forecast_id, name, version));
+CREATE TRIGGER IF NOT EXISTS lab_forecasts_no_update BEFORE UPDATE ON lab_forecasts BEGIN SELECT RAISE(ABORT, 'forecasts are never edited'); END;
+CREATE TRIGGER IF NOT EXISTS lab_forecasts_no_delete BEFORE DELETE ON lab_forecasts BEGIN SELECT RAISE(ABORT, 'forecasts are never deleted'); END;
+CREATE TABLE IF NOT EXISTS lab_exits(
+  forecast_id INTEGER NOT NULL REFERENCES forecasts(id), name TEXT NOT NULL, version TEXT NOT NULL, day TEXT NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(forecast_id, name, version));
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, kind TEXT NOT NULL, ticker TEXT,
   text TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0);

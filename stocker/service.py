@@ -12,6 +12,7 @@ import httpx
 from scipy.stats import t as student_t
 
 from stocker import accounts, calendars, db, labeller, methods, portfolio, ranges, refresh, results, shortlist
+from stocker.lab.manager import Lab
 from stocker.quant import methods as maths
 from stocker.quant import FactorScore, NotAvailable, combine, events, factors, load_config, load_geo, moves, record, suggest, vol
 
@@ -34,7 +35,9 @@ def public(s: dict) -> dict:
 
 
 class Service:
-    def __init__(self, db_path: Path | str, cfg: dict | None = None, now=db.utcnow):
+    NEWS_DAYS = NEWS_DAYS
+
+    def __init__(self, db_path: Path | str, cfg: dict | None = None, now=db.utcnow, algorithms: Path | None = None):
         Path(db_path).parent.mkdir(parents=True, exist_ok=True)
         self.path, self.now = db_path, now
         self.cfg = cfg or refresh.load_config()
@@ -50,6 +53,9 @@ class Service:
         self.ask_news, self.force, self.asked_at = threading.Event(), {"prices", "news"}, None  # every start asks every source at once
         self.snap: dict[str, float | None] = {}
         self.replays: dict[str, dict] = {}
+        self.lab = Lab(self, algorithms)
+        self.in_use: tuple[str, ...] = ()  # the added algorithms that made the current forecasts
+        self.built: tuple | None = None    # what they were made from, for the shadow forecasts
         self.before: dict | None = None  # what the app showed when it was last closed
         self.record: dict[str, dict] = results.track_record([], *self._skill())
         self.pages: dict[str, dict] = {}  # ticker -> share page
@@ -92,7 +98,7 @@ class Service:
         return portfolio.Book(conn, self.shares, quotes, fx["price"] if fx else None, self.costs, now)
 
     def model_version(self) -> str:
-        return f"{self.model['model_version']}+{RANGE_MODEL_VERSION if self.range_model else 'ewma'}"
+        return "+".join((self.model["model_version"], RANGE_MODEL_VERSION if self.range_model else "ewma", *self.in_use))
 
     # ---------- reading ----------
 
@@ -271,12 +277,37 @@ class Service:
         days = [today - timedelta(i) for i in range(n, 0, -1)]
         return factors.attention_z([counts.get(d.isoformat(), 0) if d in ran else None for d in days], counts.get(today.isoformat(), 0), self.model)
 
-    def build_share(self, conn, ticker: str, now: datetime, stories: list[dict], book: portfolio.Book) -> dict:
+    def inputs(self, conn, ticker: str, now: datetime, stories: list[dict]) -> dict:
+        """Everything a share's forecasts are made from. Raises NotAvailable when no honest forecast exists."""
         share = self.shares[ticker]
         market, cat, bench = share["market"], share["category"], self.bench[share["market"]]["id"]
         quote, mkt_quote = self._quote(conn, ticker, market, now), self._quote(conn, bench, market, now)
+        if not quote:
+            raise NotAvailable("No price has arrived yet")
+        own, mkt = self._prices(conn, ticker), self._prices(conn, bench)
+        p = list(own.values())
+        simple = vol.ewma_daily([math.log(b / a) for a, b in zip(p, p[1:])], self.model["params"]["ewma_decay"]["value"])
+        x = {"share": share, "quote": quote, "mkt_quote": mkt_quote, "simple": simple, "now": now,
+             "got": {h: self.range_model.sigma_d(ticker, h, market, now) if self.range_model else None for h in HORIZONS}}
+        news = self.news_by_horizon(conn, ticker, x, stories, now)
+        peers = {s["id"]: self._prices(conn, s["id"]) for s in self.shares.values() if s["category"] == cat and s["id"] != ticker}
+        drivers = {k: self._prices(conn, m["id"]) for k, m in self.cfg["shares"]["macro"].items()}
+        fixed = {"economy": factors.economy_z(own, mkt, drivers, self.model), "reversal": factors.reversal_z(own, peers, mkt, self.model),
+                 "trend": factors.trend_z(own, mkt, self.model), "quality": self.accounts.get(ticker, (None,))[0]}
+        return x | {"z": {h: fixed | news[h] for h in HORIZONS}, "attention": self._attention(conn, ticker, now)}
+
+    def news_by_horizon(self, conn, ticker: str, x: dict, stories: list[dict], now: datetime) -> dict[str, dict[str, FactorScore]]:
+        market = x["share"]["market"]
+        got = self._news_scores(conn, x["share"], stories, x["quote"], self._prices(conn, ticker), self._prices(conn, self.bench[market]["id"]), x["mkt_quote"], x["simple"], now)
+        return {h: {k: v[h] for k, v in got.items()} for h in HORIZONS}
+
+    def build_share(self, conn, ticker: str, now: datetime, stories: list[dict], book: portfolio.Book, x: dict | None, made: dict | None, why: str | None) -> dict:
+        """One share's page. x and made are its inputs and forecasts, or why says what is missing."""
+        share = self.shares[ticker]
+        market, bench = share["market"], self.bench[share["market"]]["id"]
+        quote = x["quote"] if x else self._quote(conn, ticker, market, now)
         cost = self.costs[market]
-        row = {"ticker": ticker, "name": share["name"], "market": market, "category": cat, "stale": True,
+        row = {"ticker": ticker, "name": share["name"], "market": market, "category": share["category"], "stale": True,
                **dict.fromkeys(("price", "currency", "unit", "change_pct", "price_time", "delay_label", "grade", "forecasts", "suggestion",
                                 "price_reason", "forecast_reason", "source"))}
         own, mkt = self._prices(conn, ticker), self._prices(conn, bench)
@@ -292,22 +323,13 @@ class Service:
             return page
         row.update({k: quote[k] for k in ("price", "currency", "unit", "change_pct", "price_time", "delay_label", "stale")})
         row["source"] = self._source_name(quote["source"])
-        try:
-            p = list(own.values())
-            simple = vol.ewma_daily([math.log(b / a) for a, b in zip(p, p[1:])], self.model["params"]["ewma_decay"]["value"])
-            news = self._news_scores(conn, share, stories, quote, own, mkt, mkt_quote, simple, now)
-            peers = {s["id"]: self._prices(conn, s["id"]) for s in self.shares.values() if s["category"] == cat and s["id"] != ticker}
-            drivers = {k: self._prices(conn, m["id"]) for k, m in self.cfg["shares"]["macro"].items()}
-            fixed = {"economy": factors.economy_z(own, mkt, drivers, self.model), "reversal": factors.reversal_z(own, peers, mkt, self.model),
-                     "trend": factors.trend_z(own, mkt, self.model), "quality": self.accounts.get(ticker, (None,))[0]}
-            attention = self._attention(conn, ticker, now)
-            fc = [self._forecast(share, h, fixed | {k: v[h] for k, v in news.items()}, simple, attention, quote, now) for h in HORIZONS]
-            shown = [c for d, c in self._prices(conn, ticker, "close").items() if d <= _local(db.from_iso(quote["price_time"]), market).isoformat()]
-            for f in fc:
-                f["base_rate"], f["cost"] = record.past_rate(shown, f["h"]), cost
-        except NotAvailable as e:
-            row["forecast_reason"] = str(e)
+        if not made:
+            row["forecast_reason"] = why
             return page
+        fc = [self._finish(made[h], x, h) for h in HORIZONS]
+        shown = [c for d, c in self._prices(conn, ticker, "close").items() if d <= _local(db.from_iso(quote["price_time"]), market).isoformat()]
+        for f in fc:
+            f["base_rate"], f["cost"] = record.past_rate(shown, f["h"]), cost
 
         plans = {f["horizon"]: self._plan(share, f, cost, quote, now) for f in fc}
         best = max(HORIZONS, key=lambda h: (RANK.get(plans[h]["label"], 0), plans[h]["label"] != "No view", h == "1m"))
@@ -328,12 +350,11 @@ class Service:
                  "changed_since": self._changed(conn, ticker, fc, ids, stories), "trade": self._trade(book, ticker, fc, plans)}
         return page
 
-    @staticmethod
-    def _held_plans(plans: dict, fc: dict, book: portfolio.Book, ticker: str, cost: float, quote: dict) -> None:
+    def _held_plans(self, plans: dict, fc: dict, book: portfolio.Book, ticker: str, cost: float, quote: dict) -> None:
         """While a share is held, the timeframe chosen at entry decides between Hold and Sell for the whole share."""
         h = book.held[ticker]["horizon"]
         p, f = plans[h], fc[h]
-        got = suggest.suggestion(f["S"], f["alpha"], cost, quote["stale"], p["grade"], held=True, exit_reason=book.exit_reason(ticker, None))
+        got = suggest.suggestion(f["S"], f["alpha"], cost, quote["stale"], p["grade"], held=True, exit_reason=book.exit_reason(ticker, None) or self.lab.exits.get(ticker))
         for k, x in plans.items():
             x["buy"] = None
             if got["label"] == "No view":
@@ -352,21 +373,23 @@ class Service:
         return {"held": {k: p[k] for k in ("horizon", "shares", "price", "filled_at", "lower", "upper", "exit_by")} | {"value": book.value(p), "gain": book.value(p) + p["cash"]}
                 if p else None, "waiting": {k: o[k] for k in ("id", "side", "horizon", "amount", "created_at", "limit_price", "valid_until")} if o else None, "room": can}
 
-    def _forecast(self, share: dict, h: str, z: dict, simple: float, attention: float | None, quote: dict, now: datetime) -> dict:
-        market = share["market"]
-        got = self.range_model.sigma_d(share["id"], h, market, now) if self.range_model else None
-        f = self._app_forecast(z, got, simple, attention, quote, h)
-        surprise = self.range_model.fitted.surprise.get((share["id"], h)) if self.range_model else None
-        scores = {"trend": z["trend"].z if hasattr(z["trend"], "z") else z["trend"], "snapback": self.snap.get(share["id"])}
-        f["by_method"] = {k: methods.variant(f, k, got, simple, surprise, scores.get(k), self.model["params"]["t_df"]["value"]) for k in methods.METHODS}
-        f["target_date"] = calendars.add_sessions(market, _local(db.from_iso(quote["price_time"]), market), f["h"]).isoformat()
+    def _finish(self, f: dict, x: dict, h: str) -> dict:
+        """The other methods beside the app's forecast, and the details that every saved forecast carries."""
+        me, market, z = x["share"]["id"], x["share"]["market"], x["z"][h]
+        surprise = self.range_model.fitted.surprise.get((me, h)) if self.range_model else None
+        scores = {"trend": z["trend"].z if hasattr(z["trend"], "z") else z["trend"], "snapback": self.snap.get(me)}
+        f["by_method"] = {k: methods.variant(f, k, x["got"][h], x["simple"], surprise, scores.get(k), self.model["params"]["t_df"]["value"]) for k in methods.METHODS}
+        f["target_date"] = calendars.add_sessions(market, _local(db.from_iso(x["quote"]["price_time"]), market), f["h"]).isoformat()
         f["model_version"] = self.model_version()
         return f
 
-    def _app_forecast(self, z: dict, got: dict | None, simple: float, attention: float | None, quote: dict, h: str) -> dict:
+    def app_forecast(self, x: dict, h: str, added=None, sigma: tuple[str, float] | None = None, swap=None) -> dict:
+        """The forecast for one timeframe. added, sigma and swap come from switched-on or shadow algorithms; see combine.forecast."""
+        got, simple = x["got"][h], x["simple"]
         ic = self.model["params"]["ic"] | {"value": self.record[h]["ic_used"]}
         model = self.model | {"params": self.model["params"] | {"ic": ic}}
-        f = combine.forecast(z, got["sigma_d"] if got else simple, attention, quote["price"], h, model)
+        own = got["sigma_d"] if got else simple
+        f = combine.forecast(x["z"][h], sigma[1] if sigma else own, x["attention"], x["quote"]["price"], h, model, added=added, swap=swap)
         if got:
             f["maths"][:0] = [
                 {"title": "Daily volatility from the price-range model", "formula": "sigma_d = (Log-HAR x boosted trees x GARCH x neural network)^(1/4), each fitted to this timeframe",
@@ -378,6 +401,9 @@ class Service:
             why = self.range_error if not self.range_model else "this share's price history is missing or behind"
             f["warnings"].append(f"The better price-range model was not used because {why}. The simpler formula was used instead")
             f["range_model"] = {"name": "Exponentially weighted (simpler fallback)", "sigma_d": simple, "simple": simple}
+        if sigma:
+            f["maths"].insert(0, {"title": "Daily volatility from your algorithm", "formula": f"{sigma[0]}. This replaces the app's own figure below", "filled": f"The app's own: {own:.6f}", "result": f"{sigma[1]:.6f}"})
+            f["range_model"] |= {"name": f"Your algorithm: {sigma[0]}", "sigma_d": sigma[1]}
         return f
 
     def _plan(self, share: dict, f: dict, cost: float, quote: dict, now: datetime) -> dict:
@@ -584,9 +610,20 @@ class Service:
         self.price_cache = {}
         self.accounts = self._score_accounts(conn, book)
         self.snap = self._snap_back(conn)
-        pages = {t: self.build_share(conn, t, now, stories, book) for t in self.shares}
+        found, why = {}, {}
+        for t in self.shares:
+            try:
+                found[t] = self.inputs(conn, t, now, stories)
+            except NotAvailable as e:
+                why[t] = str(e)
+        made, chosen = self.lab.make(conn, found, stories, now)
+        self.in_use = tuple(a.key for _, a in sorted(chosen.items()))
+        self.built = (found, stories, chosen)
+        self.lab.find_exits(conn, book)
+        pages = {t: self.build_share(conn, t, now, stories, book, found.get(t), made.get(t), why.get(t)) for t in self.shares}
         self._act(conn, book, pages, stories, now)
-        self._save(conn, pages, now)
+        if saved := self._save(conn, pages, now):
+            self.lab.shadow_exits(conn, book, saved, now)
 
         def interest(t: str) -> tuple:
             p = pages[t]
@@ -619,7 +656,7 @@ class Service:
             plan = (page["plan"] or {}).get(p["horizon"])
             usable = plan and plan["label"] != "No view"
             S = next(f["S"] for f in page["forecasts"] if f["horizon"] == p["horizon"]) if usable else None
-            if why := book.exit_reason(t, S):
+            if why := book.exit_reason(t, S) or self.lab.exits.get(t):
                 n = book.sell(t, why, by="app")
                 with conn:
                     portfolio.alert(conn, f"exit:{n}", "sell", f"Time to sell {self.shares[t]['name']}: {why[0].lower() + why[1:]}. The pretend sale happens at the next price, "
@@ -686,9 +723,11 @@ class Service:
             return True
         return {"news", "ranges"} <= self.tried and self.unread.get("share:" + ticker, 0) <= 0.3
 
-    def _save(self, conn, pages: dict, now: datetime) -> None:
+    def _save(self, conn, pages: dict, now: datetime) -> set[str]:
         """One official forecast per share, timeframe and trading day: the first time the app is open between half an
-        hour after that day's close and the next opening. A day without the app has none, and is never filled in later."""
+        hour after that day's close and the next opening. A day without the app has none, and is never filled in later.
+        Returns the shares saved. Algorithms on live trial make theirs at the same moment, from the same information."""
+        saved, shadows = set(), None
         for t, p in pages.items():
             market = p["share"]["market"]
             if not p["forecasts"] or p["share"]["stale"] or not self._ready(t, now):
@@ -699,6 +738,10 @@ class Service:
                 continue
             if db.from_iso(p["share"]["price_time"]) < close - timedelta(minutes=30):
                 continue
+            if conn.execute("SELECT 1 FROM forecasts WHERE ticker=? AND official=1 AND made_at >= ?", (t, db.to_iso(close))).fetchone():
+                continue
+            if shadows is None:
+                shadows = self.lab.shadow_forecasts(conn, self.built[0], self.built[1], now, self.built[2]) if self.built else []
             with conn:
                 conn.execute("BEGIN IMMEDIATE")  # two rebuilds at once must not both save
                 if conn.execute("SELECT 1 FROM forecasts WHERE ticker=? AND official=1 AND made_at >= ?", (t, db.to_iso(close))).fetchone():
@@ -709,6 +752,9 @@ class Service:
                                  "VALUES(?,?,?,1,?,?,?,?,?)", (t, f["horizon"], db.to_iso(now), f["price"], p["share"]["price_time"], f["target_date"],
                                                                f["model_version"], json.dumps(payload, allow_nan=False)))
                     methods.save(conn, cur.lastrowid, f["by_method"])
+                    self.lab.save_shadow(conn, cur.lastrowid, t, f["horizon"], shadows)
+                saved.add(t)
+        return saved
 
     def log_page(self, conn, ticker: str | None) -> dict:
         out = []
@@ -775,6 +821,7 @@ class Service:
 
     def close(self) -> None:
         self.stop.set()
+        self.lab.stop.set()
         self.fresh.set()
         self.ask_news.set()
         for t in self.threads:

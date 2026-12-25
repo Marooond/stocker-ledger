@@ -12,6 +12,7 @@ from .vol import earnings_sigma
 from .vol import sigma_h as horizon_sigma
 
 RANGES = {"50": (0.25, 0.75), "80": (0.1, 0.9), "95": (0.025, 0.975)}
+ADDED, SWAPPED = "lab_factor", "lab_signal"
 PERIOD = {"1d": "day", "1w": "week", "1m": "month"}
 
 
@@ -37,8 +38,13 @@ def p_up_bounds(sig_h: float, horizon: str, cfg: dict, ic: float | None = None) 
 
 def forecast(z: Mapping[str, float | None | FactorScore], sigma_d: float, attention: float | None, price: float,
              horizon: str, cfg: dict, *, earnings_in_window: bool | None = None,
-             past_earnings_moves: Sequence[float] | None = None) -> dict:
-    """Raises NotAvailable when no honest forecast exists (bad price or volatility)."""
+             past_earnings_moves: Sequence[float] | None = None, added: tuple[str, float, FactorScore] | None = None,
+             swap: tuple[str, float] | None = None) -> dict:
+    """Raises NotAvailable when no honest forecast exists (bad price or volatility).
+
+    From the Algorithm Lab: `added` is one more factor (label, weight, score), and the brief's seven share the rest of the weight.
+    `swap` is (label, S), a combined signal worked out by an algorithm. Its difference from the usual sum gets its own row, so
+    the rows still add up to mu."""
     check_horizon(horizon)
     check_config(cfg)
     if set(z) - set(FACTORS):
@@ -73,8 +79,10 @@ def forecast(z: Mapping[str, float | None | FactorScore], sigma_d: float, attent
             warnings.append("Earnings fall inside this timeframe and past earnings moves are not available, so the range is too narrow")
 
     rows, terms = [], []
-    for key, label in FACTORS.items():
-        item = z.get(key)
+    extra = {ADDED: added[0]} if added else {}
+    room = 1 - (added[1] if added else 0)
+    for key, label in (FACTORS | extra).items():
+        item = added[2] if key == ADDED else z.get(key)
         score = item if isinstance(item, FactorScore) else FactorScore(item)
         val, reason = score.z, score.reason
         if val is not None and not is_num(val):
@@ -84,7 +92,7 @@ def forecast(z: Mapping[str, float | None | FactorScore], sigma_d: float, attent
         elif abs(val) > cap:
             warnings.append(f"{label} was outside its limits and was held at {cap:g}")
             val = clip(val, -cap, cap)
-        weight = cfg["weights"][key][horizon]
+        weight = added[1] if key == ADDED else cfg["weights"][key][horizon] * room
         zval = float(val) if val is not None else 0.0
         rows.append({"key": key, "label": label, "weight": weight, "z": None if val is None else zval,
                      "contribution": ic * sig * weight * zval, "available": val is not None, "reason": reason,
@@ -92,7 +100,11 @@ def forecast(z: Mapping[str, float | None | FactorScore], sigma_d: float, attent
         terms.append((weight, zval))
         maths += score.maths
 
-    S = math.fsum(w * v for w, v in terms)
+    S = usual = math.fsum(w * v for w, v in terms)
+    if swap:
+        S = clip(swap[1], -cap, cap)
+        rows.append({"key": SWAPPED, "label": swap[0], "weight": 0.0, "z": S - usual, "contribution": ic * sig * (S - usual), "available": True,
+                     "reason": f"Your algorithm set the combined signal to {S:+.3f}. The usual sum was {usual:+.3f}", "story_ids": [], "parts": []})
     drift = param(cfg, "daily_drift") * h
     alpha = ic * sig * S
     mu = drift + alpha
@@ -118,7 +130,8 @@ def forecast(z: Mapping[str, float | None | FactorScore], sigma_d: float, attent
     T = f"T{df:g}"
     maths += [
         maths_entry("Combined signal", "S = sum(weight x z), with missing factors as 0",
-                    " + ".join(f"{fmt(w)} x {fmt(v)}" for w, v in terms), S),
+                    " + ".join(f"{fmt(w)} x {fmt(v)}" for w, v in terms), usual),
+        *([maths_entry("Combined signal from your algorithm", f"{swap[0]}, held between -{cap:g} and {cap:g}", f"{fmt(swap[1])}", S)] if swap else []),
         maths_entry("Expected edge from the signals", "alpha = IC x sigma_h x S", f"{fmt(ic)} x {fmt(sig)} x {fmt(S)}", alpha, 6),
         maths_entry("Expected log return", "mu = daily drift x h + alpha", f"{fmt(param(cfg, 'daily_drift'))} x {h} + {fmt(alpha)}", mu, 6),
         maths_entry("Chance of rising", f"P(up) = {T}(mu / (sigma_h x k)), k = sqrt({df - 2:g} / {df:g})",

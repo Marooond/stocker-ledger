@@ -1,0 +1,12 @@
+{
+ "name": "steady-range",
+ "title": "Range corrected by its own past misses",
+ "version": "1.0.0",
+ "author": "The Stocker Ledger (example)",
+ "point": "volatility",
+ "inputs": ["close"],
+ "history_days": 504,
+ "timeframes": ["1d", "1w"],
+ "settings": {"decay": 0.94, "warm_up": 60, "own_share": 0.35, "inside": 0.8, "t_edge": 1.1434},
+ "idea": "Look at how often a simple range would have held each share's real price over the past two years. If it missed too often, widen the next range; if it missed too rarely, narrow it. Then mix the result with the app's own estimate. This is a simple form of conformal prediction."
+}

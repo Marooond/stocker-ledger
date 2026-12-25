@@ -1,0 +1,12 @@
+{
+ "name": "trailing-stop",
+ "title": "Sell after a fall from the best price",
+ "version": "1.0.0",
+ "author": "The Stocker Ledger (example)",
+ "point": "exit_rule",
+ "inputs": ["close", "volatility"],
+ "history_days": 30,
+ "timeframes": ["1m"],
+ "settings": {"moves": 2.5},
+ "idea": "While a share is held, remember its best closing price. Sell if it falls from there by more than two and a half normal days' moves. The aim is to keep gains and cut losses sooner than the app's own exits do."
+}

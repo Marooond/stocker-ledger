@@ -11,6 +11,8 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from stocker import results
+from stocker.lab import brief
+from stocker.lab.plugins import POINTS
 from stocker.portfolio import Refused
 from stocker.service import HORIZONS, Service
 
@@ -171,6 +173,59 @@ def create_app(service: Service | None = None, background: bool = True) -> FastA
         if not background:
             with_conn(svc.rebuild)
         return {"ok": True, "asked": asked}
+
+    # ---------- the Algorithm Lab ----------
+
+    def lab(f):
+        try:
+            return with_conn(f)
+        except Refused as e:
+            raise HTTPException(409, str(e)) from e
+
+    @app.get("/api/lab")
+    def lab_page():
+        return lab(svc.lab.page)
+
+    @app.get("/api/lab/job")
+    def lab_job():
+        return {"job": svc.lab.job}
+
+    @app.get("/api/lab/brief")
+    def lab_brief(point: str):
+        if point not in POINTS:
+            raise HTTPException(422, "Choose which step to change")
+        return {"text": lab(lambda c: brief.for_point(c, svc.lab, point))}
+
+    @app.get("/api/lab/algorithm")
+    def lab_algorithm(name: str, version: str):
+        return lab(lambda c: svc.lab.detail(c, name, version))
+
+    @app.post("/api/lab/{action}")
+    def lab_action(action: str, body: dict = Body(...)):
+        name, version, more = (body.get(k) for k in ("name", "version", {"approve": "sha", "test": "period", "add": "text"}.get(action, "")))
+        if action == "stop":
+            svc.lab.stop.set()
+            return {"ok": True}
+        if action == "add":
+            if not isinstance(more, str) or len(more) > 250_000:
+                raise HTTPException(422, "Paste the text of the four files")
+            return {"ok": True} | lab(lambda c: svc.lab.add(more))
+        if not isinstance(name, str) or not isinstance(version, str) or (action == "approve" and not isinstance(more, str)):
+            raise HTTPException(422, "Which algorithm?")
+        if action == "approve":
+            lab(lambda c: svc.lab.approve(c, name, version, more))
+        elif action == "test":
+            if more not in ("choosing", "final"):
+                raise HTTPException(422, "Which period?")
+            lab(lambda c: svc.lab.start_test(name, version, more))
+        elif action in ("shadow", "activate", "retire"):
+            with svc.building:  # not while the pages are being made with the old choice
+                lab(lambda c: getattr(svc.lab, action)(c, name, version))
+            if action != "shadow" and svc.front:
+                with_conn(svc.rebuild)
+        else:
+            raise HTTPException(404, "No such action")
+        return {"ok": True}
 
     @app.websocket("/ws")
     async def ws(sock: WebSocket):

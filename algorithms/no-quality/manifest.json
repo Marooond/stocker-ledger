@@ -1,0 +1,11 @@
+{
+ "name": "no-quality",
+ "title": "Leave out company quality and value",
+ "version": "1.0.0",
+ "author": "The Stocker Ledger (example)",
+ "point": "combiner",
+ "inputs": [],
+ "timeframes": ["1w", "1m"],
+ "settings": {"leave_out": "quality"},
+ "idea": "This app's 12-year test found that its company quality and value score pointed slightly the wrong way for these shares. This version leaves that factor out and shares its weight among the others."
+}

@@ -1,0 +1,13 @@
+{
+ "name": "high-52w",
+ "title": "Closeness to the 52-week high",
+ "version": "1.0.0",
+ "author": "The Stocker Ledger (example)",
+ "point": "factor",
+ "inputs": ["close"],
+ "history_days": 252,
+ "timeframes": ["1w", "1m"],
+ "weight": 0.2,
+ "settings": {"days": 252, "least": 200},
+ "idea": "Shares trading near their highest price of the past year have tended to do better afterwards than shares far below it. One explanation is that investors hesitate to pay a price close to a well-known high, so good news takes longer to be reflected."
+}
