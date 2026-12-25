@@ -81,3 +81,14 @@ GET /api/log.csv, /api/record, /api/portfolio, /api/alerts. POST /api/portfolio/
 - `/api/past/{ticker}` -> `{unit, saved:[{horizon, made_at, base_price, target_date, status, final_price, reason, by:{key:[p_up,low80,high80]}}], replay:{horizon:{key:[[set, due, price, low, high, end]]}}, replay_why}`. `replay` is a practice run, never a saved forecast.
 - `/api/overview` gains `since` (last visit against now; settings keys `screen`, `screen_before`; visits under 30 minutes apart count as one) and `live` (`prices_at, news_at, unread, models, models_why`).
 - `POST /api/refresh` asks every source at once, at most once a minute -> `{ok, asked}`.
+
+## Stage 4 additions, the Algorithm Lab
+
+- `algorithms/<name>/{manifest.json, algorithm.py, test_algorithm.py, CARD.md}`. The database keeps the approved copy, and only that copy runs. Changed code needs a new version number.
+- Steps (`stocker.lab.plugins.POINTS`): news_scorer, factor, volatility, combiner, probability, exit_rule. `points.RETURNS` and `points.BOUNDS` say what each must answer.
+- `lab.box.Box.run(code, snapshot, settings, when)`: one run in the sealed box (Monty, a separate process). 5 seconds, 256 MB, 20,000 characters of output. `BoxError` for anything that goes wrong.
+- `lab.backtest.Run(a, past, costs, tick, stop).go("choosing" | "final")` -> scores by timeframe, or `{untestable: reason}`. Every share in a snapshot has every input asked for.
+- `quant.lab`: pure scores and `gates`, the conditions for the switch. All must be `True`.
+- Tables: `algorithms`, `lab_tests` (one per version and period), `lab_forecasts`, `lab_exits`, `lab_events`. Results and events cannot be edited.
+- `GET /api/lab`, `/api/lab/job`, `/api/lab/brief?point=`, `/api/lab/algorithm?name=&version=`. `POST /api/lab/{add|approve|test|stop|shadow|activate|retire}`. A refusal is 409 with the reason in words.
+- A switched-on algorithm that fails is retired at once, the version before it takes over, and an alert says so. `model_version` on each forecast gains `+name@version`.

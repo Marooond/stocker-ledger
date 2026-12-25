@@ -2,7 +2,8 @@
 
 A private practice app that shows sourced news beside 51 UK and US shares, explains past price moves, and gives fully worked
 1-day, 1-week and 1-month forecasts. A pretend £10,000 portfolio follows the suggestions, and a track record checks every
-forecast against what happened. Ten forecasting methods can be compared side by side. It uses pretend money only.
+forecast against what happened. Ten forecasting methods can be compared side by side, and the Algorithm Lab
+lets you add, test and switch to algorithms of your own. It uses pretend money only.
 
 **Practice tool. Forecasts are often wrong. Not financial advice.**
 
@@ -21,6 +22,21 @@ uses delayed Yahoo prices. The app updates only while it is open. Every start as
 missed while it was closed (up to three days), and shows what changed since the last visit. Look at made-up data at any time with
 http://127.0.0.1:8765/?demo=1.
 
+## Add your own algorithm
+
+1. Open **Algorithm Lab**, choose the step to change and press "Make the brief". Paste the brief into Claude with your idea at the top.
+2. Paste Claude's reply into the box. It is saved in the `algorithms` folder as a draft. Nothing runs yet.
+3. Read the code, then approve it. The app runs its own tests in a sealed box.
+4. Run the past test (2018 to 2023), then open the final period (from January 2024) once.
+5. Start the live trial. The algorithm forecasts beside the app and changes nothing.
+6. After 60 trading days, the switch opens if every condition is met. You press it. One press takes you back.
+
+Four examples come with the app: `high-52w`, `no-quality`, `steady-range` and `trailing-stop`. Each has its formula, evidence and weaknesses
+in `CARD.md`. They show how the Lab works and are not recommendations.
+
+The sealed box is [Monty](https://github.com/pydantic/monty), a small free Python that has no way to reach the internet, files or
+other programs. It could still have a fault nobody has found, so read the code first.
+
 ## What is where
 
 | Folder | What it does |
@@ -38,6 +54,8 @@ http://127.0.0.1:8765/?demo=1.
 | `stocker/shortlist.py` | Which stories the AI reads first, and when a news factor is ready to use |
 | `stocker/portfolio.py`, `quant/sizing.py` | Pretend orders, limits, costs and automatic exits |
 | `stocker/results.py`, `quant/record.py` | Scores for finished forecasts, worked out from the saved log only |
+| `stocker/lab`, `quant/lab.py` | The Algorithm Lab: the sealed box, past tests, live trials, the conditions and the switch |
+| `algorithms` | Your algorithms, one folder each |
 | `config/model.json` | Every weight and threshold, each with a reason |
 | `web` | The screens. `web/dist` is the built version, so Node is not needed |
 
@@ -71,4 +89,6 @@ smaller numbers to use less.
   where the company makes them. Rolls-Royce, BAE Systems, Tesco, Glencore, Antofagasta, SSE and Centrica do not, so theirs are unchecked.
 - "Good and cheap" companies did slightly worse, not better, in our own test. See the About page.
 - Next results dates are not available from the free sources.
+- The Lab's past tests cover only companies that still trade today, and have no past news. An AI that writes an algorithm may also remember
+  how these shares did. The live trial is the fair test.
 - Before sharing this app or using real money, check the data licences and the FCA rules.

@@ -10,6 +10,10 @@ const STATUS: Record<LabStatus, string> = {
   draft: 'Draft, not run yet', backtest: 'Being tested on the past', shadow: 'On live trial', active: 'In use', retired: 'Retired',
 };
 const Status = ({ s }: { s: LabStatus }) => <strong className={`st ${s}`}>{STATUS[s]}</strong>;
+const PLAIN: Record<Point, string> = {
+  news_scorer: 'Decides how good or bad each story is for a company', factor: 'Adds one more reason a share might do better or worse', volatility: 'Says how big the price moves are likely to be',
+  combiner: 'Turns all the factors into one signal', probability: 'Turns the signal into a chance of rising', exit_rule: 'Decides when to sell a pretend holding early',
+};
 const PERIOD = { choosing: '2018 to 2023', final: 'January 2024 on' };
 const frames = (x: Horizon[]) => x.map(h => HORIZON_LABEL[h]).join(', ');
 const words = (s: string) => s.replace(/\b(1d|1w|1m)(?=:)/g, h => HORIZON_LABEL[h as Horizon]);
@@ -85,7 +89,7 @@ function List({ tick }: { tick: number }) {
         </Block>
         <Block title="What is in use now">
           <table className="data left"><thead><tr><th scope="col">Step</th><th scope="col">In use</th></tr></thead>
-            <tbody>{d.points.map(p => <tr key={p.key}><th scope="row">{p.label}</th><td>{p.in_use}</td></tr>)}</tbody></table>
+            <tbody>{d.points.map(p => <tr key={p.key}><th scope="row">{p.label}<small>{PLAIN[p.key]}</small></th><td>{p.in_use}</td></tr>)}</tbody></table>
         </Block>
         <Adding d={d} added={q.reload} />
         <Limits days={d.needed_days} />
@@ -114,7 +118,7 @@ function Adding({ d, added }: { d: LabData; added: () => void }) {
           <div className="fields"><label>Step to change<select value={point} onChange={e => { setPoint(e.target.value as Point); setOpen(false); setCopied(''); }}>
             {d.points.map(p => <option key={p.key} value={p.key}>{p.label}</option>)}</select></label>
             <button type="button" className="btn" onClick={() => setOpen(true)}>Make the brief</button></div>
-          {step && <p className="quiet">{step.returns}</p>}
+          {step && <p className="quiet">{PLAIN[step.key]}.</p>}
           {open && <Brief point={point} copied={copied} setCopied={setCopied} />}
         </div>
         <div>
@@ -202,7 +206,7 @@ function Next({ a, busy, reload }: { a: LabDetail; busy: boolean; reload: () => 
         {final && <p>{a.gates.some(g => g.ok === false) ? 'It has failed at least one condition, so this version cannot be switched on. You can still watch it live, or write a better one.' : 'It has passed so far. Next, let it run live beside the app.'}</p>}
         {trial}</>)}
       {a.status === 'shadow' && <><p>It has been making forecasts beside the app since {stamp(a.shadow_from, true)}. They are saved, scored and never used for suggestions.</p>
-        <p>{unmet ? `The switch opens when every condition below is met. ${unmet} of ${a.gates.length} are not met yet.` : 'Every condition is met. The choice is yours.'}</p>
+        <p>{a.gates.some(g => g.ok === false) ? 'It has failed at least one condition below, so this version cannot be switched on as things stand. The trial can still show you how it does.' : unmet ? `The switch opens when every condition below is met. ${unmet} of ${a.gates.length} are not met yet.` : 'Every condition is met. The choice is yours.'}</p>
         <Btn no={unmet > 0} on={() => go('activate', {}, 'It is switched on. New forecasts use it, and old ones keep the version that made them.')}>Switch it on</Btn> <Btn on={() => go('retire', {}, 'The trial has ended.')}>End the trial</Btn></>}
       {a.status === 'active' && <><p>It is making the app's own forecasts at this step. Switching it off brings back the version before it. Old forecasts keep the version that made them.</p>
         <Btn on={() => go('retire', {}, 'It is switched off, and the version before it is back in use.')}>Switch it off and go back</Btn></>}

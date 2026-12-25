@@ -209,3 +209,53 @@ Same author, same five roles, still not independent.
 |---|---|---|
 | Let the best live method take over by itself? | Quant: yes, after enough results. Risk officer: no, the switch is the user's. | Show the live record. The user presses the switch, which arrives with Stage 4. |
 | Keep RiskMetrics when it does worst? | Statistician: remove it. Banker: it is the best known yardstick. | Keep it, and say it came last. |
+
+# Stage 4 review, the Algorithm Lab, 25 December 2026
+
+## Mathematician
+- The deflated Sharpe ratio is worked out again whenever a version is tried, because each try raises the bar for all of them. With few tries their spread is badly measured, so it is never taken to be smaller than chance alone gives, 1/(T - 1).
+- An algorithm answers in fixed units with fixed limits. A number outside them counts as a failure and is never clipped in silence.
+- A probability is turned back into the signal that would give it, and that signal keeps the app's limits. So no algorithm can claim a 90% chance.
+
+## Statistician
+- Every condition is judged on the same forecasts as the version in use, averaged by day, with Newey-West errors for the overlap.
+- Sixty days of 1-month forecasts hold only about three separate months. The error allows for overlap but is itself shaky with so few. Passing at 1 month after 60 days is weak evidence, and the app should be watched for longer.
+- The choosing period's last 1-month results fall in January 2024, inside the final period. This is one month in three years. It is known and accepted.
+- The final period is opened once for each version, but the same years are used for all versions and were used in earlier studies here. The live trial is the only clean test.
+- A combiner or factor that gives the same ranking as the version in use on past prices is called untestable. It must then reach strength 3 live, not 2.
+
+## Investment banker
+- The four examples cover ideas people often ask for. None beat the app's own method on 2018 to 2023, and that is the useful result: a good story and a published paper are not enough.
+- Buying near the 52-week high worked in the published US data to 2001. On these 51 shares it did not.
+
+## Quant researcher
+| Example | Past test, 2018 to 2023 | Strength | Verdict |
+|---|---|---|---|
+| `high-52w` | Its score alone: skill -0.004 (1 week), -0.019 (1 month). It lowers the 1-month ranking skill from 0.032 to 0.005 | -0.3, -0.7; ranking -2.3 | Fails |
+| `no-quality` | Cannot be tested on the past: no free record of past accounts scores | | Live trial only |
+| `steady-range` | Range score 0.23% (1 day) and 0.24% (1 week) worse | -4.1, -2.9 | Fails |
+| `trailing-stop` | 0.32% worse a trade, and it changed 66% of trades | -2.0 | Fails |
+
+- While building, `trailing-stop` was also run on the final period (0.62% worse a trade, strength -3.9) and `high-52w` was tested in an earlier study here. So for those two the final period is not untouched.
+- Earlier reviews promised three trials. Leaving out quality is `no-quality`. Boosted trees are on the Forecasting methods page. A version without the priced-in step is not built: no plug-in step can see a story before that adjustment, so it needs a change to the app.
+
+## Risk officer
+- The code runs in Monty, a separate Python with no way to reach files, the internet, keys or programs, with limits on time and memory. Crashes, endless loops, huge memory use and attempts to connect were all tried and contained.
+- Monty limits what the language can do. It is not a full wall around the process, and a public bounty found faults that have since been fixed. So the code is shown first and runs only after approval, and approval is tied to the exact files that were shown.
+- pytest never collects the `algorithms` folder, because that would run unread code outside the box.
+- A switched-on algorithm that fails is retired at once, the version before it takes over, and an alert says so. An exit rule can only make the app sell earlier.
+- The switch, the approval and the final period need a press each. The app never presses them.
+
+## Found by running it on live data, 25 December 2026
+
+| Problem | Effect | Fix |
+|---|---|---|
+| A company listed in January 2022 had a price but no factors yet | The past test of `no-quality` crashed on that day | A share is shown to an algorithm only once the app can forecast it |
+| Any running past test blocked every button | A finished trial could not be switched on for some minutes | Only the test buttons wait |
+
+## Disagreements
+
+| Question | Views | Recommendation |
+|---|---|---|
+| Is 60 days enough at 1 month? | Statistician: no. Quant: the brief sets 60, and the past tests must pass too. | Keep 60 as the brief says, and treat an early pass at 1 month with care. |
+| Ship examples that fail? | Banker: it looks odd. Risk officer: they show the conditions working. | Ship them as drafts, and say on the README that they are not recommendations. |
