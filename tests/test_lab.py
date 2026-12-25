@@ -2,6 +2,7 @@
 import json
 import math
 import random
+import sys
 
 import numpy as np
 import pytest
@@ -123,14 +124,65 @@ def test_a_pasted_reply_becomes_a_folder_and_older_versions_cannot_replace_it(tm
     assert list(good) == ["mine"] and bad[0]["folder"] == "theirs"
 
 
-def test_a_folder_must_match_its_name_and_hold_no_links(tmp_path):
+def link_folder(link, target):
+    """A folder link that needs no special rights: a junction on Windows, a symbolic link elsewhere."""
+    if sys.platform == "win32":
+        import _winapi
+        _winapi.CreateJunction(str(target), str(link))
+    else:
+        link.symlink_to(target, target_is_directory=True)
+
+
+def test_a_folder_must_match_its_name(tmp_path):
     plugins.add(reply(make()), tmp_path)
     (tmp_path / "mine").rename(tmp_path / "other")
     assert "must match" in plugins.scan(tmp_path)[1][0]["why"]
-    (tmp_path / "other" / "CARD.md").unlink()
+
+
+def test_a_linked_folder_is_refused_and_never_written_through(tmp_path):
+    lab, away = tmp_path / "lab", tmp_path / "away"
+    plugins.add(reply(make()), away)
+    lab.mkdir()
+    link_folder(lab / "mine", away / "mine")
+    before = (away / "mine" / "manifest.json").read_text()
+    good, bad = plugins.scan(lab)
+    assert not good and "link" in bad[0]["why"]
+    with pytest.raises(plugins.BadPlugin, match="link"):
+        plugins.add(reply(make(version="2.0.0")), lab)
+    assert (away / "mine" / "manifest.json").read_text() == before
+
+
+def test_a_link_inside_a_folder_cannot_be_read(tmp_path):
+    plugins.add(reply(make()), tmp_path / "lab")
+    (tmp_path / "away").mkdir()
+    (tmp_path / "away" / "notes.txt").write_text("private words")
+    mine = tmp_path / "lab" / "mine"
+    link_folder(mine / "extra", tmp_path / "away")
+    a = plugins.scan(tmp_path / "lab")[0]["mine"]
+    assert set(a.files) == set(plugins.FILES) and not any("private words" in x for x in a.files.values())  # only the four named files are ever read
+    (mine / "CARD.md").unlink()
+    link_folder(mine / "CARD.md", tmp_path / "away")
+    assert "Missing" in plugins.scan(tmp_path / "lab")[1][0]["why"]
+
+
+def test_a_linked_file_is_refused(tmp_path):
+    plugins.add(reply(make()), tmp_path / "lab")
     (tmp_path / "secret").write_text("x")
-    (tmp_path / "other" / "CARD.md").symlink_to(tmp_path / "secret")
-    assert "Missing" in plugins.scan(tmp_path)[1][0]["why"]
+    card = tmp_path / "lab" / "mine" / "CARD.md"
+    card.unlink()
+    try:
+        card.symlink_to(tmp_path / "secret")
+    except OSError:
+        pytest.skip("Windows lets only some accounts make file links")
+    assert "Missing" in plugins.scan(tmp_path / "lab")[1][0]["why"]
+
+
+def test_a_junction_counts_as_a_link(tmp_path, monkeypatch):
+    """Junctions exist only on Windows, so elsewhere the answer is faked."""
+    plugins.add(reply(make()), tmp_path)
+    monkeypatch.setattr(type(tmp_path), "is_junction", lambda p: p.name == "mine")
+    good, bad = plugins.scan(tmp_path)
+    assert not good and "link" in bad[0]["why"]
 
 
 # ---------- answers ----------

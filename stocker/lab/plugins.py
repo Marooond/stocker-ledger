@@ -120,11 +120,21 @@ def parse(files: dict[str, str]) -> Algorithm:
                      tuple(h for h in HORIZONS if h in frames), days, float(weight), settings, {n: files[n] for n in FILES})
 
 
+def _linked(p: Path) -> bool:
+    """A link, or a Windows junction, which anyone can make and which is_symlink() does not see."""
+    return p.is_symlink() or p.is_junction()
+
+
+LINKED = "It is a link to another place. Copy the real folder here instead"
+
+
 def read_folder(d: Path) -> Algorithm:
+    if _linked(d):
+        raise BadPlugin(LINKED)
     files = {}
     for n in FILES:
         p = d / n
-        if p.is_symlink() or not p.is_file():
+        if _linked(p) or not p.is_file():
             raise BadPlugin(f"Missing: {n}")
         if p.stat().st_size > 4 * MOST:
             raise BadPlugin(f"Too long: {n}")
@@ -142,7 +152,7 @@ def scan(folder: Path = FOLDER) -> tuple[dict[str, Algorithm], list[dict]]:
     """Every algorithm on disk, and the folders that cannot be read."""
     good, bad = {}, []
     for d in sorted(folder.iterdir()) if folder.is_dir() else []:
-        if not d.is_dir() or d.is_symlink() or d.name.startswith((".", "_")):
+        if d.name.startswith((".", "_")) or not (d.is_dir() or _linked(d)):
             continue
         try:
             good[d.name] = read_folder(d)
@@ -173,12 +183,14 @@ def add(text: str, folder: Path = FOLDER) -> Algorithm:
     """Save a pasted algorithm as a folder. Nothing is run. An existing folder is replaced only by a higher version."""
     a = parse(unpack(text))
     d = folder / a.name
+    if _linked(d):
+        raise BadPlugin(f"The folder {a.name} is a link to another place, so nothing was saved. Remove the link first")
     if d.exists():
         try:
             old = read_folder(d).version
         except BadPlugin:
             old = None
-        if d.is_symlink() or old is None or order(old) >= order(a.version):
+        if old is None or order(old) >= order(a.version):
             raise BadPlugin(f"There is already a folder called {a.name}" + (f" with version {old}. Use a higher version number" if old else " that the app cannot read. Rename or remove it first"))
     d.mkdir(parents=True, exist_ok=True)
     for n in FILES:

@@ -251,6 +251,7 @@ Same author, same five roles, still not independent.
 | Problem | Effect | Fix |
 |---|---|---|
 | A company listed in January 2022 had a price but no factors yet | The past test of `no-quality` crashed on that day | A share is shown to an algorithm only once the app can forecast it |
+| On Windows, a folder junction was not recognised as a link | An algorithm folder could point somewhere else on the computer | Links and junctions are both refused, and the page says why |
 | Any running past test blocked every button | A finished trial could not be switched on for some minutes | Only the test buttons wait |
 
 ## Disagreements
