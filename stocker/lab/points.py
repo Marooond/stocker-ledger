@@ -53,10 +53,13 @@ class Panel:
 def snapshot(a: Algorithm, panel: Panel, until: dict[str, np.datetime64], extra: dict[str, dict] | None = None, more: dict | None = None,
              now: dict[str, tuple[str, float]] | None = None) -> dict:
     """Everything known at one moment, and nothing later. `until` gives the last usable day for each market.
-    `extra` is ticker -> {factors, volatility, signal, chance}, already limited to what this kind of algorithm may see."""
+    `extra` is ticker -> {factors, volatility, signal, chance}, already limited to what this kind of algorithm may see.
+    A share the app cannot forecast yet, such as one listed last week, is left out, so every share present has everything asked for."""
     columns = [c for c in COLUMNS if c in a.inputs]
     shares = {}
     for t in panel.tickers:
+        if extra is not None and t not in extra:
+            continue
         s = panel.shares[t]
         got = panel.history(t, until[s["market"]], a.history_days, columns, (now or {}).get(t))
         if got is None:

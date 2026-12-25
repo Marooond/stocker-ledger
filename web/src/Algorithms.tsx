@@ -6,10 +6,10 @@ import { ErrorBox, Loading, NA, Outdated, Tabs, Term } from './ui';
 import { Block, Cell, Head, Table } from './Trading';
 import { go } from './route';
 
-const STATUS: Record<LabStatus, [string, string]> = {
-  draft: ['○', 'Draft, not run yet'], backtest: ['◔', 'Being tested on the past'], shadow: ['◑', 'On live trial'], active: ['●', 'In use'], retired: ['×', 'Retired'],
+const STATUS: Record<LabStatus, string> = {
+  draft: 'Draft, not run yet', backtest: 'Being tested on the past', shadow: 'On live trial', active: 'In use', retired: 'Retired',
 };
-const Status = ({ s }: { s: LabStatus }) => <strong className={`st ${s}`}><span aria-hidden="true">{STATUS[s][0]} </span>{STATUS[s][1]}</strong>;
+const Status = ({ s }: { s: LabStatus }) => <strong className={`st ${s}`}>{STATUS[s]}</strong>;
 const PERIOD = { choosing: '2018 to 2023', final: 'January 2024 on' };
 const frames = (x: Horizon[]) => x.map(h => HORIZON_LABEL[h]).join(', ');
 const words = (s: string) => s.replace(/\b(1d|1w|1m)(?=:)/g, h => HORIZON_LABEL[h as Horizon]);
@@ -47,7 +47,7 @@ function Job({ job, title }: { job: LabJob | null; title?: string }) {
   const share = job.total ? Math.min(1, job.done / job.total) : 0, who = title ?? job.name;
   return (
     <div className="trade" role="group" aria-label="Past test">
-      <h3>{job.running ? `Testing ${who} on ${PERIOD[job.period]}` : `The past test of ${who} did not finish`}</h3>
+      <h3>{job.running ? `Testing ${who}, ${PERIOD[job.period]}` : `The past test of ${who} did not finish`}</h3>
       {job.running ? <>
         <p>{job.words}. {job.total ? `${chance(share)} done.` : ''} You can leave this page. Closing the app stops the test.</p>
         <div className="bar" role="progressbar" aria-label="Past test progress" aria-valuemin={0} aria-valuemax={100} aria-valuenow={Math.round(share * 100)}><i style={{ width: `${share * 100}%` }} /></div>
@@ -196,12 +196,12 @@ function Next({ a, busy, reload }: { a: LabDetail; busy: boolean; reload: () => 
       {a.status === 'draft' && <p>Read the code below, then approve it at the bottom of the page. Nothing has run yet.</p>}
       {a.status === 'backtest' && !past && <><p>Test it on past prices from {PERIOD.choosing}. It is run once for each version and usually takes a few minutes.</p><Btn no={busy} on={() => go('test', { period: 'choosing' }, 'The test has started.')}>Run the past test</Btn></>}
       {a.status === 'backtest' && past && (live ? <><p>{past.untestable} The live trial is the only fair test, and the bar there is higher.</p>{trial}</> : <>
-        {!final && <><p>The period from {PERIOD.final} is kept shut so that it stays a fair check. It can be opened once for this version. If you open it, see the result and then change the algorithm, it is no longer a fair check.</p>
+        {!final && <><p>The period from January 2024 is kept shut so that it stays a fair check. It can be opened once for this version. If you open it, see the result and then change the algorithm, it is no longer a fair check.</p>
           <p><label className="tick"><input type="checkbox" checked={sure} onChange={e => setSure(e.target.checked)} /> I am happy with this version and want to open the final period</label></p>
           <Btn no={!sure || busy} on={() => go('test', { period: 'final' }, 'The final test has started.')}>Open the final period</Btn></>}
         {final && <p>{a.gates.some(g => g.ok === false) ? 'It has failed at least one condition, so this version cannot be switched on. You can still watch it live, or write a better one.' : 'It has passed so far. Next, let it run live beside the app.'}</p>}
         {trial}</>)}
-      {a.status === 'shadow' && <><p>It is making forecasts beside the app since {stamp(a.shadow_from, true)}. They are saved, scored and never used for suggestions.</p>
+      {a.status === 'shadow' && <><p>It has been making forecasts beside the app since {stamp(a.shadow_from, true)}. They are saved, scored and never used for suggestions.</p>
         <p>{unmet ? `The switch opens when every condition below is met. ${unmet} of ${a.gates.length} are not met yet.` : 'Every condition is met. The choice is yours.'}</p>
         <Btn no={unmet > 0} on={() => go('activate', {}, 'It is switched on. New forecasts use it, and old ones keep the version that made them.')}>Switch it on</Btn> <Btn on={() => go('retire', {}, 'The trial has ended.')}>End the trial</Btn></>}
       {a.status === 'active' && <><p>It is making the app's own forecasts at this step. Switching it off brings back the version before it. Old forecasts keep the version that made them.</p>

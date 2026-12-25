@@ -358,3 +358,19 @@ def test_range_and_exit_conditions():
     assert all(met("volatility", r, r, r)) and False in met("volatility", r, r | {"in80_new": 0.7}, r) and False in met("volatility", r | {"range_gap_pct": 0.4, "range_t": 2.5}, r, r)
     e = {"gap_pct": 0.1, "gap_t": 2.4, "deflated": {"dsr": 0.96}, "days": 61}
     assert all(met("exit_rule", e, e, e)) and False in met("exit_rule", e, e | {"gap_t": 1}, e)
+
+
+def test_a_newly_listed_share_waits_until_it_has_everything(world, quick):
+    """Found on real prices: a share listed in January 2022 was handed over with a price but no factors, and the algorithm crashed."""
+    start = int(np.searchsorted(DAYS, np.datetime64("2022-01-19")))
+    panel = points.Panel.__new__(points.Panel)
+    panel.shares, panel.tickers = world.panel.shares, world.panel.tickers
+    panel.data = {k: {c: v[start:] if k == "US3" else v for c, v in d.items()} for k, d in world.panel.data.items()}
+    past, seen = backtest.Past(panel, load_config()), {}
+    for point, inputs in (("combiner", ["close"]), ("factor", ["close", "volatility"])):
+        run = backtest.Run(make(point, inputs=inputs), past, COSTS)
+        run._ask = lambda box, snap, ids: [seen.setdefault((point, t), []).append((snap["as_of"], x)) for t, x in snap["shares"].items()] and {t: {"1w": 1.0} for t in ids}
+        run.go("choosing")
+        new = seen[point, "US3"]
+        assert new[0][0] > "2022-02" and len(seen[point, "US4"]) > len(new) > 50
+        assert all(("factors" if point == "combiner" else "volatility") in x and x["close"] for k, v in seen.items() if k[0] == point for _, x in v)

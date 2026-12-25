@@ -24,7 +24,7 @@ WEAK = {"factor": "Prices only. Past news is not available for testing. Test eac
         "combiner": "In the past test only reversal and trend have values. The other factors are None there.",
         "probability": "The app turns the signal into a chance with a Student-t curve. Its skill is small, so chances far from 50% will score badly.",
         "news_scorer": "This cannot be tested on the past, because no free archive shows news as it was seen at the time. It must prove itself live.",
-        "exit_rule": "The app already sells at the edges of the 80% range, at the end of the timeframe, and when the signal turns negative."}
+        "exit_rule": "A share can be missing from `shares`, so look it up with `.get`. The app already sells at the edges of the 80% range, at the end of the timeframe, and when the signal turns negative."}
 
 
 def write(point: str, tried: int, latest: list[str]) -> str:
@@ -70,7 +70,7 @@ Four files in one reply, each under its own heading line, exactly like this, so 
 {json.dumps(snap, indent=1)}
 ```
 
-{"The snapshot holds stories only." if story else f'''Prices are in pence for UK shares and dollars for US shares, adjusted for splits but not dividends. `inputs` in the manifest decides what is included. Choose from: {", ".join(INPUTS)}. If you ask for open, high or low, the last row is the last finished day. If you ask for close alone, the last value is the latest price. The VIX is one day behind.'''}
+{"The snapshot holds stories only." if story else f'''Prices are in pence for UK shares and dollars for US shares, adjusted for splits but not dividends. `inputs` in the manifest decides what is included. Choose from: {", ".join(INPUTS)}. If you ask for open, high or low, the last row is the last finished day. If you ask for close alone, the last value is the latest price. The VIX is one day behind. A newly listed share appears once the app can forecast it, and may have a shorter history than you asked for.'''}
 
 ## manifest.json
 
