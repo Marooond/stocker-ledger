@@ -299,3 +299,27 @@ Same author, same five roles, still not independent.
 |---|---|---|
 | Use the 7b model in the background to check the rules? | Statistician: its lead is too small to know. Computer scientist: it doubles the parts that can fail. | Leave it off. Look again once the second set has been run through every reader. |
 | Rebuild forecasts for every price? | Banker: no use at these timeframes. | At most every few seconds. |
+
+
+# Leaving Yahoo and the UK shares, 30 December 2026
+
+## Statistician
+- The VIX was replaced by the middle share's volatility over the last 5 days. On about 114,000 past forecasts at each timeframe, walk-forward from 2018 to 2026, the differences were at most 0.05%, with a strength of about 1 or less (`research/market_input_study.py`). Using no market input at all was slightly worse at 1 day and 1 week. Evidence: good for "about as good", none for "better".
+- The live trial goes on. Each trial forecast is compared with the app's own forecast for the same share and day, so both sides changed together. UK forecasts whose timeframe had not ended get no result and do not count. The 60 days are counted from US results.
+- The studies of 51 shares were made with the old list. They have not been run again on the new one.
+
+## Investment banker
+- UK and US accounts follow different rules, so dropping the UK shares makes sector comparisons cleaner. It also leaves a portfolio in one country and one currency.
+- Nineteen US companies were added so that every sector still has six. They were picked by size and sector, not by how their shares did.
+- A company that reports no operating profit gets profit before tax and interest instead. That can include one-off gains.
+
+## Risk officer
+- Every price now depends on one free service. If it stops, prices go out of date, and the app says so and saves no forecasts.
+- Alpaca's market data page was read. Its full customer agreement was not.
+
+## Computer scientist
+| Problem | Effect | Fix |
+|---|---|---|
+| A fund's price is on another scale than the commodity it follows | The guard against wrong prices would refuse it | The guard is skipped once, when the source changes |
+| A dropped share has no new prices | Its forecasts would wait for ever | They are closed as "no closing price", with the reason |
+| Debt has no single label in filings | A missing part could look like zero debt | The label used is stored and shown, and nothing is filled in |

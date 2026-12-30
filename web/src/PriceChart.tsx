@@ -129,7 +129,26 @@ export function buildModel(d: ShareDetail): ChartModel | null {
 
 const SPANS = [['1 month', 21], ['3 months', 63], ['6 months', 126], ['1 year', 252], ['2 years', 520]] as const;
 
-export function PriceChart({ detail, compact }: { detail: ShareDetail; compact?: boolean }) {
+/** The stories behind the numbered flags. */
+export function ChartNews({ detail, pick, setPick }: { detail: ShareDetail; pick?: number | null; setPick?: (n: number | null) => void }) {
+  const m = useMemo(() => buildModel(detail), [detail]), [all, setAll] = useState(false);
+  if (!m) return <NA block reason="No price history has been downloaded for this share yet, so stories cannot be placed on it." />;
+  const shown = pick ? m.news.filter(x => x.n === pick) : all ? m.news : m.news.slice(0, 8);
+  return (
+    <section className="marker-news" aria-labelledby="cn-h">
+      <h2 id="cn-h">News on the chart</h2>
+      {m.news.length === 0 ? <p className="quiet">No stories with a date fall inside this price history.</p> : (
+        <>
+          <p className="quiet">Numbers match the flags on the price chart. Each story sits on the trading day it was published, or the next one.</p>
+          <ol>{shown.map(x => <li key={x.n}><span className="mk num" aria-label={`Flag ${x.n}`}>{x.n}</span><div><p className="meta num">{day(x.date)}</p><ul>{x.stories.map(s => <StoryLine key={s.id} s={s} />)}</ul></div></li>)}</ol>
+          {pick ? <button type="button" className="btn" onClick={() => setPick?.(null)}>Close</button> : m.news.length > 8 && <button type="button" className="btn" onClick={() => setAll(!all)}>{all ? 'Show fewer' : `Show all ${m.news.length} days with news`}</button>}
+        </>
+      )}
+    </section>
+  );
+}
+
+export function PriceChart({ detail, compact, newsAt }: { detail: ShareDetail; compact?: boolean; newsAt?: string }) {
   const { share } = detail;
   const m = useMemo(() => buildModel(detail), [detail]);
   const box = useRef<HTMLDivElement>(null), api = useRef<{ chart: IChartApi; line: ISeriesApi<'Line'>; show: (m: ChartModel) => void } | null>(null);
@@ -138,7 +157,6 @@ export function PriceChart({ detail, compact }: { detail: ShareDetail; compact?:
   const [span, setSpan] = useState<number>(63);
   const [at, setAt] = useState<string | null>(null);
   const [pick, setPick] = useState<number | null>(null);
-  const [allNews, setAllNews] = useState(false);
   const fmt = (v: number) => money(v, share.unit);
 
   useEffect(() => {
@@ -204,7 +222,6 @@ export function PriceChart({ detail, compact }: { detail: ShareDetail; compact?:
     setAt(steps[i].date);
   };
   const past = at ? m.line.find(p => p.date === at) : null, fut = at ? m.fan.find(p => p.h && p.date === at) : null;
-  const shown = pick ? m.news.filter(x => x.n === pick) : allNews ? m.news : m.news.slice(0, 4);
 
   return (
     <figure className={compact ? 'chart compact' : 'chart'}>
@@ -252,18 +269,9 @@ export function PriceChart({ detail, compact }: { detail: ShareDetail; compact?:
           </table>
         </div>
       </details>
-      {!compact && (
-        <div className="marker-news">
-          <h3>News on the chart</h3>
-          {m.news.length === 0 ? <p className="quiet">No stories with a date fall inside this price history.</p> : (
-            <>
-              <p className="quiet">Numbers match the markers. Each story sits on the trading day it was published, or the next one.</p>
-              <ol>{shown.map(x => <li key={x.n}><span className="mk num" aria-label={`Marker ${x.n}`}>{x.n}</span><div><p className="meta num">{day(x.date)}</p><ul>{x.stories.map(s => <StoryLine key={s.id} s={s} />)}</ul></div></li>)}</ol>
-              {(pick || m.news.length > 4) && <button type="button" className="btn" onClick={() => { if (pick) setPick(null); else setAllNews(!allNews); }}>{pick ? 'Show all markers' : allNews ? 'Show fewer' : `Show all ${m.news.length} markers`}</button>}
-            </>
-          )}
-        </div>
-      )}
+      {!compact && m.news.length > 0 && (pick
+        ? <ChartNews detail={detail} pick={pick} setPick={setPick} />
+        : <p className="quiet">Select a numbered flag to read its stories{newsAt && <>, or <a href={newsAt}>see them all</a></>}.</p>)}
     </figure>
   );
 }

@@ -25,7 +25,7 @@ PERIOD = {"1d": "day", "1w": "week", "1m": "month"}
 TYPE = {"sanctions_tariffs": "sanctions or tariffs", "energy_supply": "energy supply"}  # labeller name -> maths name
 NAMES = {"company_news": "Company news", "sector_news": "Sector news", "geopolitics": "Geopolitics"}
 NEWS_DAYS = 45
-RANGE_MODEL_VERSION = "ranges-2"
+RANGE_MODEL_VERSION = "ranges-3"
 trading_age = lru_cache(1 << 16)(calendars.trading_age)  # the same story is scored for many shares, and again with Claude's labels
 RANK = {"Buy": 3, "Lean buy": 2, "Lean sell": 1}
 
@@ -48,6 +48,9 @@ class Service:
         self.model, self.geo = load_config(), load_geo()
         self.shares = {s["id"]: s for s in self.cfg["shares"]["shares"]}
         self.bench = self.cfg["shares"]["benchmarks"]
+        # Shares the app used to follow: their saved forecasts and trades are kept and shown, but nothing new is made for them.
+        self.known = {s["id"]: s for s in self.cfg["shares"].get("former", [])} | self.shares
+        self.known_bench = self.cfg["shares"].get("former_benchmarks", {}) | self.bench
         self.range_model: ranges.RangeModel | None = None
         self.range_error = "it has not been trained yet"
         self.lock, self.building = threading.Lock(), threading.Lock()
@@ -107,9 +110,9 @@ class Service:
 
     def book(self, conn, now: datetime | None = None) -> portfolio.Book:
         now = now or self.now()
-        quotes = {t: q for t, s in self.shares.items() if (q := self._quote(conn, t, s["market"], now))}
+        quotes = {t: q for t, s in self.known.items() if (q := self._quote(conn, t, s["market"], now))}
         fx = conn.execute("SELECT price FROM quotes WHERE symbol=?", (self.cfg["shares"].get("macro", {}).get("sterling", {}).get("id"),)).fetchone()
-        return portfolio.Book(conn, self.shares, quotes, fx["price"] if fx else None, self.costs, now)
+        return portfolio.Book(conn, self.known, quotes, fx["price"] if fx else None, self.costs, now, set(self.shares))
 
     def model_version(self) -> str:
         return "+".join((self.model["model_version"], *([reader.VERSION] if self.rules else []), RANGE_MODEL_VERSION if self.range_model else "ewma", *self.in_use))
@@ -238,12 +241,7 @@ class Service:
         return "ok" if good else "not_labelled"
 
     def _score_accounts(self, conn, book: portfolio.Book) -> dict[str, tuple]:
-        rates = {"USD": 1.0}
-        for code, symbol in (("GBP", self.cfg["shares"].get("macro", {}).get("sterling", {}).get("id")), *(
-                (c, x["id"]) for c, x in self.cfg["shares"].get("currencies", {}).items())):
-            if r := conn.execute("SELECT price FROM quotes WHERE symbol=?", (symbol,)).fetchone():
-                rates[code] = r["price"]
-        return accounts.score_all(conn, self.shares, book.quotes, rates, book.now.date(), self.model)
+        return accounts.score_all(conn, self.shares, book.quotes, book.now.date(), self.model)
 
     # ---------- one share ----------
 
@@ -352,7 +350,8 @@ class Service:
         cost = self.costs[market]
         row = {"ticker": ticker, "name": share["name"], "market": market, "category": share["category"], "stale": True,
                **dict.fromkeys(("price", "currency", "unit", "change_pct", "price_time", "delay_label", "grade", "forecasts", "suggestion",
-                                "price_reason", "forecast_reason", "source"))}
+                                "price_reason", "forecast_reason", "source")),
+               "spark": list(self._prices(conn, ticker, "close").values())[-30:]}
         own, mkt = self._prices(conn, ticker), self._prices(conn, bench)
         mine = [s if not s["scored"] or ticker in s["affects"] else s | {"direction": None, "scored": False, "unscored_reason": "This headline was not judged to be about this share, so at most it counts as sector news"}
                 for s in stories if ticker in s["tickers"]]
@@ -610,11 +609,14 @@ class Service:
         return {"at": at, "stories": conn.execute("SELECT COUNT(DISTINCT cluster_id) FROM stories WHERE seen_at > ?", (at,)).fetchone()[0], "scored": n, "inside": inside,
                 "shares": sorted(rows, key=lambda r: -abs(r["change_pct"]))}
 
+    def _price_key(self) -> bool:
+        """Without both parts of the Alpaca key there are no new prices."""
+        return all(self.cfg["env"].get(k) for k in self.cfg["sources"]["sources"]["alpaca"]["needs_env"])
+
     def _live_status(self, conn, pages: dict) -> dict:
         st = {r["source"]: r["last_ok_at"] for r in conn.execute("SELECT source, last_ok_at FROM source_status")}
-        fast = bool(st.get("alpaca"))  # the free live US service has answered
         return {"prices_at": max((p["share"]["price_time"] for p in pages.values() if p["share"]["price_time"]), default=None), "news_at": max((st[k] for k in self.sources if st.get(k)), default=None),
-                "unread": sum(1 for s in self.waiting), "reader": "rules" if self.rules else "ai", "fast_us": fast, "models": bool(self.range_model), "models_why": None if self.range_model else self.range_error}
+                "unread": sum(1 for s in self.waiting), "reader": "rules" if self.rules else "ai", "price_key": self._price_key(), "models": bool(self.range_model), "models_why": None if self.range_model else self.range_error}
 
     def methods_page(self, conn) -> dict:
         tests, live = methods.study(), methods.live(conn)
@@ -644,8 +646,8 @@ class Service:
     def _rebuild(self, conn) -> None:
         now = self.now().replace(microsecond=0)
         self.load_settings(conn)
-        if (n := results.settle_due(conn, self.shares, self.bench, now)) or not self.version:
-            self.record = results.track_record(results.log_rows(conn, self.shares), *self._skill())
+        if (n := results.settle_due(conn, self.known, self.known_bench, now, set(self.shares))) or not self.version:
+            self.record = results.track_record(results.log_rows(conn, self.known), *self._skill())
             if n:
                 with conn:
                     portfolio.alert(conn, f"scored:{db.to_iso(now)}", "scored", f"{n} saved forecast{'s have' if n > 1 else ' has'} been checked against what happened.", now)
@@ -696,7 +698,7 @@ class Service:
     def _act(self, conn, book: portfolio.Book, pages: dict, stories: list[dict], now: datetime) -> None:
         """Apply the exit rules, follow Buy labels if that is switched on, and raise alerts."""
         for t, p in list(book.held.items()):
-            if t in book.pending:
+            if t in book.pending or t not in pages:
                 continue
             page = pages[t]
             plan = (page["plan"] or {}).get(p["horizon"])
@@ -735,7 +737,7 @@ class Service:
         self.load_settings(conn)
         page = self.book(conn, now).page()
         fx = self.cfg["shares"].get("macro", {}).get("sterling", {}).get("id", "")
-        return page | {"history": portfolio.history(conn, self.shares, self.bench, fx, self.costs, now), "auto_buy": self.auto_buy,
+        return page | {"history": portfolio.history(conn, self.known, self.bench, fx, self.costs, now), "auto_buy": self.auto_buy,
                        "cost_defaults": {m: suggest.round_trip_cost(m, self.model) for m in ("UK", "US")}, "now": db.to_iso(now)}
 
     def order(self, conn, action: str, ticker: str | None = None, horizon: str | None = None, amount: float | None = None, order_id: int | None = None) -> None:
@@ -754,7 +756,7 @@ class Service:
         self.rebuild(conn)
 
     def record_page(self, conn) -> dict:
-        rows = results.log_rows(conn, self.shares)
+        rows = results.log_rows(conn, self.known)
         return {"horizons": results.track_record(rows, *self._skill()), "saved": len(rows), "first": rows[0]["made_at"] if rows else None, "prior": self._skill()[0]}
 
     @staticmethod
@@ -862,9 +864,8 @@ class Service:
         self.rebuild(conn)
         conn.close()
         self.started = now
-        live = all(self.cfg["env"].get(k) for k in self.cfg["sources"]["sources"].get("alpaca", {}).get("needs_env", ["no such key"]))
         # Every source has its own worker, and so has the making of forecasts, so nothing waits for anything slower than itself.
-        jobs = [(self._price_step, 3 if live else 5, self.wakes["prices"], "prices"), (self._build_step, 1, self.fresh, "forecasts"),
+        jobs = [(self._price_step, 3, self.wakes["prices"], "prices"), (self._build_step, 1, self.fresh, "forecasts"),
                 (self._range_step, 300, self.stop, "ranges"), (self._accounts_step, 600, self.stop, "accounts"), (self._alive_step, 30, self.stop, "alive")]
         jobs += [(partial(self._news_step, k), 15 if k == "alpaca" else 10, self.wakes[k], k) for k in self.sources]
         if not self.rules:
@@ -977,7 +978,7 @@ class Service:
 
     def _accounts_step(self, conn, client) -> None:
         got = accounts.refresh_accounts(refresh._ctx(conn, client, self.cfg))
-        if got["fetched"] or got["checked"]:
+        if got["fetched"]:
             self.fresh.set()
 
     def _shape(self, *a) -> dict:

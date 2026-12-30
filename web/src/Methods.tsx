@@ -148,7 +148,7 @@ export function MethodsPage({ version }: { version: number }) {
   const q = useApi<MethodsData>('/api/methods', version), by = new Map(q.data?.methods.map(x => [x.key, x])), own = by.get(OWN);
   return (
     <>
-      <header className="page-head"><h1 tabIndex={-1}>Forecasting methods</h1><p className="sentence">Twelve ways to forecast the same share, side by side. Ten are worked out on this computer, and two use Claude through your own Claude plan. Pick one on the front page or on any share page.</p></header>
+      <header className="page-head"><h1 tabIndex={-1}>Forecasting methods</h1><p className="sentence">Twelve ways to forecast the same share, side by side. Ten are worked out on this computer, and two use Claude through your own Claude plan. Pick one under Why on any share page.</p></header>
       <div className="prose">
         <p className="notice"><strong>These are not the private models of any bank or trading firm.</strong> Firms such as JPMorgan and Jane Street do not publish what they trade with, and they have faster data and lower costs. Apart from the two that use Claude, each method here comes from public research or a document a firm chose to publish.</p>
         <p>Jane Street did once run a public forecasting contest, using data it had disguised. That shows the kind of problem it works on, but not its answers. <Ext url="https://anilkeshwani.github.io/garden/Clippings/Jane-Street-Real-Time-Market-Data-Forecasting--Kaggle">See a saved copy of the contest page</Ext></p>

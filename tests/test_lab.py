@@ -230,7 +230,7 @@ def world(tmp_path_factory):
             p *= math.exp(rnd.gauss(0.001 if s["id"][2:] in "01" else 0.0, 0.012))
             rows.append((s["id"], str(d), p, p * 1.005, p * 0.995, p))
         conn.executemany("INSERT INTO bars VALUES(?,?,?,?,?,?)", rows)
-    conn.executemany("INSERT INTO bars VALUES(?,?,?,?,?,?)", [("VIX", str(d), 20, 20, 20, 20 + i) for i, d in enumerate(DAYS)])
+    conn.executemany("INSERT INTO bars VALUES(?,?,?,?,?,?)", [("MARKET", str(d), 20, 20, 20, 20 + i) for i, d in enumerate(DAYS)])
     conn.commit()
     panel = points.Panel(conn, SHARES)
     yield backtest.Past(panel, load_config())
@@ -249,7 +249,7 @@ LUCK = "import random\n\ndef run(snapshot, settings):\n    random.seed(str(snaps
 
 
 def test_the_past_test_never_shows_the_future(world, quick):
-    a, seen = make(inputs=["dates", "open", "close", "vix", "factors", "volatility"], history_days=5), []
+    a, seen = make(inputs=["dates", "open", "close", "market_volatility", "factors", "volatility"], history_days=5), []
     run = backtest.Run(a, world, COSTS)
     run._ask = lambda box, snap, ids: seen.append(snap) or {t: {"1w": 1.0} for t in ids}
     run.go("choosing")
@@ -259,8 +259,8 @@ def test_the_past_test_never_shows_the_future(world, quick):
         us, uk = {x["dates"][-1] for t, x in s["shares"].items() if x["market"] == "US"}, {x["dates"][-1] for t, x in s["shares"].items() if x["market"] == "UK"}
         assert max(uk) == s["as_of"] and max(us) <= s["as_of"]
         kinds.add(max(us) < s["as_of"])
-        vix_day = DAYS[int(s["vix"][-1]) - 20]
-        assert vix_day < np.datetime64(s["as_of"]) and vix_day <= np.datetime64(max(us))
+        market_day = DAYS[int(s["market_volatility"][-1]) - 20]
+        assert market_day < np.datetime64(s["as_of"]) and market_day <= np.datetime64(max(us))
         for t, x in s["shares"].items():
             i = int(np.searchsorted(DAYS, np.datetime64(x["dates"][-1])))
             j = world.tickers.index(t)

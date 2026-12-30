@@ -31,6 +31,10 @@ WORDS = {"off": "Claude is switched off.", "starting": "Checking that Claude is 
          "signed_out": runner.MESSAGES["signed_out"], "api_key": runner.MESSAGES["api_key"]}
 
 
+def _sign(x: float) -> int:
+    return (x > 0) - (x < 0)
+
+
 class Desk:
     def __init__(self, svc):
         self.svc = svc
@@ -469,13 +473,13 @@ class Desk:
             out.append({"id": r["cluster_id"], "title": s["title"], "url": s["url"], "source": self.svc._source_name(s["source"]), "tickers": [x[0] for x in tickers], "at": r["labelled_at"],
                         "claude": {"direction": r["direction"], "size": size.get(r["materiality"], "none"), "reason": r["reason"]} if ok else None, "reject_reason": r["reject_reason"],
                         "rules": {"direction": r["rule_direction"], "reason": r["rule_reason"]} if rules else None,
-                        "same": (r["direction"] > 0) == (r["rule_direction"] > 0) if ok and rules else None})
+                        "same": _sign(r["direction"]) == _sign(r["rule_direction"]) if ok and rules else None})
         return out
 
     def page(self, conn) -> dict:
         now = self.svc.now()
         st = self.status(conn, now)
-        both, same = conn.execute("SELECT COUNT(*), COALESCE(SUM((c.direction > 0) = (l.direction > 0)), 0) FROM claude_labels c JOIN labels l ON l.cluster_id = c.cluster_id "
+        both, same = conn.execute("SELECT COUNT(*), COALESCE(SUM(SIGN(c.direction) = SIGN(l.direction)), 0) FROM claude_labels c JOIN labels l ON l.cluster_id = c.cluster_id "
                                   "WHERE c.status = 'ok' AND l.status = 'ok'").fetchone()
         views = conn.execute("SELECT * FROM claude_views WHERE id IN (SELECT MAX(id) FROM claude_views GROUP BY ticker) ORDER BY id DESC").fetchall()
         return {"status": {k: st[k] for k in ("state", "words", "resets_at")} | {"plan": self.about.get("plan"), "version": self.about.get("version"), "busy": next(iter(list(self.busy.values())), None)},

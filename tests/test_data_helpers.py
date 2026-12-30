@@ -8,7 +8,6 @@ from datetime import UTC, datetime, timedelta
 import httpx
 
 from stocker import calendars, db, permissions
-from stocker.adapters import yahoo
 from stocker.refresh import ROOT
 
 SHARES = json.loads((ROOT / "config" / "shares.json").read_text(encoding="utf-8"))
@@ -22,7 +21,7 @@ def make_cfg(now=NOW, only=None, env=None, tickers=None, benchmarks=False):
     if tickers is not None:
         shares["shares"] = [s for s in shares["shares"] if s["id"] in tickers]
     if not benchmarks:
-        shares["benchmarks"], shares["macro"], shares["currencies"] = {}, {}, {}
+        shares["benchmarks"], shares["macro"] = {}, {}
     if only is not None:
         for k, s in sources["sources"].items():
             s["enabled"] = k in only
@@ -39,23 +38,9 @@ def make_cfg(now=NOW, only=None, env=None, tickers=None, benchmarks=False):
 def client(handler):
     calls = []
 
-    def batch(request):
-        """A many-symbol price reply, put together from the handler's one-symbol replies."""
-        found = []
-        for sym in request.url.params["symbols"].split(","):
-            out = handler(httpx.Request("GET", yahoo.URL + sym))
-            if isinstance(out, httpx.Response):
-                if out.status_code != 200:
-                    return out
-                out = out.json()
-            if out["chart"]["result"]:
-                res = {k: v for k, v in out["chart"]["result"][0].items() if k != "events"}
-                found.append({"symbol": sym, "response": [res]})
-        return {"spark": {"result": found, "error": None}}
-
     def wrapped(request):
         calls.append(request)
-        out = batch(request) if request.url.path.endswith("/spark") else handler(request)
+        out = handler(request)
         return out if isinstance(out, httpx.Response) else httpx.Response(200, json=out)
 
     c = httpx.Client(transport=httpx.MockTransport(wrapped))
@@ -63,27 +48,33 @@ def client(handler):
     return c
 
 
-def chart(market, closes, *, currency, price=None, price_time=None, start_day=None, dividends=None, splits=None, adj=None, **meta):
-    """A reply shaped like Yahoo's. closes: {date: close or None}."""
-    zone = calendars.ZONES[market]
-    def ts(day):
-        return int(calendars.session_open_utc(market, day).timestamp())
-    days = sorted(closes)
-    last = [closes[d] for d in days if closes[d] is not None][-1]
-    pt = price_time or calendars.session_close_utc(market, days[-1])
-    events = {}
-    if dividends:
-        events["dividends"] = {str(ts(d)): {"amount": a, "date": ts(d)} for d, a in dividends.items()}
-    if splits:
-        events["splits"] = {str(ts(d)): {"date": ts(d), "numerator": n, "denominator": 1, "splitRatio": f"{n}:1"} for d, n in splits.items()}
-    res = {"meta": {"currency": currency, "instrumentType": "EQUITY", "exchangeTimezoneName": str(zone), "regularMarketTime": int(pt.timestamp()),
-                    "regularMarketPrice": price or last, "chartPreviousClose": 1.0, **meta},
-           "timestamp": [ts(d) for d in days],
-           "indicators": {"quote": [{"close": [closes[d] for d in days], "volume": [None if closes[d] is None else 100 for d in days]}],
-                          "adjclose": [{"adjclose": adj or [closes[d] for d in days]}]}}
-    if events:
-        res["events"] = events
-    return {"chart": {"result": [res], "error": None}}
+KEYS = {"ALPACA_KEY_ID": "k", "ALPACA_SECRET_KEY": "s"}
+
+
+def bars(closes, *, split=None, dividends=1.0, volume=100, per_page=10_000):
+    """Answers a request for daily bars like Alpaca does. closes: {symbol: {day: split-adjusted close}}.
+    split: {symbol: (day, ratio)}, so the unadjusted prices before that day are `ratio` times larger. dividends: what "all" multiplies by."""
+    def answer(request):
+        q, rows = request.url.params, []
+        for sym in q["symbols"].split(","):
+            for day, c in sorted(closes.get(sym, {}).items()):
+                if not q["start"] <= day <= q["end"][:10]:
+                    continue
+                k = split[sym][1] if q["adjustment"] == "raw" and split and sym in split and day < split[sym][0] else dividends if q["adjustment"] == "all" else 1
+                t = datetime.fromisoformat(day).replace(tzinfo=calendars.ZONES["US"]).astimezone(UTC)
+                rows.append((sym, {"t": t.isoformat().replace("+00:00", "Z"), "o": c * k, "h": c * k * 1.01, "l": c * k * 0.99, "c": c * k, "v": volume, "n": 1, "vw": c * k}))
+        at = int(q.get("page_token", 0))
+        out: dict = {}
+        for sym, r in rows[at:at + per_page]:
+            out.setdefault(sym, []).append(r)
+        return {"bars": out, "next_page_token": str(at + per_page) if at + per_page < len(rows) else None}
+    return answer
+
+
+def snapshot(price, when, before=None):
+    """One share in a reply about current prices. before: (day, close) of the previous trading day on IEX."""
+    out = {"latestTrade": {"t": when, "p": price}}
+    return out | ({"prevDailyBar": {"t": f"{before[0]}T05:00:00Z", "c": before[1]}} if before else {})
 
 
 def days(market, last, n):

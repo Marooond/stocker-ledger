@@ -5,13 +5,15 @@ import hashlib
 import json
 import os
 import threading
-from datetime import datetime, timedelta
+from dataclasses import dataclass
+from datetime import UTC, datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 import httpx
 
 from stocker import calendars, db, labeller, permissions
-from stocker.adapters import alpaca, edgar, feeds, gdelt, gdelt_search, x, yahoo
+from stocker.adapters import alpaca, edgar, feeds, gdelt, gdelt_search, official, x
 from stocker.adapters import text as names
 from stocker.adapters.base import Ctx, SourceBusy, SourceError, SourceOff, Story, check_on, forget, note_status
 from stocker.adapters.text import credibility, headline_tokens, same_event
@@ -23,6 +25,7 @@ NEWS = {"edgar": edgar.fetch_stories, "gdelt": gdelt.fetch_stories, "gdelt_searc
 CLUSTER_WINDOW = timedelta(hours=48)
 KEEP_NEWS_DAYS = 45
 _STORING = threading.Lock()
+HISTORY_DAYS = 730
 
 
 def read_env(path: Path) -> dict[str, str]:
@@ -63,191 +66,171 @@ def _failed(conn, e: Exception) -> dict:
 
 # ---------- prices ----------
 
-def _instruments(ctx: Ctx) -> list[tuple[str, str, str | None]]:
+@dataclass(frozen=True)
+class Bar:
+    date: str
+    close: float               # adjusted for splits
+    adj_close: float | None    # adjusted for splits and dividends
+    volume: float | None = None
+
+
+def _funds(ctx: Ctx) -> set[str]:
+    """Our ids for the commodities, which are followed through funds."""
+    return {x["id"] for x in ctx.cfg["shares"].get("macro", {}).values() if x.get("alpaca")}
+
+
+def _from_alpaca(ctx: Ctx) -> dict[str, str]:
+    """Alpaca symbol -> our id, for the shares, the market tracker and the commodity funds."""
     c = ctx.cfg["shares"]
-    return ([(s["id"], s["yahoo"], s["market"]) for s in c["shares"]]
-            + [(b["id"], b["yahoo"], m) for m, b in c.get("benchmarks", {}).items()]
-            + [(m["id"], m["yahoo"], None) for m in (*c.get("macro", {}).values(), *c.get("currencies", {}).values())])
+    return {x["alpaca"]: x["id"] for x in (*c["shares"], *c.get("benchmarks", {}).values(), *c.get("macro", {}).values()) if x.get("alpaca")}
 
 
-def _history_due(ctx: Ctx, symbol: str, market: str | None, now: datetime) -> bool:
-    row = ctx.conn.execute("SELECT MAX(fetched_at) f, MAX(date) d FROM prices_daily WHERE symbol=?", (symbol,)).fetchone()
-    if not row["f"]:
+def _history_due(ctx: Ctx, symbol: str, now: datetime) -> bool:
+    row = ctx.conn.execute("SELECT MAX(fetched_at) f, MAX(date) d, MAX(source) s FROM prices_daily WHERE symbol=?", (symbol,)).fetchone()
+    if not row["f"] or row["s"] != alpaca.KEY:
         return True
-    fetched = db.from_iso(row["f"])
-    if market is None:
-        return now - fetched >= timedelta(hours=3)
-    last = calendars.last_finished_session(market, now, yahoo.SETTLE)
-    close = calendars.session_close_utc(market, last)
-    if fetched < close + yahoo.SETTLE:
+    fetched, last = db.from_iso(row["f"]), calendars.last_finished_session("US", now, alpaca.SETTLE)
+    close = calendars.session_close_utc("US", last)
+    if fetched < close + alpaca.SETTLE:
         return True
     # The feed was slow with the last close: keep looking for a while, then accept that it is missing.
     return row["d"] < last.isoformat() and fetched < close + timedelta(hours=3) and now - fetched >= timedelta(minutes=30)
 
 
-def _quote_due(ctx: Ctx, symbol: str, market: str | None, now: datetime) -> bool:
-    row = ctx.conn.execute("SELECT price_time, fetched_at, source FROM quotes WHERE symbol=?", (symbol,)).fetchone()
-    if not row:
-        return True
-    fetched, price_time = db.from_iso(row["fetched_at"]), db.from_iso(row["price_time"])
-    if market is None:
-        return now.weekday() < 5 and now - fetched >= timedelta(minutes=15)
-    if calendars.is_open(market, now):
-        if now - fetched < timedelta(seconds=50):
-            return False  # the price is delayed by minutes anyway
-        return not (row["source"] == alpaca.KEY and now - price_time < timedelta(minutes=15))
-    close = calendars.session_close_utc(market, calendars.last_finished_session(market, now))
-    return fetched < close + yahoo.SETTLE or (price_time < close and fetched < close + timedelta(hours=3))
+def _check_scale(ctx: Ctx, symbol: str, price: float, has_split: bool) -> None:
+    """Refuse a price more than five times out: a fault in the feed, or a split the stored history does not have yet."""
+    row = ctx.conn.execute("SELECT close FROM prices_daily WHERE symbol=? ORDER BY date DESC LIMIT 1", (symbol,)).fetchone()
+    if row and not has_split and not 0.2 < price / row["close"] < 5:
+        raise SourceError(f"Price {price:g} does not fit the last close of {row['close']:g}; not stored")
 
 
-_POUNDS = {"pence": 0.01}
-
-
-def _check_scale(ctx: Ctx, symbol: str, price: float, unit: str, has_split: bool) -> None:
-    """Refuse a price about 100 times out, which is how a pence and pounds mix-up shows itself."""
-    row = ctx.conn.execute("SELECT close, unit FROM prices_daily WHERE symbol=? ORDER BY date DESC LIMIT 1", (symbol,)).fetchone()
-    if row and not has_split:
-        ratio = (price * _POUNDS.get(unit, 1)) / (row["close"] * _POUNDS.get(row["unit"], 1))
-        if not 0.2 < ratio < 5:
-            raise SourceError(f"Price {price:g} {unit} does not fit the last close of {row['close']:g} {row['unit']}; not stored")
-
-
-def _save_history(ctx: Ctx, symbol: str, c: yahoo.Chart, now: str) -> None:
-    if not c.bars:
+def _save_history(ctx: Ctx, symbol: str, bars: list[Bar], unit: str, source: str, splits: list[tuple[str, str]], rescaled: bool) -> None:
+    """`rescaled`: this series is on a different scale from the one stored, as when a fund took over from a commodity's own price."""
+    if not bars:
         raise SourceError("No finished daily prices in the reply")
-    _check_scale(ctx, symbol, c.bars[-1].close, c.unit, bool(c.splits))
+    if not rescaled:
+        _check_scale(ctx, symbol, bars[-1].close, bool(splits))
     old = ctx.conn.execute("SELECT COUNT(*) FROM prices_daily WHERE symbol=?", (symbol,)).fetchone()[0]
-    if len(c.bars) < old * 0.8:
-        raise SourceError(f"Only {len(c.bars)} daily prices came back where {old} are stored; kept the old ones")
+    if len(bars) < old * 0.8:
+        raise SourceError(f"Only {len(bars)} daily prices came back where {old} are stored; kept the old ones")
+    now = db.to_iso(ctx.now())
     with ctx.conn:  # all rows change together, because every split or dividend restates the adjusted history
-        ctx.conn.execute("DELETE FROM prices_daily WHERE symbol=?", (symbol,))
-        ctx.conn.executemany("INSERT INTO prices_daily VALUES(?,?,?,?,?,?,?,?,?)",
-                             [(symbol, b.date, b.close, b.adj_close, b.volume, c.currency, c.unit, yahoo.KEY, now) for b in c.bars])
-        ctx.conn.execute("DELETE FROM splits WHERE symbol=?", (symbol,))
-        ctx.conn.executemany("INSERT OR REPLACE INTO splits VALUES(?,?,?)", [(symbol, d, ratio) for d, ratio in c.splits])
+        for table in ("prices_daily", "splits"):
+            ctx.conn.execute(f"DELETE FROM {table} WHERE symbol=?", (symbol,))
+        ctx.conn.executemany("INSERT INTO prices_daily VALUES(?,?,?,?,?,'USD',?,?,?)",
+                             [(symbol, b.date, b.close, b.adj_close, b.volume, unit, source, now) for b in bars])
+        ctx.conn.executemany("INSERT INTO splits VALUES(?,?,?)", [(symbol, d, ratio) for d, ratio in splits])
 
 
-def _save_quote(ctx: Ctx, symbol: str, price, prev, currency, unit, price_time: datetime, source: str, label: str, now: str) -> None:
-    ctx.conn.execute(
-        "INSERT INTO quotes VALUES(?,?,?,?,?,?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET price=excluded.price, prev_close=excluded.prev_close, "
-        "currency=excluded.currency, unit=excluded.unit, price_time=excluded.price_time, source=excluded.source, delay_label=excluded.delay_label "
-        "WHERE excluded.price_time >= quotes.price_time",  # a late reply never replaces a newer price
-        (symbol, price, prev, currency, unit, db.to_iso(price_time), now, source, label))
-    ctx.conn.execute("UPDATE quotes SET fetched_at=? WHERE symbol=?", (now, symbol))
-    ctx.conn.commit()
+def _save_quote(ctx: Ctx, symbol: str, price: float, prev: float | None, unit: str, price_time: datetime, source: str, label: str) -> None:
+    now = db.to_iso(ctx.now())
+    with ctx.conn:
+        ctx.conn.execute(
+            "INSERT INTO quotes VALUES(?,?,?,'USD',?,?,?,?,?) ON CONFLICT(symbol) DO UPDATE SET price=excluded.price, prev_close=excluded.prev_close, "
+            "currency=excluded.currency, unit=excluded.unit, price_time=excluded.price_time, source=excluded.source, delay_label=excluded.delay_label "
+            "WHERE excluded.price_time >= quotes.price_time",  # a late reply never replaces a newer price
+            (symbol, price, prev, unit, db.to_iso(price_time), now, source, label))
+        ctx.conn.execute("UPDATE quotes SET fetched_at=? WHERE symbol=?", (now, symbol))
 
 
-def _restated(ctx: Ctx, symbol: str, c: yahoo.Chart) -> bool:
-    """Do recent closes disagree with the stored ones (a split, a correction or a change of unit)?"""
-    for b in c.bars:
-        row = ctx.conn.execute("SELECT close, unit FROM prices_daily WHERE symbol=? AND date=?", (symbol, b.date)).fetchone()
-        if row and (row["unit"] != c.unit or abs(row["close"] / b.close - 1) > 0.005):
-            return True
-    return False
+def _waited(ctx: Ctx, key: str, least: timedelta) -> bool:
+    """Has it been long enough since this was last tried? Notes the time if so, so a failing request is not repeated every few seconds."""
+    row = ctx.conn.execute("SELECT value FROM settings WHERE key=?", (key,)).fetchone()
+    if row and not ctx.cfg.get("force") and timedelta(0) <= ctx.now() - db.from_iso(json.loads(row[0])) < least:
+        return False
+    with ctx.conn:
+        ctx.conn.execute("INSERT OR REPLACE INTO settings VALUES(?,?)", (key, json.dumps(db.to_iso(ctx.now()))))
+    return True
 
 
-def _refresh_yahoo(ctx: Ctx, out: dict) -> None:
-    """Current prices come 20 symbols to a request. The two-year history is one request each, once a day."""
-    check_on(ctx, yahoo.KEY)
-    if not (permissions.allowed(yahoo.KEY, "store") and permissions.allowed(yahoo.KEY, "display")):
-        raise SourceOff("Permissions in config/sources.json do not allow storing and showing this source")
-    force, now = ctx.cfg.get("force", False), ctx.now()
-    history, quotes = [], []
-    for x in _instruments(ctx):
-        if _history_due(ctx, x[0], x[2], now):
-            history.append(x)
-        elif force or _quote_due(ctx, x[0], x[2], now):
-            quotes.append(x)
-    in_a_row = 0
-
-    def failed(symbol: str, e: SourceError) -> None:
-        nonlocal in_a_row
-        out["errors"].append(f"{symbol}: {e}")
-        in_a_row += 1
-        if in_a_row >= 4 and not out["quotes"]:
-            raise e
-
-    def save(symbol: str, c: yahoo.Chart, full: bool) -> None:
-        nonlocal in_a_row
-        stamp = db.to_iso(ctx.now())
-        if full:
-            _save_history(ctx, symbol, c, stamp)
-            out["history"] += 1
-            if c.missing:
-                out["missing"][symbol] = c.missing
-        out["errors"] += [f"{symbol}: {w}" for w in c.warnings]
-        if c.price is None:
-            out["errors"].append(f"{symbol}: no current price in the reply")
-        else:
-            _check_scale(ctx, symbol, c.price, c.unit, bool(c.splits))
-            _save_quote(ctx, symbol, c.price, c.prev_close, c.currency, c.unit, c.price_time, yahoo.KEY, c.delay_label, stamp)
-            out["quotes"] += 1
-        in_a_row = 0
-
-    for i in range(0, len(quotes), yahoo.BATCH):
-        part = quotes[i:i + yahoo.BATCH]
-        got = yahoo.get_quotes(ctx, [(ysym, market) for _, ysym, market in part])
-        for symbol, ysym, market in part:
-            c = got[ysym]
-            try:
-                if isinstance(c, SourceError):
-                    raise c
-                if _restated(ctx, symbol, c):
-                    history.append((symbol, ysym, market))
-                else:
-                    save(symbol, c, False)
-            except SourceError as e:
-                failed(symbol, e)
-    for symbol, ysym, market in history:
+def _refresh_history(ctx: Ctx, out: dict) -> None:
+    """Two years of daily closes for everything traded in the US, in a handful of requests, once after each close."""
+    now, funds = ctx.now(), _funds(ctx)
+    due = {sym: ours for sym, ours in _from_alpaca(ctx).items() if _history_due(ctx, ours, now)}
+    if not due or not _waited(ctx, "alpaca_history", timedelta(minutes=5)):
+        return
+    start = (now - timedelta(days=HISTORY_DAYS)).date()
+    split, full, raw = (alpaca.get_bars(ctx, list(due), start, a) for a in ("split", "all", "raw"))
+    for sym, symbol in due.items():
+        rows = split[sym]
+        bars = [Bar(d, rows[d][3], full[sym][d][3] if d in full[sym] else None, rows[d][4]) for d in sorted(rows)]
+        old = ctx.conn.execute("SELECT source FROM prices_daily WHERE symbol=? LIMIT 1", (symbol,)).fetchone()
+        changed = symbol in funds and bool(old) and old["source"] != alpaca.KEY
         try:
-            save(symbol, yahoo.get_chart(ctx, ysym, market, "2y"), True)
-        except (SourceBusy, SourceOff):
-            raise
+            _save_history(ctx, symbol, bars, "dollars", alpaca.KEY, alpaca.splits_in(raw[sym], rows), changed)
         except SourceError as e:
-            failed(symbol, e)
-    if history or quotes:
-        note_status(ctx, yahoo.KEY, ok=out["quotes"] > 0, error="; ".join(out["errors"])[:300] or None)
-    else:
-        note_status(ctx, yahoo.KEY)
+            out["errors"].append(f"{symbol}: {e}")
+            continue
+        if changed:
+            ctx.conn.execute("DELETE FROM quotes WHERE symbol=?", (symbol,))
+        close = calendars.session_close_utc("US", datetime.fromisoformat(bars[-1].date).date())
+        _save_quote(ctx, symbol, bars[-1].close, bars[-2].close if len(bars) > 1 else None, "dollars", close, alpaca.KEY, "End of day")
+        out["history"] += 1
 
 
 def _refresh_alpaca(ctx: Ctx, out: dict) -> None:
     check_on(ctx, alpaca.KEY)
-    if not calendars.is_open("US", ctx.now()):
-        return
-    for q in alpaca.get_quotes(ctx):
+    _may_keep(alpaca.KEY)
+    before = len(out["errors"])
+    _refresh_history(ctx, out)
+    is_open = calendars.is_open("US", ctx.now())
+    for q in alpaca.get_quotes(ctx) if is_open else ():
         try:
-            _check_scale(ctx, q.symbol, q.price, "dollars", False)
+            _check_scale(ctx, q.symbol, q.price, False)
         except SourceError as e:
             out["errors"].append(f"{q.symbol}: {e}")
             continue
-        prev = q.prev_close
-        if prev is None:
-            want = calendars.previous_session("US", q.price_time.astimezone(calendars.ZONES["US"]).date()).isoformat()
-            row = ctx.conn.execute("SELECT close FROM prices_daily WHERE symbol=? AND date=?", (q.symbol, want)).fetchone()
-            prev = row["close"] if row else None
-        _save_quote(ctx, q.symbol, q.price, prev, "USD", "dollars", q.price_time, alpaca.KEY, "Live (IEX only)", db.to_iso(ctx.now()))
-        out["live_quotes"] += 1
-    note_status(ctx, alpaca.KEY, ok=True)
+        want = calendars.previous_session("US", q.price_time.astimezone(calendars.ZONES["US"]).date()).isoformat()
+        row = ctx.conn.execute("SELECT close FROM prices_daily WHERE symbol=? AND date=?", (q.symbol, want)).fetchone()
+        prev = row["close"] if row else q.prev_close  # the close from every exchange, before the one from IEX alone
+        _save_quote(ctx, q.symbol, q.price, prev, "dollars", q.price_time, alpaca.KEY, "Live (IEX only)")
+        out["quotes"] += 1
+    problems = "; ".join(out["errors"][before:])[:300] or None
+    if is_open or out["history"] or problems:
+        note_status(ctx, alpaca.KEY, ok=bool(out["quotes"] or out["history"]) or not problems, error=problems)
+
+
+def _refresh_official(ctx: Ctx, key: str, out: dict) -> None:
+    c = ctx.cfg["shares"]
+    items = [x for x in (*c.get("macro", {}).values(), *c.get("currencies", {}).values()) if x.get("official") == key]
+    check_on(ctx, key)
+    _may_keep(key)
+    if not items or not _waited(ctx, f"{key}_tried", timedelta(seconds=ctx.source(key).get("expected_interval_s", 10800))):
+        return
+    unit, hour = ("index", 20) if key == official.TREASURY else ("dollars", 14)
+    for symbol, rows in official.history(ctx, key, items).items():
+        days = sorted(rows)
+        _save_history(ctx, symbol, [Bar(d, rows[d], rows[d]) for d in days], unit, key, [], False)
+        ctx.conn.execute("DELETE FROM quotes WHERE symbol=? AND source<>?", (symbol, key))
+        when = datetime.fromisoformat(days[-1]).replace(hour=hour, tzinfo=UTC)
+        _save_quote(ctx, symbol, rows[days[-1]], rows[days[-2]] if len(days) > 1 else None, unit, min(when, ctx.now()), key, "End of day")
+        out["history"] += 1
+    note_status(ctx, key, ok=True)
+
+
+def _may_keep(key: str) -> None:
+    if not (permissions.allowed(key, "store") and permissions.allowed(key, "display")):
+        raise SourceOff("Permissions in config/sources.json do not allow storing and showing this source")
 
 
 def refresh_prices(conn, client: httpx.Client, cfg: dict | None = None) -> dict:
-    """Two years of daily closes on the first run, then whatever is due. Returns a summary."""
-    out = {"ok": True, "history": 0, "quotes": 0, "live_quotes": 0, "missing": {}, "errors": []}
+    """Share prices from Alpaca, interest rates from the US Treasury and exchange rates from the European Central Bank: whatever is due."""
+    out = {"ok": True, "history": 0, "quotes": 0, "errors": []}
     try:
         ctx = _ctx(conn, client, cfg)
-        for key, fn in ((alpaca.KEY, _refresh_alpaca), (yahoo.KEY, _refresh_yahoo)):
+        for key, fn in ((alpaca.KEY, _refresh_alpaca), (official.TREASURY, partial(_refresh_official, key=official.TREASURY)), (official.ECB, partial(_refresh_official, key=official.ECB))):
             try:
-                fn(ctx, out)
+                fn(ctx, out=out)
             except SourceOff as e:
+                conn.rollback()
                 note_status(ctx, key, error=str(e), enabled=str(e).startswith("Daily limit"))
-                out["ok"] &= key != yahoo.KEY
+                out["ok"] &= key != alpaca.KEY
             except Exception as e:
                 conn.rollback()
                 text = str(e) if isinstance(e, SourceError) else f"Unexpected problem: {type(e).__name__}"
                 note_status(ctx, key, ok=False, error=text)
                 out["errors"].append(f"{key}: {text}")
-                out["ok"] &= key != yahoo.KEY
+                out["ok"] &= key != alpaca.KEY
         return out
     except Exception as e:
         return _failed(conn, e)
@@ -377,7 +360,7 @@ def relink_stories(conn, shares: list[dict]) -> int:
 
 
 def news_sources(cfg: dict) -> list[str]:
-    return [k for k in cfg["sources"].get("sources", {}) if k != yahoo.KEY]
+    return [k for k, s in cfg["sources"].get("sources", {}).items() if s.get("kind") != "figures"]
 
 
 def refresh_news(conn, client: httpx.Client, cfg: dict | None = None, only: str | None = None) -> dict:

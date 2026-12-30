@@ -21,6 +21,8 @@ CREATE TABLE IF NOT EXISTS splits(symbol TEXT NOT NULL, date TEXT NOT NULL, rati
 CREATE TABLE IF NOT EXISTS accounts(
   ticker TEXT NOT NULL, item TEXT NOT NULL, period TEXT NOT NULL CHECK(period IN ('trailing','annual','balance')), as_of TEXT NOT NULL,
   value REAL NOT NULL, currency TEXT NOT NULL CHECK(currency IN ('GBP','USD','EUR')), fetched_at TEXT NOT NULL, PRIMARY KEY(ticker, item, period, as_of));
+CREATE TABLE IF NOT EXISTS accounts_basis(
+  ticker TEXT NOT NULL, item TEXT NOT NULL, form TEXT NOT NULL, filed TEXT NOT NULL, cik TEXT NOT NULL, how TEXT NOT NULL, PRIMARY KEY(ticker, item));
 CREATE TABLE IF NOT EXISTS accounts_checks(
   ticker TEXT NOT NULL, item TEXT NOT NULL, as_of TEXT NOT NULL, ours REAL NOT NULL, official REAL NOT NULL, currency TEXT NOT NULL,
   form TEXT NOT NULL, filed TEXT NOT NULL, cik TEXT NOT NULL, ok INTEGER NOT NULL, PRIMARY KEY(ticker, item));

@@ -1,7 +1,7 @@
 """How far may a share move? The price-range model chosen by research/volatility_study.py and research/methods_study.py.
 
 Four models each predict a share's variance over the next 1, 5 or 21 trading days, and the app uses their geometric average:
-  1. Log-HAR: a straight-line model on daily, weekly, monthly and half-yearly volatility, the VIX and recent falls.
+  1. Log-HAR: a straight-line model on daily, weekly, monthly and half-yearly volatility, how rough the US market was, and recent falls.
   2. Boosted trees on the same seven inputs.
   3. GJR-GARCH, fitted to each share's own daily returns.
   4. A small neural network on the same seven inputs.
@@ -13,21 +13,23 @@ from __future__ import annotations
 import json
 import logging
 import math
-from datetime import timedelta
+from datetime import date
 from urllib.parse import quote as urlquote
 
 import numpy as np
 
 from stocker import calendars, db, permissions
-from stocker.adapters import yahoo
-from stocker.adapters.base import BROWSER_UA, SourceError, fetch, json_of
+from stocker.adapters import alpaca
+from stocker.adapters.base import SourceError, check_on
 from stocker.quant import methods
 
 log = logging.getLogger(__name__)
 H = {"1d": 1, "1w": 5, "1m": 21}
 FLOOR = 1e-6
-VIX = "VIX"
-INPUTS = ["today", "last 5 days", "last 21 days", "last 126 days", "VIX", "fall today", "average fall over 5 days"]
+FIRST_DAY = date(2016, 1, 1)  # the earliest the free plan gives
+MARKET = "MARKET"  # how rough the US market was, worked out here from the followed US shares and kept beside their prices
+MARKET_SHARES = 10  # the fewest shares it may be worked out from
+INPUTS = ["today", "last 5 days", "last 21 days", "last 126 days", "US market, last 5 days", "fall today", "average fall over 5 days"]
 SCHEMA = """CREATE TABLE IF NOT EXISTS bars(symbol TEXT NOT NULL, date TEXT NOT NULL, open REAL, high REAL, low REAL, close REAL,
   PRIMARY KEY(symbol, date)) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS bars_fetched(symbol TEXT PRIMARY KEY, last_session TEXT NOT NULL);"""
@@ -57,13 +59,26 @@ def daily_variance(o, h, l, c):
     return r, rv
 
 
-def inputs(days, r, rv, vix_days, vix_close):
-    # The VIX closes after London, so every share uses the VIX of an earlier date.
-    j = np.searchsorted(vix_days, days) - 1
-    vix = np.where(j >= 0, vix_close[np.maximum(j, 0)], np.nan)
+def inputs(days, r, rv, market_days, market_level):
+    # New York closes after London, so every share uses the US market of an earlier date.
+    j = np.searchsorted(market_days, days) - 1
+    market = np.where(j >= 0, market_level[np.maximum(j, 0)], np.nan)
     with np.errstate(invalid="ignore"):
         return np.column_stack([np.log(rv), np.log(roll(rv, 5)), np.log(roll(rv, 21)), np.log(roll(rv, 126)),
-                                np.log((vix / 100) ** 2 / 252), np.minimum(r, 0), np.minimum(roll(r, 5), 0)])
+                                np.log((market / 100) ** 2 / 252), np.minimum(r, 0), np.minimum(roll(r, 5), 0)])
+
+
+def market_level(found: list[tuple]) -> tuple[np.ndarray, np.ndarray]:
+    """(days, the middle US share's average daily variance over the last 5 days, as a yearly volatility in percent).
+
+    It replaced the VIX on 30 December 2026, because the VIX's owner does not allow it to be stored without consent. On 114,000 past
+    forecasts the ranges were as good (research/market_input_study.py). `found` is [(days, daily variance)], one for each US share."""
+    days = np.unique(np.concatenate([d for d, _ in found]))
+    grid = np.full((len(found), len(days)), np.nan)
+    for i, (d, rv) in enumerate(found):
+        grid[i, np.searchsorted(days, d)] = roll(rv, 5)
+    ok = np.isfinite(grid).sum(0) >= min(MARKET_SHARES, len(found))
+    return days[ok], 100 * np.sqrt(252 * np.nanmedian(grid[:, ok], 0))
 
 
 def outcomes(days, r, rv, m):
@@ -93,53 +108,59 @@ def fit_pair(f, y, v, m):
 
 # ---------- in the app ----------
 
-def _symbols(shares: dict) -> list[tuple[str, str, str]]:
-    return [(s["id"], s["yahoo"], s["market"]) for s in shares["shares"]] + [(VIX, "^VIX", "US")]
+def _store(conn, sym: str, bars: list[tuple], last) -> None:
+    if len(bars) < 500:
+        raise SourceError(f"only {len(bars)} days came back")
+    with conn:
+        conn.execute("DELETE FROM bars WHERE symbol=?", (sym,))
+        conn.executemany("INSERT INTO bars VALUES(?,?,?,?,?,?)", [(sym, *b) for b in bars])
+        conn.execute("INSERT OR REPLACE INTO bars_fetched VALUES(?,?)", (sym, last.isoformat()))
+
+
+def _behind(conn, sym: str, last) -> bool:
+    row = conn.execute("SELECT last_session FROM bars_fetched WHERE symbol=?", (sym,)).fetchone()
+    return not row or row["last_session"] < last.isoformat()
+
+
+def save_market(conn, shares: dict) -> None:
+    """Work out the market's roughness from the stored US shares. The Lab reads it from the same place."""
+    found = [(d[1:], daily_variance(*v)[1]) for d, v in (_bars(conn, s["id"]) for s in shares["shares"] if s["market"] == "US") if len(d) >= 500]
+    if len(found) < MARKET_SHARES:
+        return
+    days, level = market_level(found)
+    with conn:
+        conn.execute("DELETE FROM bars WHERE symbol IN (?, 'VIX')", (MARKET,))
+        conn.execute("DELETE FROM bars_fetched WHERE symbol='VIX'")
+        conn.executemany("INSERT INTO bars VALUES(?,?,?,?,?,?)", [(MARKET, str(d), *[float(x)] * 4) for d, x in zip(days, level)])
+
+
+def _bars(conn, sym: str) -> tuple[np.ndarray, np.ndarray]:
+    rows = conn.execute("SELECT date, open, high, low, close FROM bars WHERE symbol=? ORDER BY date", (sym,)).fetchall()
+    return np.array([r[0] for r in rows], "datetime64[D]"), np.array([tuple(r)[1:] for r in rows], float).T.reshape(4, -1)
 
 
 def refresh_bars(ctx) -> dict:
-    """Fetch the long history once per finished session. About 21 requests."""
+    """Fetch the long history of every share once after each close: about ten requests in all."""
     ctx.conn.executescript(SCHEMA)
     out = {"fetched": 0, "errors": []}
-    if not permissions.allowed(yahoo.KEY, "store"):
-        return out | {"errors": ["Storing Yahoo data is not allowed in config/sources.json"]}
-    for sym, ysym, market in _symbols(ctx.cfg["shares"]):
-        last = calendars.last_finished_session(market, ctx.now(), yahoo.SETTLE)
-        row = ctx.conn.execute("SELECT last_session FROM bars_fetched WHERE symbol=?", (sym,)).fetchone()
-        if row and row["last_session"] >= last.isoformat():
-            continue
+    last = calendars.last_finished_session("US", ctx.now(), alpaca.SETTLE)
+    due = {s["alpaca"]: s["id"] for s in ctx.cfg["shares"]["shares"] if _behind(ctx.conn, s["id"], last)}
+    if due and permissions.allowed(alpaca.KEY, "store"):
         try:
-            r = fetch(ctx, yahoo.KEY, yahoo.URL + urlquote(ysym, safe="^="), params={"range": "12y", "interval": "1d"},
-                      headers={"User-Agent": BROWSER_UA})
-            bars = parse_bars(json_of(r), market, last)
-            if len(bars) < 500:
-                raise SourceError(f"only {len(bars)} days came back")
-            with ctx.conn:
-                ctx.conn.execute("DELETE FROM bars WHERE symbol=?", (sym,))
-                ctx.conn.executemany("INSERT INTO bars VALUES(?,?,?,?,?,?)", [(sym, *b) for b in bars])
-                ctx.conn.execute("INSERT OR REPLACE INTO bars_fetched VALUES(?,?)", (sym, last.isoformat()))
-            out["fetched"] += 1
-        except Exception as e:  # a missing history only means the simpler model is used
-            out["errors"].append(f"{sym}: {e}")
-            if len(out["errors"]) >= 3:
-                break
+            check_on(ctx, alpaca.KEY)
+            got = alpaca.get_bars(ctx, list(due), FIRST_DAY, "split")
+        except SourceError as e:
+            got = {}
+            out["errors"].append(f"Long price history: {e}")
+        for sym, rows in got.items():
+            try:
+                _store(ctx.conn, due[sym], [(d, *v[:4]) for d, v in sorted(rows.items())], last)
+                out["fetched"] += 1
+            except SourceError as e:
+                out["errors"].append(f"{due[sym]}: {e}")
+    if out["fetched"] or not ctx.conn.execute("SELECT 1 FROM bars WHERE symbol=? LIMIT 1", (MARKET,)).fetchone():
+        save_market(ctx.conn, ctx.cfg["shares"])
     return out
-
-
-def parse_bars(data: dict, market: str, last) -> list[tuple]:
-    from datetime import UTC, datetime
-    try:
-        res = data["chart"]["result"][0]
-        q = res["indicators"]["quote"][0]
-        stamps, cols = res["timestamp"], [q[k] for k in ("open", "high", "low", "close")]
-    except (KeyError, TypeError, IndexError) as e:
-        raise SourceError("The price reply was not in the expected format") from e
-    out = {}
-    for t, *v in zip(stamps, *cols):
-        day = datetime.fromtimestamp(t, UTC).astimezone(calendars.ZONES[market]).date()
-        if day <= last and all(isinstance(x, (int, float)) and math.isfinite(x) and x > 0 for x in v) and v[1] >= v[2]:
-            out[day.isoformat()] = (day.isoformat(), *map(float, v))
-    return [out[d] for d in sorted(out)]
 
 
 PARTS = ("har", "trees", "garch", "net")
@@ -150,22 +171,17 @@ def load_panel(conn, shares: dict) -> list[dict]:
     """Every share's history, inputs and outcomes, ready for training."""
     conn.executescript(SCHEMA)
 
-    def get(sym):
-        rows = conn.execute("SELECT * FROM bars WHERE symbol=? ORDER BY date", (sym,)).fetchall()
-        return (np.array([r["date"] for r in rows], "datetime64[D]"),
-                np.array([[r[k] for r in rows] for k in ("open", "high", "low", "close")], float))
-
-    vd, v = get(VIX)
-    if not len(vd):
-        raise SourceError("The VIX history has not arrived yet")
+    md, level = _bars(conn, MARKET)
+    if not len(md):
+        raise SourceError("The US price history has not arrived yet")
     out = []
     for s in shares["shares"]:
-        d, a = get(s["id"])
+        d, a = _bars(conn, s["id"])
         if len(d) < 500:
             continue
         r, rv = daily_variance(*a)
         days = d[1:]
-        out.append({"id": s["id"], "days": days, "close": a[3][1:], "r": r, "f": inputs(days, r, rv, vd, v[3]),
+        out.append({"id": s["id"], "days": days, "close": a[3][1:], "r": r, "f": inputs(days, r, rv, md, level[3]),
                     "y": {k: outcomes(days, r, rv, m) for k, m in H.items()}})
     if len(out) < 10:
         raise SourceError(f"Only {len(out)} shares have enough price history")
@@ -220,7 +236,7 @@ class RangeModel:
         if ticker not in self.last:
             return None
         day, by = self.last[ticker]
-        finished = calendars.last_finished_session(market, now, yahoo.SETTLE)
+        finished = calendars.last_finished_session(market, now, alpaca.SETTLE)
         if day < calendars.add_sessions(market, finished, -2).isoformat():
             return None
         s = by[horizon]

@@ -10,7 +10,7 @@ use pathlib, tzdata, no POSIX-only calls. Missing data is `null` plus a reason, 
 
 ## SQLite tables (DATA creates; `db.connect(path)` returns sqlite3.Connection with Row factory, WAL, and runs schema)
 prices_daily(symbol, date 'YYYY-MM-DD' exchange-local, close REAL, adj_close REAL, volume, currency, unit, source, fetched_at, PK(symbol,date))
-  close/adj_close in the quoted unit; currency 'GBP'|'USD', unit 'pence'|'pounds'|'dollars'|'index'. symbol = our id (config/shares.json), never the Yahoo one.
+  close/adj_close in the quoted unit; currency 'GBP'|'USD', unit 'pence'|'pounds'|'dollars'|'index'. symbol = our id (config/shares.json). Everything new is in dollars; pence and pounds remain only in rows saved for the UK shares.
 quotes(symbol PK, price, prev_close, currency, unit, price_time, fetched_at, source, delay_label 'Live (IEX only)'|'Delayed'|'End of day')
 stories(id PK, source, source_story_id, url, domain, title, summary, published_at, seen_at, credibility, may_send_to_ai INT, cluster_id, kind 'news'|'filing'|'official')
 story_tickers(story_id, ticker)   story_categories(story_id, category)
@@ -65,11 +65,12 @@ GET /api/log.csv, /api/record, /api/portfolio, /api/alerts. POST /api/portfolio/
 
 ## Stage 3 additions
 
-- `config/shares.json`: 51 shares in 8 categories, at least six in each. `cik` = US filer (news filings and accounts check). `sec_accounts` = UK company that also files accounts with the SEC (accounts check only). `currencies` = extra exchange rates for accounts, not economic drivers.
-- `yahoo.get_quotes`: up to 20 symbols a request. Current prices are asked for at most once a minute. The two-year history is one request a share a day.
-- Tables `accounts` (figures), `accounts_checks` (the official figure beside ours), `accounts_status`, `splits`.
+- `config/shares.json`: `shares` (50, all US, 8 categories with at least six in each; `alpaca` = price symbol, `cik` = SEC number), `former` (UK shares no longer followed: names for the log, no new data), `former_benchmarks`, `benchmarks`, `macro` (`alpaca` = followed through a fund, `official` = `treasury` or `ecb`).
+- Prices: `alpaca.get_quotes` (one request for all shares), `alpaca.get_bars` (daily history, up to 10,000 days of data a page). Interest and exchange rates: `adapters/official.py`. A source with `"kind": "figures"` in sources.json has no news.
+- The range models' market input is stored in `bars` as `MARKET` (`ranges.market_level`). It replaced the VIX.
+- Tables `accounts` (figures), `accounts_basis` (the tags and filing behind each), `accounts_status`, `splits`. `accounts_checks` is no longer used.
 - `accounts.refresh_accounts(ctx)`: weekly, on its own thread. `accounts.score_all(...)` -> `{ticker: (FactorScore, page block)}`.
-- `/api/share/{ticker}` gains `accounts: {bank, z, reason, measures[], figures[], peers[], checks[], market_value, fetched_at, ...} | null`.
+- `/api/share/{ticker}` gains `accounts: {bank, z, reason, measures[], figures[] (each with its `filing`), peers[], from_filings, market_value, fetched_at, ...} | null`.
 - With no readable company news, every timeframe says "No view", whatever the grade.
 
 ## Forecasting methods

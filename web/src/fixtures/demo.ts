@@ -12,17 +12,17 @@ const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 const CATS = [['ai_chips', 'AI and chips'], ['pharma', 'Pharma'], ['materials', 'Materials'], ['energy', 'Energy'], ['defence', 'Defence'], ['banks', 'Banks'], ['consumer', 'Consumer'], ['utilities', 'Utilities']];
 
 // ticker, name, market, category, price, unit, today %, signals z[7] (null = missing)
-type Row = [string, string, 'UK' | 'US', string, number | null, 'pence' | 'dollars', number | null, (number | null)[]];
+type Row = [string, string, 'US', string, number | null, 'dollars', number | null, (number | null)[]];
 const ROWS: Row[] = [
   ['DEMOA', 'Acorn Pretend Chips', 'US', 'ai_chips', 111.11, 'dollars', 2.22, [1.9, 0.8, -0.6, 0.3, -0.9, 1.4, 0.55]],
   ['DEMOB', 'Bogus Silicon', 'US', 'ai_chips', 222.22, 'dollars', -1.11, [-1.2, 0.8, -0.6, 0.2, 0.5, 0.4, null]],
-  ['DEMOC', 'Cardboard Pharma', 'UK', 'pharma', 3333.3, 'pence', 0.33, [0.4, 0.2, 0, -0.1, 0.1, -0.3, null]],
-  ['DEMOD', 'Dummy Medicines', 'UK', 'pharma', 444.44, 'pence', -4.44, [-2.6, -0.4, 0, -0.1, 1.3, -0.8, null]],
-  ['DEMOE', 'Example Mining', 'UK', 'materials', 5555.5, 'pence', 1.55, [0.9, 1.1, 0.7, 1.3, -0.4, 0.9, null]],
+  ['DEMOC', 'Cardboard Pharma', 'US', 'pharma', 3333.3, 'dollars', 0.33, [0.4, 0.2, 0, -0.1, 0.1, -0.3, null]],
+  ['DEMOD', 'Dummy Medicines', 'US', 'pharma', 444.44, 'dollars', -4.44, [-2.6, -0.4, 0, -0.1, 1.3, -0.8, null]],
+  ['DEMOE', 'Example Mining', 'US', 'materials', 5555.5, 'dollars', 1.55, [0.9, 1.1, 0.7, 1.3, -0.4, 0.9, null]],
   ['DEMOF', 'Fictional Copper', 'US', 'materials', 66.66, 'dollars', 0, [0, 1.1, 0.7, 1.2, 0, 0.2, null]],
-  ['DEMOG', 'Glasshouse Energy', 'UK', 'energy', 777.77, 'pence', 0.77, [null, 0.6, 1.5, 0.9, -0.2, 0.5, null]],
-  ['DEMOH', 'Hollow Shields', 'UK', 'defence', 888.88, 'pence', 1.88, [0.7, 0.5, 2.1, 0, -0.5, 1.1, null]],
-  ['DEMOI', 'Imaginary Bank', 'UK', 'banks', null, 'pence', null, []],
+  ['DEMOG', 'Glasshouse Energy', 'US', 'energy', 777.77, 'dollars', 0.77, [null, 0.6, 1.5, 0.9, -0.2, 0.5, null]],
+  ['DEMOH', 'Hollow Shields', 'US', 'defence', 888.88, 'dollars', 1.88, [0.7, 0.5, 2.1, 0, -0.5, 1.1, null]],
+  ['DEMOI', 'Imaginary Bank', 'US', 'banks', null, 'dollars', null, []],
   ['DEMOJ', 'Joke Shop Group', 'US', 'consumer', 99.99, 'dollars', -0.99, [-0.5, -0.2, -0.3, 0.1, 0.4, -0.6, null]],
 ];
 
@@ -90,11 +90,11 @@ function forecast(r: Row, horizon: Horizon, h: number): Forecast {
 const forecasts = (r: Row) => (r[4] === null ? null : HS.map(([a, b]) => forecast(r, a, b)));
 
 function share(r: Row): ShareRow {
-  const fs = forecasts(r), cost = r[2] === 'UK' ? 0.006 : 0.004, wk = fs?.[1], stale = r[0] === 'DEMOG';
+  const spark = history(r).slice(-30).map(x => x.close), fs = forecasts(r), cost = 0.004, wk = fs?.[1], stale = r[0] === 'DEMOG';
   const label = !wk || stale ? 'No view' : wk.S >= 0.5 ? (wk.alpha > cost ? 'Buy' : 'Lean buy') : wk.S <= -0.5 ? 'Lean sell' : 'No clear edge';
   return {
-    ticker: r[0], name: r[1], market: r[2], category: r[3], price: r[4], currency: r[2] === 'UK' ? 'GBP' : 'USD', unit: r[5], change_pct: r[6],
-    price_time: r[4] === null ? null : stale ? iso(24 * 5) : iso(0.3), delay_label: r[4] === null ? null : r[2] === 'US' ? 'Live (IEX only)' : 'Delayed', stale, grade: r[4] === null ? 'D' : 'B',
+    spark, ticker: r[0], name: r[1], market: r[2], category: r[3], price: r[4], currency: 'USD', unit: r[5], change_pct: r[6],
+    price_time: r[4] === null ? null : stale ? iso(24 * 5) : iso(0.3), delay_label: r[4] === null ? null : 'Live (IEX only)', stale, grade: r[4] === null ? 'D' : 'B',
     price_reason: r[4] === null ? 'The demo price source sent nothing.' : null, forecast_reason: r[4] === null ? 'No price to start from.' : null, source: r[4] === null ? null : 'a made-up source',
     forecasts: fs && Object.fromEntries(fs.map(f => [f.horizon, { p_up: f.p_up, range80: f.ranges['80'], mid: f.mid }])) as ShareRow['forecasts'],
     by_method: fs ? Object.fromEntries(METHODS.filter(m => m.key !== OWN).map(m => [m.key, Object.fromEntries(fs.flatMap(f => { const v = f.by_method![m.key]; return v ? [[f.horizon, { p_up: v.p_up, range80: v.ranges['80'], mid: v.mid }]] : []; }))])) : undefined,
@@ -118,14 +118,13 @@ function history(r: Row) {
 
 const GROUP = ['Acorn Pretend Chips', 'Bogus Silicon', 'Clockwork Circuits', 'Daydream Devices', 'Everso Electric', 'Fairground Phones'];
 const ACCOUNTS: Accounts = {
-  bank: false, z: 0.55, reason: null, fetched_at: iso(30), market_value: 111.1e9, market_value_currency: 'USD', files_in_us: true,
+  bank: false, z: 0.55, reason: null, fetched_at: iso(30), market_value: 111.1e9, market_value_currency: 'USD', from_filings: true,
   measures: [
     { key: 'profit', name: 'Profitability', title: 'Operating profit as a share of assets', value: 0.222, z: 0.67, rank: 5, of: 6, reason: null, higher_is_better: true },
     { key: 'debt', name: 'Debt', title: 'Debt left after cash, as a share of assets', value: -0.055, z: 1.38, rank: 6, of: 6, reason: null, higher_is_better: false },
     { key: 'price', name: 'Price', title: 'Operating profit as a share of the full price, debts included', value: 0.033, z: -0.4, rank: 2.5, of: 6, reason: null, higher_is_better: true }],
-  figures: [{ key: 'revenue', value: 11.1e9, as_of: '2026-09-30', currency: 'USD' }, { key: 'operating_profit', value: 4.44e9, as_of: '2026-09-30', currency: 'USD' }, { key: 'total_assets', value: 20e9, as_of: '2026-09-30', currency: 'USD' }],
+  figures: [{ key: 'revenue', value: 11.1e9, as_of: '2026-09-30', currency: 'USD', filing: { form: '10-Q', filed: '2026-10-28', how: 'Made up for the demo', url: 'https://example.com/demo/filing' } }, { key: 'operating_profit', value: 4.44e9, as_of: '2026-09-30', currency: 'USD', filing: { form: '10-Q', filed: '2026-10-28', how: 'Made up for the demo', url: 'https://example.com/demo/filing' } }, { key: 'total_assets', value: 20e9, as_of: '2026-09-30', currency: 'USD', filing: { form: '10-Q', filed: '2026-10-28', how: 'Made up for the demo', url: 'https://example.com/demo/filing' } }],
   peers: GROUP.map((name, i) => ({ ticker: `DEMO${'ABUVWX'[i]}`, name, values: { profit: [0.222, 0.111, 0.055, 0.166, 0.088, 0.333][i], debt: [-0.055, 0.111, 0.333, 0.222, 0.055, 0.166][i], price: [0.033, 0.033, 0.022, 0.044, 0.055, 0.066][i] } })),
-  checks: [{ item: 'total_assets', as_of: '2026-09-30', ours: 20e9, official: 20e9, currency: 'USD', form: '10-Q', filed: '2026-10-28', ok: true, url: 'https://example.com/demo/filing' }],
 };
 
 function detail(ticker: string): ShareDetail | null {
@@ -147,7 +146,7 @@ function detail(ticker: string): ShareDetail | null {
     would_change: fs ? [{ text: 'The next pretend results', date: dayOf(now + 12 * 864e5) }, { text: 'The end of the demo regulator\'s review', date: null }] : null,
     changed_since: fs ? ['Company news now adds more, because of one new story.', 'The price range is slightly wider, because more stories than usual were published.'] : null,
     history: hist, accounts: ticker === 'DEMOA' ? ACCOUNTS : null, moves: hist.length ? { day: [mv(7, 1, mine.filter(x => x.id === 's7')), mv(40, 1, [])], week: [mv(6, 5, mine.filter(x => x.id === 's7'))], month: [] } : null,
-    stories: STORIES.filter(x => x.tickers.includes(ticker) || used.has(x.id)), costs: { round_trip_pct: r[2] === 'UK' ? 0.6 : 0.4 },
+    stories: STORIES.filter(x => x.tickers.includes(ticker) || used.has(x.id)), costs: { round_trip_pct: 0.4 },
     plan: fs && Object.fromEntries(fs.map(f => [f.horizon, {
       label: s.suggestion!.label, reason: s.suggestion!.reason!, grade: 'B', p_beat_cost: 0.45, confidence: { level: 'Low', why: 'The demo has no track record.' },
       buy: s.suggestion!.label.endsWith('uy') ? { limit: f.price * (1 + 0.25 * f.sigma_h), valid_until: dayOf(now + 864e5) } : null,
@@ -171,10 +170,10 @@ const PORTFOLIO: PortfolioData = {
   limits: { share: 0.05, category: 0.25, loss: 0.01 }, categories: { ai_chips: 0.0444, materials: 0.0666 },
   holdings: [
     { ticker: 'DEMOA', name: 'Acorn Pretend Chips', category: 'ai_chips', horizon: '1w', placed_by: 'you', shares: 5.5, unit: 'dollars', bought_at: 100.11, bought_on: iso(50), price: 111.11, price_time: iso(0.3), stale: false, value: 444.44, weight: 0.0444, gain: 33.33, lower: 99.99, upper: 122.22, exit_by: dayOf(now + 5 * 864e5), selling: false },
-    { ticker: 'DEMOE', name: 'Example Mining', category: 'materials', horizon: '1m', placed_by: 'app', shares: 12, unit: 'pence', bought_at: 5666.6, bought_on: iso(75), price: 5555.5, price_time: iso(0.3), stale: false, value: 666.66, weight: 0.0666, gain: -11.11, lower: 5111.1, upper: 6111.1, exit_by: dayOf(now + 25 * 864e5), selling: true }],
-  orders: [{ id: 7, ticker: 'DEMOE', name: 'Example Mining', side: 'sell', horizon: '1m', placed_by: 'you', created_at: iso(0.2), amount: null, limit_price: null, valid_until: null, reason: 'Sold by you', unit: 'pence' },
-    { id: 8, ticker: 'DEMOC', name: 'Cardboard Pharma', side: 'buy', horizon: '1w', placed_by: 'you', created_at: iso(0.1), amount: 222.22, limit_price: 3366.6, valid_until: dayOf(now + 864e5), reason: 'No clear edge at 1 week', unit: 'pence' }],
-  closed: [{ ticker: 'DEMOD', name: 'Dummy Medicines', horizon: '1w', placed_by: 'you', unit: 'pence', bought_at: 466.66, bought_on: iso(300), sold_at: 444.44, sold_on: iso(170), why_bought: 'No clear edge at 1 week', why_sold: 'The price reached the lower edge of the 80% range saved at entry', costs: 2.22, gain: -22.22, gain_pct: -5.55 }],
+    { ticker: 'DEMOE', name: 'Example Mining', category: 'materials', horizon: '1m', placed_by: 'app', shares: 12, unit: 'dollars', bought_at: 5666.6, bought_on: iso(75), price: 5555.5, price_time: iso(0.3), stale: false, value: 666.66, weight: 0.0666, gain: -11.11, lower: 5111.1, upper: 6111.1, exit_by: dayOf(now + 25 * 864e5), selling: true }],
+  orders: [{ id: 7, ticker: 'DEMOE', name: 'Example Mining', side: 'sell', horizon: '1m', placed_by: 'you', created_at: iso(0.2), amount: null, limit_price: null, valid_until: null, reason: 'Sold by you', unit: 'dollars' },
+    { id: 8, ticker: 'DEMOC', name: 'Cardboard Pharma', side: 'buy', horizon: '1w', placed_by: 'you', created_at: iso(0.1), amount: 222.22, limit_price: 3366.6, valid_until: dayOf(now + 864e5), reason: 'No clear edge at 1 week', unit: 'dollars' }],
+  closed: [{ ticker: 'DEMOD', name: 'Dummy Medicines', horizon: '1w', placed_by: 'you', unit: 'dollars', bought_at: 466.66, bought_on: iso(300), sold_at: 444.44, sold_on: iso(170), why_bought: 'No clear edge at 1 week', why_sold: 'The price reached the lower edge of the 80% range saved at entry', costs: 2.22, gain: -22.22, gain_pct: -5.55 }],
   cancelled: [{ id: 3, ticker: 'DEMOB', name: 'Bogus Silicon', side: 'buy', created_at: iso(400), note: 'Not filled: no price at or below the limit arrived before the order ran out' }],
   history: Array.from({ length: 30 }, (_, i) => ({ date: dayOf(now - (30 - i) * 864e5), portfolio: 10000 + 40 * Math.sin(i / 4) + i, tracker: 9966 + 50 * Math.sin(i / 6) + i * 2 })),
 };
@@ -242,7 +241,7 @@ export function respond(path: string, method = 'GET'): unknown {
   if (method === 'POST') return { ok: true, asked: 0 };
   if (u.pathname === '/api/overview') return {
     app_name: 'The Stocker Ledger', now: iso(0), categories: CATS.map(([key, label]) => ({ key, label })), lead_ticker: 'DEMOA', offline_gap: { hours: 14 }, unseen_alerts: 2, record_warnings: [], shares: ROWS.map(share),
-    live: { prices_at: iso(0.3), news_at: iso(0.1), unread: 4, models: true, models_why: null, reader: 'rules', fast_us: false },
+    live: { prices_at: iso(0.3), news_at: iso(0.1), unread: 4, models: true, models_why: null, reader: 'rules', price_key: true },
     since: { at: iso(14), stories: 111, scored: 11, inside: 9, shares: ROWS.map(share).filter(s => s.forecasts).map(s => ({ ticker: s.ticker, name: s.name, unit: s.unit, price_then: s.price! / (1 + s.change_pct! / 100), price_now: s.price!, change_pct: s.change_pct!, p_then: 0.511, p_now: s.forecasts!['1m']!.p_up!, label_then: 'No clear edge', label_now: s.suggestion!.label })).sort((a, b) => Math.abs(b.change_pct) - Math.abs(a.change_pct)) },
     indices: [{ id: 'X1', name: 'Pretend 500 tracker', price: 555.55, change_pct: 0.44, price_time: iso(0.3), delay_label: 'Delayed', stale: false }, { id: 'X2', name: 'Pretend 100 tracker', price: 11.11, change_pct: -0.22, price_time: iso(0.3), delay_label: 'Delayed', stale: false }],
   } satisfies Overview;

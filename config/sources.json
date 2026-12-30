@@ -1,20 +1,26 @@
 {
   "_readme": "Permissions default to no: only an exact true allows something. Permission changes apply at once. The app also has a fixed list of domains (BBC, The Guardian, London Stock Exchange, Investegate and RNS mirrors) that are never sent to AI, whatever this file says.",
   "sources": {
-    "yahoo": {
-      "name": "Yahoo Finance chart data", "enabled": true,
-      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
-      "delay": "Delayed. UK end-of-day prices are final about 20 minutes after the close.",
-      "daily_limit": 6000, "expected_interval_s": 300, "min_gap_s": 0.1,
-      "terms_url": "https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html", "date_checked": "2026-12-30",
-      "note": "Unofficial and undocumented: it can change or stop without notice. Personal use only. The daily limit is our own, not a published one. Its terms were read on 2026-12-30: section 2(d) does not allow data to be collected automatically without Yahoo's permission, so this source is used at your own choice, and nothing new has been added to it. Set enabled to false to stop. UK prices arrive in pence. Yahoo's own adjusted close for London under-adjusts dividends by a factor of 100, so the app recalculates it from Yahoo's dividend list."
-    },
     "alpaca": {
-      "name": "Alpaca (IEX prices and news)", "enabled": true, "needs_env": ["ALPACA_KEY_ID", "ALPACA_SECRET_KEY"],
+      "name": "Alpaca (US prices, price history and news)", "enabled": true, "needs_env": ["ALPACA_KEY_ID", "ALPACA_SECRET_KEY"],
       "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false, "may_score_by_rules": true},
-      "delay": "Live, from the IEX exchange only", "daily_limit": 40000, "expected_interval_s": 300, "min_gap_s": 0.35,
-      "terms_url": "https://alpaca.markets/disclosures", "date_checked": "2026-12-21",
-      "note": "Stays off until both keys are in .env. A free paper only account is enough and needs an email address. Not tested against the live service. AI use: no, because permission to give its news text to an AI model has not been confirmed. Date is that of the brief's notes, not of a reading of the terms."
+      "delay": "Current prices are live, from the IEX exchange only. Daily prices cover every US exchange and arrive about 20 minutes after the close", "daily_limit": 40000, "expected_interval_s": 300, "min_gap_s": 0.35,
+      "terms_url": "https://alpaca.markets/disclosures", "date_checked": "2026-12-30",
+      "note": "The only source of share prices, so there are no new prices until both keys are in .env. A free paper only account is enough and needs an email address. Oil, copper and gold are followed through funds traded in the US. Not tested against the live service. The market data page was read on 2026-12-30 and does not rule out private use; the full customer agreement was not read. AI use: no, because permission to give its news text to an AI model has not been confirmed."
+    },
+    "treasury": {
+      "name": "US Treasury interest rates", "enabled": true, "kind": "figures",
+      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
+      "delay": "One figure for each working day, published that evening in New York", "daily_limit": 200, "expected_interval_s": 10800, "min_gap_s": 0.5,
+      "terms_url": "https://home.treasury.gov/resource-center/data-chart-center/interest-rates", "date_checked": "2026-12-30",
+      "note": "The 10-year par yield, from the US government. No terms limiting its use were found on the page."
+    },
+    "ecb": {
+      "name": "European Central Bank exchange rates", "enabled": true, "kind": "figures",
+      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
+      "delay": "One rate for each working day, at about 3 pm UK time", "daily_limit": 100, "expected_interval_s": 10800, "min_gap_s": 0.5,
+      "terms_url": "https://www.ecb.europa.eu/stats/ecb_statistics/governance_and_quality_framework/html/usage_policy.en.html", "date_checked": "2026-12-30",
+      "note": "Source: ECB statistics. Free to reuse if the source is named. The bank publishes rates against the euro, and the app divides one by another to get dollars for a pound. The rates are for information, not the ones a broker would give."
     },
     "edgar": {
       "name": "SEC EDGAR filings", "enabled": true,

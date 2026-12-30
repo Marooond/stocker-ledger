@@ -15,7 +15,7 @@ NAME, VERSION = re.compile(r"[a-z][a-z0-9]*(-[a-z0-9]+)*"), re.compile(r"(0|[1-9
 HORIZONS = ("1d", "1w", "1m")
 POINTS = {"news_scorer": "News scorer", "factor": "Factor", "volatility": "Volatility model", "combiner": "Factor combiner",
           "probability": "Probability model", "exit_rule": "Exit rule"}
-INPUTS = ("dates", "open", "high", "low", "close", "vix", "factors", "volatility")
+INPUTS = ("dates", "open", "high", "low", "close", "market_volatility", "factors", "volatility")
 HISTORY = 504
 TOP_WEIGHT = 0.5
 RESERVED = {"con", "prn", "aux", "nul", *(f"{a}{n}" for a in ("com", "lpt") for n in range(10))}  # Windows cannot make these folders

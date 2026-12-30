@@ -7,7 +7,7 @@ from stocker.lab import points
 from stocker.lab.box import MEMORY, SECONDS
 from stocker.lab.plugins import HISTORY, INPUTS, POINTS, TOP_WEIGHT
 
-SHARE = {"market": "UK or US", "sector": "energy", "dates": ["2026-12-23", "2026-12-24"], "close": [101.2, 102.9]}
+SHARE = {"market": "US", "sector": "energy", "dates": ["2026-12-23", "2026-12-24"], "close": [101.2, 102.9]}
 FACTORS = {"company_news": 0.4, "sector_news": 0.0, "geopolitics": None, "economy": -0.2, "reversal": 0.9, "trend": 1.1, "quality": -0.3}
 EXTRA = {
     "factor": {}, "volatility": {"volatility": {"1d": 0.018, "1w": 0.019, "1m": 0.02}},
@@ -41,7 +41,7 @@ def write(point: str, tried: int, latest: list[str]) -> str:
     history = "\n".join(f"- {x}" for x in latest) or "- Nothing yet."
     return f"""# Write a new algorithm for The Stocker Ledger
 
-You are writing one algorithm for a private practice app that forecasts UK and US shares over 1 day, 1 week and 1 month. No real money is used. It takes the place of one step: **{POINTS[point]}**.
+You are writing one algorithm for a private practice app that forecasts US shares over 1 day, 1 week and 1 month. No real money is used. It takes the place of one step: **{POINTS[point]}**.
 
 **My idea:** [write your idea here, or ask for the best-evidenced one that is not in the list of what has been tried]
 
@@ -70,7 +70,7 @@ Four files in one reply, each under its own heading line, exactly like this, so 
 {json.dumps(snap, indent=1)}
 ```
 
-{"The snapshot holds stories only." if story else f'''Prices are in pence for UK shares and dollars for US shares, adjusted for splits but not dividends. `inputs` in the manifest decides what is included. Choose from: {", ".join(INPUTS)}. If you ask for open, high or low, the last row is the last finished day. If you ask for close alone, the last value is the latest price. The VIX is one day behind. A newly listed share appears once the app can forecast it, and may have a shorter history than you asked for.'''}
+{"The snapshot holds stories only." if story else f'''Prices are in dollars, adjusted for splits but not dividends. `inputs` in the manifest decides what is included. Choose from: {", ".join(INPUTS)}. If you ask for open, high or low, the last row is the last finished day. If you ask for close alone, the last value is the latest price. `market_volatility` is how rough the whole market was over the last 5 days, as a yearly percentage, and is one day behind. A newly listed share appears once the app can forecast it, and may have a shorter history than you asked for.'''}
 
 ## manifest.json
 
@@ -83,7 +83,7 @@ Four files in one reply, each under its own heading line, exactly like this, so 
 ## Rules
 
 - It runs in a sealed box (Monty, a small Python). There is no internet, no files, no numpy or pandas, and no memory between runs. Use plain Python with `math`, `statistics`, `collections`, `itertools`, `functools`, `json`, `re`, `random` or `datetime`. Do not define exception classes.
-- One run must finish in {SECONDS:g} seconds and {MEMORY // 2**20} MB, for about 51 shares. Under 0.1 seconds is best, because the past test runs it about 4,500 times.
+- One run must finish in {SECONDS:g} seconds and {MEMORY // 2**20} MB, for about 50 shares. Under 0.1 seconds is best, because the past test runs it about 4,500 times.
 - Return plain numbers inside the limits. NaN, infinity or a number outside the limits counts as a failure.
 - Never look ahead: every value must use only what is in the snapshot.
 - `test_algorithm.py` starts with `from algorithm import run` and has at least three `test_` functions using plain `assert`, with small made-up data.
