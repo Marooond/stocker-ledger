@@ -1,0 +1,117 @@
+{
+ "note": "Held-out headlines were labelled by Claude before any reader was run, by the same author as the rules, so the rules' score is likely flattered. This tests reading only. It says nothing about whether news predicts prices.",
+ "results": {
+  "Company headlines, held out": {
+   "Score nothing": {
+    "n": 217,
+    "right": 174,
+    "accuracy": 0.8018433179723502,
+    "accuracy_95": [
+     0.7465437788018433,
+     0.8525345622119815
+    ],
+    "macro_f1": 0.2966751918158568,
+    "important": 43,
+    "important_right": 0,
+    "missed": 43,
+    "backwards": 0,
+    "noise": 174,
+    "noise_scored": 0,
+    "ms_median": 0.00018949998548123403,
+    "ms_95": 0.0005400000873123645
+   },
+   "Written rules": {
+    "n": 217,
+    "right": 205,
+    "accuracy": 0.9447004608294931,
+    "accuracy_95": [
+     0.9124423963133641,
+     0.9723502304147466
+    ],
+    "macro_f1": 0.8883707977955223,
+    "important": 43,
+    "important_right": 39,
+    "missed": 2,
+    "backwards": 2,
+    "noise": 174,
+    "noise_scored": 8,
+    "ms_median": 0.16316149998374385,
+    "ms_95": 0.35120999996252067
+   },
+   "Loughran-McDonald word list": {
+    "n": 217,
+    "right": 121,
+    "accuracy": 0.5576036866359447,
+    "accuracy_95": [
+     0.4930875576036866,
+     0.6221198156682027
+    ],
+    "macro_f1": 0.3667581245046034,
+    "important": 43,
+    "important_right": 13,
+    "missed": 26,
+    "backwards": 4,
+    "noise": 174,
+    "noise_scored": 66,
+    "ms_median": 0.08876049997752489,
+    "ms_95": 0.15140899995458312
+   }
+  },
+  "Industry and world headlines, held out": {
+   "Score nothing": {
+    "n": 74,
+    "right": 52,
+    "accuracy": 0.7027027027027027,
+    "accuracy_95": [
+     0.5945945945945946,
+     0.8108108108108109
+    ],
+    "macro_f1": 0.2751322751322751,
+    "important": 22,
+    "important_right": 0,
+    "missed": 22,
+    "backwards": 0,
+    "noise": 52,
+    "noise_scored": 0,
+    "ms_median": 0.0003200000264769187,
+    "ms_95": 0.0008350000371137867
+   },
+   "Written rules": {
+    "n": 74,
+    "right": 72,
+    "accuracy": 0.972972972972973,
+    "accuracy_95": [
+     0.9324324324324325,
+     1.0
+    ],
+    "macro_f1": 0.975071225071225,
+    "important": 22,
+    "important_right": 21,
+    "missed": 1,
+    "backwards": 0,
+    "noise": 52,
+    "noise_scored": 1,
+    "ms_median": 0.03623299994615081,
+    "ms_95": 0.06449500006056041
+   },
+   "Loughran-McDonald word list": {
+    "n": 74,
+    "right": 51,
+    "accuracy": 0.6891891891891891,
+    "accuracy_95": [
+     0.581081081081081,
+     0.7837837837837838
+    ],
+    "macro_f1": 0.5546046783160185,
+    "important": 22,
+    "important_right": 13,
+    "missed": 7,
+    "backwards": 2,
+    "noise": 52,
+    "noise_scored": 14,
+    "ms_median": 0.0909809999711797,
+    "ms_95": 0.13411200006885338
+   }
+  }
+ }
+}
