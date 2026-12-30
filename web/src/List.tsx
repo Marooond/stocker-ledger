@@ -3,7 +3,7 @@ import type { Horizon, Overview, ShareRow } from './types';
 import type { Loaded } from './api';
 import { chance, HORIZONS, HORIZON_LABEL, isNum, money, plain, signedPct, stamp, toSecond } from './format';
 import { Change, ErrorBox, Loading, NA, Term, usePersist } from './ui';
-import { find, labelNote, labelWord, rangePct, SIGNALS, toggleWatch, watch } from './lib';
+import { find, labelNote, labelWord, rangePct, SIGNALS, sym, toggleWatch, watch } from './lib';
 import { go, type Route } from './route';
 
 export function PriceNote({ s }: { s: ShareRow }) {
@@ -75,7 +75,7 @@ export function ShareTable({ rows, h, cats, label, sort, onSort }: { rows: Share
       <tbody role="rowgroup">{rows.map(s => (
         <tr role="row" key={s.ticker}>
           <td role="cell" className="c-star"><Star s={s} /></td>
-          <th role="rowheader" scope="row" className="c-name"><a href={go({ page: 'share', ticker: s.ticker })}>{s.name}</a><span className="meta">{s.ticker}{cats.get(s.category) ? `, ${cats.get(s.category)}` : ''}</span></th>
+          <th role="rowheader" scope="row" className="c-name"><a href={go({ page: 'share', ticker: s.ticker })}>{s.name}</a><span className="meta">{sym(s.ticker)}{cats.get(s.category) ? `, ${cats.get(s.category)}` : ''}</span></th>
           <td role="cell" className="c-spark"><Spark v={s.spark} /></td>
           <td role="cell" className="c-price">{isNum(s.price) ? <span key={s.price} className={s.moved ? 'num flash' : 'num'}>{money(s.price, s.unit)}</span> : <NA reason={s.price_reason ?? 'No price received.'} />}{s.stale && isNum(s.price) && <span className="stale">Stale</span>}</td>
           <td role="cell" className="c-today">{isNum(s.price) ? <Change v={s.change_pct} /> : null}</td>

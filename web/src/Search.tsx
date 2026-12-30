@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import type { ShareRow } from './types';
 import { isNum, money } from './format';
 import { Change } from './ui';
-import { find, recent, watch } from './lib';
+import { find, recent, sym, watch } from './lib';
 import { go, type Page } from './route';
 
 export const PLACES: { page: Page; title: string; line: string }[] = [
@@ -27,7 +27,7 @@ export function Search({ shares, open, close }: { shares: ShareRow[]; open: bool
     if (!open && d.open) d.close();
   }, [open]);
   const hits = useMemo<Hit[]>(() => {
-    const by = new Map(shares.map(s => [s.ticker, s])), hit = (s: ShareRow): Hit => ({ key: s.ticker, href: go({ page: 'share', ticker: s.ticker }), share: s, title: s.name, line: `${s.ticker}, ${s.market}` });
+    const by = new Map(shares.map(s => [s.ticker, s])), hit = (s: ShareRow): Hit => ({ key: s.ticker, href: go({ page: 'share', ticker: s.ticker }), share: s, title: s.name, line: `${sym(s.ticker)}, ${s.market}` });
     if (!text.trim()) return [...new Set([...seen, ...mine])].flatMap(t => by.get(t) ?? []).slice(0, 8).map(hit);
     const q = text.trim().toLowerCase();
     return [...find(shares, text).slice(0, 8).map(hit), ...PLACES.filter(p => p.title.toLowerCase().includes(q)).map(p => ({ key: p.page, href: go({ page: p.page }), title: p.title, line: p.line }))];

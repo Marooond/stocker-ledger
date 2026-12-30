@@ -63,11 +63,14 @@ export function rangePct(s: ShareRow, h: Horizon): [number, number] | null {
 }
 
 /** Shares that match what was typed, best first: ticker, start of a name, start of a word, anywhere. */
+/** Two US tickers are also used in London, so the app stores them as BA.US and TSCO.US. People know them as BA and TSCO. */
+export const sym = (ticker: string) => ticker.replace(/\.US$/, '');
+
 export function find(shares: ShareRow[], text: string): ShareRow[] {
   const q = text.trim().toLowerCase();
   if (!q) return shares;
   const rank = (s: ShareRow) => {
-    const t = s.ticker.toLowerCase(), n = s.name.toLowerCase();
+    const t = sym(s.ticker).toLowerCase(), n = s.name.toLowerCase();
     return t === q ? 0 : n.startsWith(q) ? 1 : t.startsWith(q) ? 2 : n.split(/[^a-z0-9]+/).some(w => w.startsWith(q)) ? 3 : n.includes(q) || (q.length > 1 && t.includes(q)) ? 4 : 9;
   };
   return shares.map(s => [rank(s), s] as const).filter(x => x[0] < 9).sort((a, b) => a[0] - b[0] || a[1].name.localeCompare(b[1].name)).map(x => x[1]);

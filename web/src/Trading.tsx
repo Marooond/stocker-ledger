@@ -4,7 +4,7 @@ import { DEMO, send, useApi } from './api';
 import { chance, day, HORIZONS, HORIZON_LABEL, isNum, money, plain, pounds, signedPct, stamp } from './format';
 import { ErrorBox, Loading, NA, Outdated, Term } from './ui';
 import { BLUE } from './PriceChart';
-import { reword } from './lib';
+import { reword, sym } from './lib';
 import { go } from './route';
 
 export const Head = ({ title, children }: { title: string; children: ReactNode }) => <header className="page-head"><h1 tabIndex={-1}>{title}</h1><p className="sentence">{children}</p></header>;
@@ -259,7 +259,7 @@ export function AlertsPage({ version }: { version: number }) {
           {q.data.unseen > 0 && <p><button type="button" className="btn" disabled={busy} onClick={() => run('/api/alerts/seen', {}, 'All alerts marked as seen.')}>Mark all as seen</button></p>}
           {note}
           {!q.data.alerts.length ? <p>No alerts yet.</p> : <ul className="alerts">{q.data.alerts.map(a => (
-            <li key={a.id} className={a.seen ? '' : 'new'}><p className="kicker">{!a.seen && <strong>New. </strong>}{KIND[a.kind] ?? a.kind}, {stamp(a.created_at)}</p><p>{reword(a.text)} {a.ticker && <a href={go({ page: 'share', ticker: a.ticker })}>Open {a.ticker}</a>}</p></li>))}</ul>}
+            <li key={a.id} className={a.seen ? '' : 'new'}><p className="kicker">{!a.seen && <strong>New. </strong>}{KIND[a.kind] ?? a.kind}, {stamp(a.created_at)}</p><p>{reword(a.text)} {a.ticker && <a href={go({ page: 'share', ticker: a.ticker })}>Open {sym(a.ticker)}</a>}</p></li>))}</ul>}
         </>
       )}
     </>

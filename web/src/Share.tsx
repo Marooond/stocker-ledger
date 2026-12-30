@@ -10,7 +10,7 @@ import { TradeBox, useMedia } from './Trading';
 import { AccountsBlock } from './Accounts';
 import { Waterfall } from './Waterfall';
 import { PriceNote, Star, Timeframe, useTimeframe } from './List';
-import { buyNeeds, driftOnly, labelNote, labelWord, outcomes, reword, visited } from './lib';
+import { buyNeeds, driftOnly, labelNote, labelWord, outcomes, reword, sym, visited } from './lib';
 import { go, type ShareTab } from './route';
 
 const Sec = ({ title, children, id, className = '' }: { title: ReactNode; children: ReactNode; id: string; className?: string }) =>
@@ -218,7 +218,7 @@ export function SharePage({ ticker, tab, version, ov, quote }: { ticker: string;
       <Outdated error={q.error} at={q.at} />
       <header className="share-head">
         <div>
-          <p className="kicker"><a href={go({ page: 'shares', cat: s.category })}>{cat ?? s.category}</a>, {s.market}, {s.ticker}</p>
+          <p className="kicker"><a href={go({ page: 'shares', cat: s.category })}>{cat ?? s.category}</a>, {s.market}, {sym(s.ticker)}</p>
           <h1 tabIndex={-1}>{s.name}</h1>
           <p className="price-line">{isNum(s.price) ? <><span key={s.price} className={`big num${s.moved ? ' flash' : ''}`}>{money(s.price, s.unit)}</span> <Change v={s.change_pct} /> <span className="meta">today</span></> : <NA reason={s.price_reason ?? 'No price received.'} />}</p>
           <PriceNote s={s} />
