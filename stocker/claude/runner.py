@@ -51,9 +51,9 @@ class NotReady(ClaudeError):
 
 
 class LimitReached(ClaudeError):
-    def __init__(self, resets_at: datetime | None = None, paid: bool = False):
+    def __init__(self, resets_at: datetime | None = None, paid: bool = False, limit: dict | None = None):
         super().__init__("Your plan's limit is used up and Claude has moved to paid extra usage, so the app stopped." if paid else "Your Claude plan has reached its usage limit.")
-        self.resets_at, self.paid = resets_at, paid
+        self.resets_at, self.paid, self.limit = resets_at, paid, limit
 
 
 @dataclass(frozen=True)
@@ -197,7 +197,7 @@ def _clean(text: str) -> str:
 
 def _known_error(text: str, limit: dict | None) -> ClaudeError | None:
     if _LIMIT.search(text):
-        return LimitReached(_resets(text, datetime.now(UTC)) or (limit or {}).get("resets_at"))
+        return LimitReached(_resets(text, datetime.now(UTC)) or (limit or {}).get("resets_at"), limit=limit)
     state = "api_key" if _KEY.search(text) else "signed_out" if _SIGNED_OUT.search(text) else None
     return NotReady(state) if state else None
 
@@ -233,16 +233,16 @@ def _count(usage: dict, *keys: str) -> int | None:
     return sum(found) if found else None
 
 
-def sign_in(exe) -> dict:
+def sign_in(exe, stop=None) -> dict:
     """The version, and the plan's name where Claude Code can tell it. Raises NotReady if it is not signed in to a subscription."""
     out: list[str] = []
-    _run(exe, ["--version"], "", 20, None, out.append)
+    _run(exe, ["--version"], "", 20, stop, out.append)
     found = re.search(r"\d+\.\d+\.\d+", " ".join(out))
     ready = {"plan": "unknown", "version": found[0] if found else "unknown"}
     if not found or tuple(map(int, found[0].split("."))) < AUTH_SINCE:
         return ready
     out.clear()
-    errors = _run(exe, ["auth", "status"], "", 20, None, out.append)
+    errors = _run(exe, ["auth", "status"], "", 20, stop, out.append)
     text = "\n".join(out)
     d = _object(text[text.find("{"):text.rfind("}") + 1])
     method, provider = str(d.get("authMethod") or "").lower(), str(d.get("apiProvider") or "firstParty").lower()
@@ -272,7 +272,7 @@ def ask(exe, model: str, system: str, data: str, *, timeout: float = 90, stop=No
         elif kind == "rate_limit_event" and isinstance(info := d.get("rate_limit_info"), dict):
             limit = seen["limit"] = _limit(info)
             if limit["paid"] or limit["status"] == "rejected":
-                raise LimitReached(limit["resets_at"], limit["paid"])
+                raise LimitReached(limit["resets_at"], limit["paid"], limit)
         elif kind == "result":
             seen["result"] = d
         elif not d and not line.startswith("{"):  # plain words can be an error, and half a message cannot

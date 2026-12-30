@@ -24,11 +24,15 @@ NEWS = ("company_news", "sector_news", "geopolitics")
 READ_BATCH, VIEW_BATCH, HEADLINES, WORLD = 20, 8, 6, 3
 READ_SHARE, READ_BACKLOG, VIEW_BACKLOG = 0.6, 0.4, 0.8  # parts of the cap. Older work stops first, so new stories and questions still get an answer
 READ_DAYS, VIEW_SESSIONS, SCORED_DAYS = 3, 5, 90
-NEW, HOT, AGAIN, FILL, RECHECK, SETTLING = (timedelta(minutes=m) for m in (10, 120, 15, 10, 10, 15))
+NEW, HOT, AGAIN, FILL, RECHECK, SETTLING, OPENING = (timedelta(minutes=m) for m in (10, 120, 15, 10, 10, 15, 20))
 WORDS = {"off": "Claude is switched off.", "starting": "Checking that Claude is installed and signed in.", "limit": "Your Claude plan has reached its limit. The app waits until it resets.",
          "cap": "The app has used all the calls you allow in five hours.", "ready": "Claude is ready.",
          "missing": "Claude Code was not found on this computer. Install it, sign in once, and the app will find it.",
          "signed_out": runner.MESSAGES["signed_out"], "api_key": runner.MESSAGES["api_key"]}
+
+
+# What a stored label says about direction. "Nothing here moves the share" is a reading too, unlike an answer that failed the checks.
+READING = f"CASE WHEN c.status = 'ok' THEN c.direction WHEN c.reject_reason = '{labeller.NO_DRIVER}' THEN 0 END"
 
 
 def _sign(x: float) -> int:
@@ -42,10 +46,11 @@ class Desk:
         self.halt = threading.Event()  # set to stop the calls that are running now
         self.checking, self.on_duty, self.closed = threading.Lock(), False, False
         self.exe, self.ready, self.about, self.checked = None, "starting", {}, None  # what the last look at Claude Code found
+        self.keyed = False                     # a call was about to use an API key, although the sign-in looked fine
         self.fails: dict[str, int] = {}        # each kind of question backs off on its own
         self.retry: dict[str, datetime] = {}
         self.error = ""
-        self.state, self.auto = "starting", True  # as last worked out, for expected()
+        self.state = "starting"                # as last worked out, for expected()
         self.busy: dict[str, dict] = {}
         self.limit: dict = {}
         self.asked: set[str] = set()
@@ -55,6 +60,9 @@ class Desk:
         self.moves: dict[str, float] = {}      # share -> its news score at that moment
         self.refused: dict[str, str] = {}      # share -> why Claude's last answer was not used
         self.left: set[str] = set()            # stories Claude skipped once
+        self.attempted: set[str] = set()       # shares asked about since the start, whatever came of it
+        self.stuck: set[str] = set()           # stories and shares whose own small batch failed, so they go last
+        self.record: tuple = (None, {})
         self.can: dict[tuple, bool] = {}
         self.labels: tuple = (None, {})
         self.saves = 0
@@ -73,6 +81,8 @@ class Desk:
         return json.loads(r[0]) if r else None
 
     def change(self, conn, changes: dict) -> None:
+        if changes.get("on") and not self.settings(conn)["on"]:
+            self._unpause(conn)
         self.svc.save_settings(conn, {KEY: self.settings(conn) | changes})
         if changes.get("on") is False:
             self.halt.set()
@@ -80,7 +90,13 @@ class Desk:
             self.halt = threading.Event()  # a call still being stopped keeps the old one
         self._look_again()
 
+    def _unpause(self, conn) -> None:
+        """The user wants to try again, so the next call finds out if the limit is still there."""
+        self.svc.save_settings(conn, {PAUSE: None})
+        self.retry.clear()
+
     def _look_again(self) -> None:
+        self.keyed = False
         if self.ready != "ready":
             self.checked = None
         for e in self.wakes.values():
@@ -92,17 +108,20 @@ class Desk:
     def check(self) -> None:
         """Is Claude Code there and signed in? Looked at when the app starts, and every 10 minutes until it is."""
         with self.checking:
-            now = self.svc.now()
-            if self.ready == "ready" or self.checked and now - self.checked < RECHECK:
+            now, halt = self.svc.now(), self.halt
+            if self.ready == "ready" or self.keyed or self.checked and now - self.checked < RECHECK:
                 return
             try:
                 self.exe = runner.find(self.svc.cfg["env"])
                 if not self.exe:
                     raise runner.NotReady("missing")
-                self.about, self.ready = runner.sign_in(self.exe), "ready"
+                self.about, self.ready = runner.sign_in(self.exe, halt), "ready"
             except runner.NotReady as e:
                 self.ready = e.state
             except Exception as e:
+                if halt.is_set():
+                    self.ready, self.checked = "starting", None
+                    return
                 self.ready, self.error = "error", str(e)
             self.checked = now
 
@@ -126,8 +145,10 @@ class Desk:
             state = "ready"
         if state == "error":
             words = f"{self.error or 'Claude did not answer.'} The app will try again."
-        self.state, self.auto = state, s["auto"]
-        use |= {"plan_used": self.limit.get("used"), "plan_kind": self.limit.get("kind")}
+        self.state, limit = state, self.limit
+        if limit.get("resets_at") and limit["resets_at"] <= now:
+            limit = {}
+        use |= {"plan_used": 1.0 if state == "limit" else limit.get("used"), "plan_kind": limit.get("kind")}
         return {"state": state, "words": words or WORDS[state], "resets_at": until, "settings": s, "use": use}
 
     # ---------- the two methods ----------
@@ -136,11 +157,17 @@ class Desk:
         """Before the pages are made: which views count, and each share's news scores with Claude's labels."""
         try:
             self.views, self.news = self._views(conn, now), self._reread(conn, found, stories, now)
+            self.awaited = self._awaited(conn, now)
         except Exception:  # nothing about Claude may hold up the app's own forecast
-            self.views, self.news = {}, {}
+            self.views, self.news, self.awaited = {}, {}, set()
             log.exception("Claude's two methods could not be made this time")
-        waits = self.on_duty and self.svc.started and now - self.svc.started <= SETTLING and self.state in ("starting", "ready") and self.auto
-        self.awaited = {x["ticker"] for x in self.shares(conn, now) if x["due"]} if waits else set()
+
+    def _awaited(self, conn, now: datetime) -> set[str]:
+        """Just after a start, the shares whose first view is about to be asked for."""
+        if not (self.on_duty and self.svc.started and now - self.svc.started <= SETTLING):
+            return set()
+        st = self.status(conn, now)
+        return {x["ticker"] for x in self._due(conn, st["settings"] | {"calls": st["use"]["calls"]}, now)} - self.attempted if st["state"] in ("starting", "ready") else set()
 
     def add(self, f: dict, ticker: str) -> None:
         """The two methods beside the others, where Claude has something to go on."""
@@ -160,9 +187,13 @@ class Desk:
         if v := f["by_method"].get("claude"):
             conn.execute("INSERT INTO claude_used VALUES(?,?)", (forecast_id, v["view_id"]))
 
-    def expected(self, ticker: str) -> bool:
-        """Should an official forecast wait a little for Claude's view of this share? Only asked in the first minutes after a start."""
-        return self.on_duty and self.state in ("starting", "ready") and ticker in self.awaited
+    def expected(self, ticker: str, now: datetime) -> bool:
+        """Should an official forecast wait a little for Claude's view of this share? Only asked in the first minutes after a start.
+        Never close to the next opening, because a forecast that is not saved by then is lost."""
+        if ticker not in self.awaited or self.state not in ("starting", "ready"):
+            return False
+        market = self.svc.shares[ticker]["market"]
+        return now < calendars.session_open_utc(market, calendars.add_sessions(market, calendars.last_finished_session(market, now), 1)) - OPENING
 
     def _views(self, conn, now: datetime) -> dict[str, dict]:
         """The newest view of each share, if it was made during or after the last finished session."""
@@ -205,7 +236,7 @@ class Desk:
                 break
             old, got = s["_label"], labels.get(s["id"])
             new = old
-            if got and got["labelled_at"] <= at:
+            if got and got["labelled_at"] <= at and (got["status"] == "ok" or got["reject_reason"] == labeller.NO_DRIVER):  # a failed answer replaces nothing
                 new = got if got["status"] == "ok" else None
                 read.add(s["id"])
                 touched.update(keys(old), keys(new))
@@ -229,9 +260,10 @@ class Desk:
 
     def _sendable(self, conn, s: dict) -> bool:
         key = s["id"], s["copies"]
-        if key not in self.can:
-            self.can[key] = self._fresh(conn, s["id"]) is not None
-        return self.can[key]
+        may = self.can.get(key)  # the other threads can empty this at any moment
+        if may is None:
+            may = self.can[key] = self._fresh(conn, s["id"]) is not None
+        return may
 
     def _stories(self, conn, since: datetime) -> list[dict]:
         built, out = self.svc.built, []
@@ -247,7 +279,7 @@ class Desk:
         found = {s["id"]: s for s in self._stories(conn, now - timedelta(days=READ_DAYS))}
         done = {k for k, r in self._labels(conn, now).items() if r["labeller_version"] == prompts.VERSION}
         groups = (shortlist.Group(s["id"], s["_when"], s["credibility"], frozenset(s["tickers"]), frozenset(s["categories"])) for s in found.values())
-        return sorted((found[i] for i in shortlist.queue(groups, now) if i not in done), key=lambda s: -(bool(s["tickers"]) + s["scored"]))
+        return sorted((found[i] for i in shortlist.queue(groups, now) if i not in done), key=lambda s: (s["id"] in self.stuck, -(bool(s["tickers"]) + s["scored"])))
 
     def shares(self, conn, now: datetime) -> list[dict]:
         """Shares with news Claude may see, the most urgent first."""
@@ -264,13 +296,14 @@ class Desk:
         for t, mine in news.items():
             view, tried = self.views.get(t), self.tried.get(t)
             made = db.from_iso(view["made_at"]) if view else None
-            looked = tried if view and tried else made  # a headline that came while Claude was answering is still new
+            # A headline that came while Claude was answering is still new. A view that failed the checks would fail again, so it counts as a look.
+            looked = tried if tried and (view or t in self.refused) else made
             new = [s for s in mine if not looked or db.from_iso(s["seen_at"]) > looked]
             last = max((x for x in (made, tried) if x), default=None)
             big = max((s["_when"].timestamp() for s in new if s["scored"] and t in s["affects"]), default=0)
             score = math.fsum(self.svc.model["weights"][k]["1w"] * (found[t]["z"]["1w"][k].z or 0) for k in NEWS)
             out.append({"ticker": t, "news": mine, "asked": t in self.asked, "big": big, "score": score, "due": t in self.asked or bool(new) and (not last or now - last >= AGAIN),
-                        "rank": (t not in self.asked, -big, -abs(score - self.moves.get(t, 0)), view is not None, t)})
+                        "rank": (t in self.stuck, t not in self.asked, -big, -abs(score - self.moves.get(t, 0)), view is not None, t)})
         return sorted(out, key=lambda x: x["rank"])
 
     def _brief(self, conn, x: dict, now: datetime) -> dict:
@@ -313,40 +346,48 @@ class Desk:
         """A small batch waits a while for more to join it."""
         return kind not in self.last_call or now - self.last_call[kind] >= FILL
 
-    def _call(self, conn, s: dict, kind: str, items: int, system: str, data: str, parse, share: float = 1.0) -> dict | None:
-        """One question to Claude. None when there was no answer to use, and then the same work comes up again."""
+    def _call(self, conn, s: dict, kind: str, ids: list[str], system: str, data: str, use, share: float = 1.0) -> bool:
+        """One question to Claude. `use` checks and saves the answer. False when nothing came of it, and then the same work comes up again,
+        after a wait that grows each time, whatever went wrong."""
         now, halt = self.svc.now(), self.halt
-        call = budget.begin(conn, now, kind, MODELS[s["model"]]["id"], items, s["per_5h"], share)
+        call = budget.begin(conn, now, kind, MODELS[s["model"]]["id"], len(ids), s["per_5h"], share)
         if call is None:
-            return None
-        self.last_call[kind], self.busy[kind] = now, {"kind": kind, "items": items}
+            return False
+        self.last_call[kind], self.busy[kind] = now, {"kind": kind, "items": len(ids)}
         reply, status, error = None, "failed", None
         try:
             reply = runner.ask(self.exe, MODELS[s["model"]]["id"], system, data, timeout=90, stop=halt)
             self.limit = reply.limit or self.limit
-            got = parse(reply.text)
-            if items > 2 and all(isinstance(x, labeller.Rejected) and str(x) == "Not valid JSON" for x in got.values()):
-                raise runner.ClaudeError("Claude's answer could not be read.")
+            try:
+                use(reply.text)
+            except prompts.Unreadable as e:
+                raise runner.ClaudeError("Claude's answer could not be read.") from e
             status, self.fails[kind] = "ok", 0
-            return got
+            self.stuck.difference_update(ids)
+            return True
         except runner.LimitReached as e:
             now, status, error = self.svc.now(), "limit", str(e)
             until = max(e.resets_at, now + timedelta(minutes=1)) if e.resets_at else now + timedelta(minutes=30)
+            self.limit, self.retry[kind] = e.limit or self.limit, until  # kept here first, in case it cannot be stored
             self.svc.save_settings(conn, {PAUSE: {"until": db.to_iso(until, round_up=True), "paid": e.paid}})
         except runner.NotReady as e:
-            self.ready, self.checked, error = e.state, self.svc.now(), str(e)
+            self.ready, self.keyed, self.checked, error = e.state, e.state == "api_key", self.svc.now(), str(e)
         except Exception as e:
-            error = str(e) or type(e).__name__
+            error = (str(e) or type(e).__name__).encode("ascii", "replace").decode()
             if not halt.is_set():
                 n = self.fails[kind] = self.fails.get(kind, 0) + 1
                 self.error = error if isinstance(e, runner.ClaudeError) else "Claude's answer could not be used."
-                self.last_call.pop(kind)  # the next try has waited long enough
+                self.last_call.pop(kind, None)  # the next try has waited long enough
+                if len(ids) <= 2:
+                    self.stuck.update(ids)
                 self.retry[kind] = self.svc.now() + timedelta(minutes=min(30, 2 ** min(n - 1, 5)))
                 log.warning("Claude: %s", error)
         finally:
             self.busy.pop(kind, None)
+            if kind == "view":
+                self.attempted.update(ids)
             budget.finish(conn, call, reply, status, error)
-        return None
+        return False
 
     def read_step(self, conn, client=None) -> None:
         self.wakes["read"].clear()
@@ -369,13 +410,11 @@ class Desk:
         if not items:
             return
         c = self.svc.cfg["shares"]["categories"]
-        got = self._call(conn, s, "read", len(items), prompts.READ_SYSTEM, prompts.read_data(items, {t: x["name"] for t, x in self.svc.shares.items()}, c),
-                         lambda text: prompts.parse_read(text, items, set(self.svc.shares), c), READ_SHARE if new or self.read_now else READ_BACKLOG)
-        if got is None:
-            return
-        self.read_now = False
-        self._save_labels(conn, got, MODELS[s["model"]]["id"])
-        self.svc.fresh.set()
+        model = MODELS[s["model"]]["id"]
+        if self._call(conn, s, "read", [i["id"] for i in items], prompts.READ_SYSTEM, prompts.read_data(items, {t: x["name"] for t, x in self.svc.shares.items()}, c),
+                      lambda text: self._save_labels(conn, prompts.parse_read(text, items, set(self.svc.shares), c), model), READ_SHARE if new or self.read_now else READ_BACKLOG):
+            self.read_now = False
+            self.svc.fresh.set()
 
     def _tickers(self, conn, story: str) -> list[str]:
         return [r[0] for r in conn.execute("SELECT ticker FROM story_tickers WHERE story_id=? ORDER BY ticker", (story,)) if r[0] in self.svc.shares]
@@ -394,46 +433,55 @@ class Desk:
                     d.get("reason"), d.get("evidence_quote"), prompts.VERSION, at, "rejected" if why else "ok", why, model))
         self.saves += 1
 
+    def _due(self, conn, s: dict, now: datetime) -> list[dict]:
+        """The shares to ask about now, most urgent first. Empty while a small batch waits for more. `s` is the settings with the calls used."""
+        due = [x for x in self.shares(conn, now) if x["due"] and (s["auto"] or x["asked"])]
+        urgent = [x for x in due if x["asked"] or now.timestamp() - x["big"] <= HOT.total_seconds()]
+        settling = self.svc.started and now - self.svc.started <= SETTLING  # official forecasts may be waiting
+        if s["calls"] >= VIEW_BACKLOG * s["per_5h"]:
+            return urgent[:VIEW_BATCH * max(0, s["per_5h"] - s["calls"])]
+        return due if urgent or settling or len(due) >= VIEW_BATCH or self._waited("view", now) else []
+
     def view_step(self, conn, client=None) -> None:
         self.wakes["view"].clear()
         now = self.svc.now()
         s = self._open(conn, "view", now)
         if not s or not (s["auto"] or self.asked):
             return
-        due = [x for x in self.shares(conn, now) if x["due"] and (s["auto"] or x["asked"])]
-        urgent = bool(due) and (due[0]["asked"] or now.timestamp() - due[0]["big"] <= HOT.total_seconds())
-        settling = self.svc.started and now - self.svc.started <= SETTLING  # official forecasts may be waiting
-        if not due or not urgent and (s["calls"] >= VIEW_BACKLOG * s["per_5h"] or len(due) < VIEW_BATCH and not settling and not self._waited("view", now)):
+        due = self._due(conn, s, now)
+        if not due:
             return
         world = self._world(conn, now)
         pairs = [(x, b) for x in due[:max(1, VIEW_BATCH >> min(self.fails.get("view", 0), 3))] if (b := self._brief(conn, x, now))["news"]]
         if not pairs:
             self.can.clear()
             return
-        briefs = [b for _, b in pairs]
-        got = self._call(conn, s, "view", len(briefs), prompts.VIEW_SYSTEM, prompts.view_data(briefs, world), lambda text: prompts.parse_views(text, briefs, world))
-        if got is None:
-            return
-        at, model = db.to_iso(self.svc.now(), round_up=True), MODELS[s["model"]]["id"]
-        with conn:
+        briefs, model = [b for _, b in pairs], MODELS[s["model"]]["id"]
+
+        def use(text):
+            got, at = prompts.parse_views(text, briefs, world), db.to_iso(self.svc.now(), round_up=True)
+            with conn:
+                conn.executemany("INSERT INTO claude_views(ticker,made_at,model,prompt,views,why,against,story_ids) VALUES(?,?,?,?,?,?,?,?)",
+                                 [(t, at, model, prompts.VERSION, json.dumps(v["views"]), v["why"], v["against"], json.dumps(v["story_ids"]))
+                                  for t, v in got.items() if not isinstance(v, labeller.Rejected)])
             for x, b in pairs:
                 t, v = b["ticker"], got[b["ticker"]]
                 self.tried[t], self.moves[t] = now, x["score"]
                 self.asked.discard(t)
+                self.refused.pop(t, None)
                 if isinstance(v, labeller.Rejected):
                     self.refused[t] = str(v)
-                    continue
-                self.refused.pop(t, None)
-                conn.execute("INSERT INTO claude_views(ticker,made_at,model,prompt,views,why,against,story_ids) VALUES(?,?,?,?,?,?,?,?)",
-                             (t, at, model, prompts.VERSION, json.dumps(v["views"]), v["why"], v["against"], json.dumps(v["story_ids"])))
-        self.svc.fresh.set()
+        if self._call(conn, s, "view", [b["ticker"] for b in briefs], prompts.VIEW_SYSTEM, prompts.view_data(briefs, world), use):
+            self.svc.fresh.set()
 
     # ---------- the screens ----------
 
     def ask(self, conn, ticker: str | None = None) -> int:
         """The reader pressed Ask Claude. Skips the 15 minutes between two views of a share, never the cap. Returns how many shares were asked about."""
         now = self.svc.now()
-        st = self.status(conn, now)
+        if (st := self.status(conn, now))["state"] == "limit":
+            self._unpause(conn)
+            st = self.status(conn, now)
         if st["state"] != "ready":
             self._look_again()
             raise Refused(st["words"])
@@ -463,30 +511,38 @@ class Desk:
         """What Claude said about each headline beside what the app's own reader said."""
         size, out = {v: k for k, v in labeller.SIZE.items()}, []
         only = "WHERE c.cluster_id IN (SELECT s.cluster_id FROM stories s JOIN story_tickers x ON x.story_id = s.id WHERE x.ticker = ?)" if ticker else ""
-        for r in conn.execute("SELECT c.*, l.status rule_status, l.direction rule_direction, l.reason rule_reason FROM claude_labels c LEFT JOIN labels l ON l.cluster_id = c.cluster_id "
+        for r in conn.execute(f"SELECT c.*, {READING} reading, l.status rule_status, l.direction rule_direction, l.reason rule_reason FROM claude_labels c LEFT JOIN labels l ON l.cluster_id = c.cluster_id "
                               f"{only} ORDER BY c.labelled_at DESC, c.rowid DESC LIMIT ?", (*([ticker] if ticker else []), limit)).fetchall():
             s = conn.execute("SELECT * FROM stories WHERE cluster_id=? ORDER BY credibility DESC, seen_at, id", (r["cluster_id"],)).fetchone()
             if not s:
                 continue
             tickers = conn.execute("SELECT DISTINCT x.ticker FROM story_tickers x JOIN stories s ON s.id = x.story_id WHERE s.cluster_id=? ORDER BY 1", (r["cluster_id"],))
-            ok, rules = r["status"] == "ok", r["rule_status"] == "ok"
+            said, rules = r["reading"], r["rule_status"] == "ok"
             out.append({"id": r["cluster_id"], "title": s["title"], "url": s["url"], "source": self.svc._source_name(s["source"]), "tickers": [x[0] for x in tickers], "at": r["labelled_at"],
-                        "claude": {"direction": r["direction"], "size": size.get(r["materiality"], "none"), "reason": r["reason"]} if ok else None, "reject_reason": r["reject_reason"],
+                        "claude": None if said is None else {"direction": said, "size": size.get(r["materiality"], "none") if said else "none", "reason": r["reason"]},
+                        "reject_reason": r["reject_reason"] if said is None else None,
                         "rules": {"direction": r["rule_direction"], "reason": r["rule_reason"]} if rules else None,
-                        "same": _sign(r["direction"]) == _sign(r["rule_direction"]) if ok and rules else None})
+                        "same": _sign(said) == _sign(r["rule_direction"]) if rules and said is not None else None})
         return out
 
     def page(self, conn) -> dict:
         now = self.svc.now()
         st = self.status(conn, now)
-        both, same = conn.execute("SELECT COUNT(*), COALESCE(SUM(SIGN(c.direction) = SIGN(l.direction)), 0) FROM claude_labels c JOIN labels l ON l.cluster_id = c.cluster_id "
-                                  "WHERE c.status = 'ok' AND l.status = 'ok'").fetchone()
+        both, same = conn.execute(f"SELECT COUNT(*), COALESCE(SUM(SIGN({READING}) = SIGN(l.direction)), 0) FROM claude_labels c JOIN labels l ON l.cluster_id = c.cluster_id "
+                                  f"WHERE l.status = 'ok' AND {READING} IS NOT NULL").fetchone()
         views = conn.execute("SELECT * FROM claude_views WHERE id IN (SELECT MAX(id) FROM claude_views GROUP BY ticker) ORDER BY id DESC").fetchall()
         return {"status": {k: st[k] for k in ("state", "words", "resets_at")} | {"plan": self.about.get("plan"), "version": self.about.get("version"), "busy": next(iter(list(self.busy.values())), None)},
                 "settings": st["settings"], "models": [{"key": k, **m} for k, m in MODELS.items()], "use": st["use"],
                 "queue": {"stories": len(self.to_read(conn, now)), "shares": sum(x["due"] for x in self.shares(conn, now))},
                 "reads": self._reads(conn, 30), "agreement": {"both": both, "same": same},
-                "views": [self._view(self._row(r)) for r in views if r["ticker"] in self.svc.shares][:60], "record": methods.against_app(conn)}
+                "views": [self._view(self._row(r)) for r in views if r["ticker"] in self.svc.shares][:60], "record": self._record(conn)}
+
+    def _record(self, conn) -> dict:
+        """Worked out again only when a forecast has been saved or scored, because an open page asks every few seconds."""
+        key = tuple(conn.execute("SELECT (SELECT COUNT(*) FROM results), (SELECT MAX(rowid) FROM method_forecasts)").fetchone())
+        if self.record[0] != key:
+            self.record = key, methods.against_app(conn)
+        return self.record[1]
 
     def share(self, conn, ticker: str) -> dict:
         now = self.svc.now()
@@ -497,4 +553,4 @@ class Desk:
                    f"Claude answered, but the answer failed the app's checks: {self.refused[ticker]}." if ticker in self.refused else
                    "Claude has not been asked about this share yet." if st["state"] == "ready" else st["words"])
         return {"state": st["state"], "words": st["words"], "view": self._view(view) if view else None, "why_none": why, "stories": self._reads(conn, 20, ticker),
-                "can_ask": st["state"] == "ready" and x is not None and ticker not in self.asked}
+                "can_ask": st["state"] in ("ready", "limit") and x is not None and ticker not in self.asked}

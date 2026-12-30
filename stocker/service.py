@@ -769,7 +769,7 @@ class Service:
         """A saved forecast can never be corrected, so just after a start it waits for the models and this share's news, for up to 15 minutes."""
         if self.started is None or now - self.started > timedelta(minutes=15):
             return True
-        return {"news", "ranges"} <= self.tried and self.unread.get("share:" + ticker, 0) <= 0.3 and not self.claude.expected(ticker)
+        return {"news", "ranges"} <= self.tried and self.unread.get("share:" + ticker, 0) <= 0.3 and not self.claude.expected(ticker, now)
 
     def _save(self, conn, pages: dict, now: datetime) -> set[str]:
         """One official forecast per share, timeframe and trading day: the first time the app is open between half an

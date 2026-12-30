@@ -57,7 +57,7 @@ def test_a_reading_has_the_same_form_as_every_other_label():
 @pytest.mark.parametrize("i, value, reason", [
     (1, ["XYZ"], "Unknown ticker"), (1, ["AMD"], "does not name"), (1, "NVDA", "not a list"), (1, [["NVDA"]], "not a list"), (2, "great", "Unknown effect"), (3, True, "Unknown size"), (4, None, "Unknown directness"),
     (5, ["new"], "Unknown freshness"), (6, "party", "Unknown event_type"), (7, "banks", "Unknown category"), (8, "luck", "Unknown driver"), (9, "It adds 7 orders.", "number"), (9, "x" * 161, "too long"), (9, 5, "too long"),
-    (9, "See http://x.com", "link"), (9, "<b>Good</b>", "markup"), (9, " ", "empty")])
+    (9, "See http://x.com", "link"), (9, "<b>Good</b>", "markup"), (9, " ", "empty"), (9, "Good \ud83d news", "broken")])
 def test_one_bad_reading_rejects_that_row_only(i, value, reason):
     good = [2, [], "bad", "small", "main", "new", "energy_supply", "energy", "sales", "Less oil is sold."]
     got = read(swap(ROW, i, value), good)
@@ -73,14 +73,31 @@ def test_missing_repeated_and_unknown_rows():
 
 @pytest.mark.parametrize("text", ["", "hello", None, "[]", '{"r":{}}', '{"r":[],"x":1}', '{"r":[],"r":[]}', "[" * 50_000, '{"r":[' + "9" * 5000 + "]}"])
 def test_an_answer_of_the_wrong_shape_rejects_everything(text):
-    assert all(isinstance(x, Rejected) for x in prompts.parse_read(text, ITEMS, set(NAMES), CATS).values())
-    assert set(prompts.parse_views(text, BRIEFS)) == {"NVDA", "AMD"}
+    for parse in (lambda: prompts.parse_read(text, ITEMS, set(NAMES), CATS), lambda: prompts.parse_views(text, BRIEFS)):
+        with pytest.raises(prompts.Unreadable):
+            parse()
+
+
+def test_three_rows_of_the_wrong_shape_make_the_whole_answer_unreadable():
+    three = [*ITEMS, {"id": "c", "title": "A third", "tickers": []}]
+    for rows in ([], [ROW[:-1]], [[n] for n in (1, 2, 3)]):
+        with pytest.raises(prompts.Unreadable):
+            prompts.parse_read(json.dumps({"r": rows}), three, set(NAMES), CATS)
+    got = prompts.parse_read(json.dumps({"r": [swap(ROW, 2, "great"), ROW[:-1]]}), three, set(NAMES), CATS)
+    assert all(isinstance(x, Rejected) for x in got.values())  # one row had the right shape, so the answer was read
+
+
+def test_a_headline_that_moves_nobody_is_a_proper_answer():
+    got = read([1, [], "neither", "none", "passing", "old", "product", "none", "none", "This is an advert."])["a"]
+    assert got["driver"] == got["category"] == "none" and got["tickers"] == [] and got["reason"] == "This is an advert."
+    assert "Affects none" in why(read([1, [], "good", "small", "main", "new", "product", "none", "sales", "Someone gains."])["a"])
 
 
 def test_a_code_fence_is_the_only_thing_forgiven():
     body = json.dumps({"r": [ROW]})
     assert prompts.parse_read(f"```json\n{body}\n```", ITEMS, set(NAMES), CATS)["a"]["direction"] == 0.5
-    assert "JSON" in why(prompts.parse_read("Here you go: " + body, ITEMS, set(NAMES), CATS)["a"])
+    with pytest.raises(prompts.Unreadable):
+        prompts.parse_read("Here you go: " + body, ITEMS, set(NAMES), CATS)
 
 
 def test_each_story_is_sent_once_with_rounded_scores():
@@ -95,7 +112,7 @@ def test_a_view_names_its_headlines():
     assert "not given" in why(prompts.parse_views(json.dumps({"v": [VIEW]}), BRIEFS)["NVDA"])
 
 
-@pytest.mark.parametrize("i, value, reason", [(1, "sideways", "Unknown view"), (2, 1, "Unknown view"), (3, ["up"], "Unknown view"), (4, "It will rise 99%.", "number"), (4, "", "empty"), (4, "See www.x.com", "link"), (5, "**No**", "markup"),
+@pytest.mark.parametrize("i, value, reason", [(1, "sideways", "Unknown view"), (2, 1, "Unknown view"), (3, ["up"], "Unknown view"), (4, "It will rise 99%.", "number"), (4, "", "empty"), (4, "See www.x.com", "link"), (5, "**No**", "markup"), (4, "Ok \ud83d", "broken"), (5, "\udc00", "broken"),
                                               (5, "x" * 241, "too long"), (6, [True], "not given"), (6, [9], "not given"), (6, "1", "not given"), (6, ["1"], "not given")])
 def test_one_bad_view_rejects_that_share_only(i, value, reason):
     got = views(swap(VIEW, i, value), ["AMD", "down", "down", "none", "A recall costs money.", "It may be small.", [2]])

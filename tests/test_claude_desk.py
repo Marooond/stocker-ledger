@@ -1,7 +1,9 @@
 """What the user's own Claude is asked, and what its answers may and may not change. A stand-in answers, never the real Claude."""
 import json
+import os
 import shutil
 import sqlite3
+import threading
 import time
 from datetime import timedelta
 
@@ -10,7 +12,7 @@ import pytest
 from fastapi.testclient import TestClient
 from test_integration_app import NOW, fill, sources_ok, story
 
-from stocker import db, labeller, methods, portfolio, refresh
+from stocker import calendars, db, labeller, methods, portfolio, refresh
 from stocker.api import create_app
 from stocker.claude import budget, desk, prompts, runner
 from stocker.service import Service
@@ -57,7 +59,7 @@ def stub(svc, monkeypatch):
         return runner.Reply(ask.text or json.dumps(fake_claude.read(d) if "items" in d else fake_claude.view(d)), model, 1.0, 10, 5, None)
     ask.asked, ask.error, ask.text = [], None, None
     monkeypatch.setattr(runner, "ask", ask)
-    monkeypatch.setattr(runner, "sign_in", lambda exe: {"plan": "max", "version": "2.1.62"})
+    monkeypatch.setattr(runner, "sign_in", lambda exe, stop=None: {"plan": "max", "version": "2.1.62"})
     return ask
 
 
@@ -125,8 +127,12 @@ def test_the_scores_behind_the_two_methods(svc, stub):
     want = f["by_method"]["claude_news"]["p_up"], other["p_up"]
     svc.rebuild(svc.conn)
     assert (forecast(svc, "NVDA")["p_up"], forecast(svc, "AMD")["p_up"]) == pytest.approx(want, abs=1e-12)
-    # A headline Claude finds unusable stops counting in its method.
-    svc.conn.execute("UPDATE claude_labels SET status='rejected'")
+    # A headline Claude finds unimportant stops counting in its method.
+    svc.conn.execute("UPDATE claude_labels SET status='rejected', reject_reason='reason is empty or too long'")
+    svc.claude.saves += 1
+    svc.rebuild(svc.conn)
+    assert forecast(svc, "NVDA")["by_method"]["claude_news"] is None  # an answer that failed the checks replaces nothing
+    svc.conn.execute("UPDATE claude_labels SET reject_reason=?", (labeller.NO_DRIVER,))
     svc.claude.saves += 1
     svc.rebuild(svc.conn)
     f = forecast(svc, "NVDA")
@@ -284,7 +290,7 @@ def test_the_cap_holds_and_reading_leaves_room(svc, stub):
 def test_not_installed_or_signed_out_is_looked_at_again_every_ten_minutes(svc, stub, monkeypatch):
     looks, state = [], ["signed_out"]
 
-    def sign_in(exe):
+    def sign_in(exe, stop=None):
         looks.append(exe)
         if state:
             raise runner.NotReady(state[0])
@@ -313,6 +319,10 @@ def test_answers_that_fail_the_checks_are_not_used(svc, stub):
     stub.text = "Sure, here you go"
     svc.claude.read_step(svc.conn)
     assert svc.conn.execute("SELECT COUNT(*) FROM claude_labels").fetchone()[0] == 0  # nothing was readable, so the batch is kept
+    svc.claude.view_step(svc.conn)
+    assert svc.claude.fails == {"read": 1, "view": 1}
+    svc.clock += timedelta(minutes=2)
+    stub.text = json.dumps({"v": [["NVDA", "up", "none", "none", "Up 987", "Hm", []]]})
     svc.claude.view_step(svc.conn)
     assert not svc.conn.execute("SELECT 1 FROM claude_views").fetchone() and "failed the app's checks" in svc.claude.share(svc.conn, "NVDA")["why_none"]
     svc.clock += timedelta(minutes=2)
@@ -356,6 +366,172 @@ def test_the_official_forecast_does_not_wait_when_no_view_is_coming(svc, stub, h
     assert svc.conn.execute("SELECT COUNT(*) FROM forecasts").fetchone()[0] == 3 * len(svc.shares)
 
 
+def near_open(s, minutes):
+    """The app is opened this long before the next session, with 80% of the calls already used and old news about 24 shares."""
+    opens = calendars.session_open_utc("US", calendars.add_sessions("US", calendars.last_finished_session("US", NOW), 1))
+    s.clock = s.started = opens - timedelta(minutes=minutes)
+    s.tried = {"news", "ranges"}
+    for i, t in enumerate(list(s.shares)[:24]):
+        story(s.conn, f"n{i}", t, NOW - (2 if i % 2 else 30) * HOUR, label={}, title=f"Headline {t} wins")
+    sources_ok(s.conn, s.clock)
+
+
+@pytest.mark.parametrize("minutes, used", [(12, 33), (12, 0), (30, 33), (24, 0)])
+def test_no_official_forecast_is_lost_or_changed_when_the_market_opens_soon(svc, stub, filled, tmp_path, minutes, used):
+    shutil.copy(filled, tmp_path / "plain.db")
+    plain, rows = service(tmp_path / "plain.db"), []
+    for s in (svc, plain):
+        near_open(s, minutes)
+        for _ in range(used):
+            budget.begin(s.conn, s.clock - HOUR, "view", "m", 1, 40)
+        s.claude.jobs()
+        for _ in range(minutes + 2):
+            s.rebuild(s.conn)
+            if s is svc:
+                s.claude.view_step(s.conn)
+            s.clock += timedelta(minutes=1)
+        rows.append([tuple(r) for r in s.conn.execute("SELECT ticker, horizon, made_at, model_version, payload FROM forecasts ORDER BY id")])
+    plain.conn.close()
+    assert len(rows[0]) == 3 * len(svc.shares)
+    if minutes < 20 or used:  # nothing to wait for: the same moment and the same content. The last case waits for some views, but all are saved in time
+        assert rows[0] == rows[1]
+
+
+def test_only_shares_about_to_be_asked_about_are_waited_for_and_only_once(svc, stub):
+    svc.started = NOW
+    for t, at in (("NVDA", NOW - HOUR), ("AMD", NOW - 30 * HOUR)):
+        story(svc.conn, t, t, at, label={}, title=f"{t} wins")
+    svc.claude.jobs()
+    svc.rebuild(svc.conn)
+    assert svc.claude.awaited == {"NVDA", "AMD"}
+    for _ in range(33):
+        budget.begin(svc.conn, NOW, "view", "m", 1, 40)
+    svc.rebuild(svc.conn)
+    assert svc.claude.awaited == {"NVDA"}  # old news may not use the last calls
+    stub.error = runner.ClaudeError("Busy")
+    svc.claude.view_step(svc.conn)
+    later(svc, 2)
+    assert svc.claude.awaited == set() and [x["ticker"] for x in svc.claude.shares(svc.conn, svc.clock) if x["due"]]
+
+
+def test_trouble_with_the_waiting_list_does_not_stop_the_pages(svc, stub, monkeypatch):
+    svc.started = NOW
+    svc.claude.jobs()
+    svc.claude.awaited = {"NVDA"}
+    monkeypatch.setattr(svc.claude, "shares", lambda *a: {}["x"])
+    svc.rebuild(svc.conn)
+    assert svc.pages and svc.claude.awaited == set()
+
+
+@pytest.mark.parametrize("kind", ["read", "view"])
+def test_trouble_while_saving_an_answer_backs_off_too(svc, stub, monkeypatch, kind):
+    story(svc.conn, "a", "NVDA", NOW - HOUR, label={}, title="Nvidia wins a record order")
+    svc.rebuild(svc.conn)
+    svc.conn.execute(f"CREATE TEMP TRIGGER bad BEFORE INSERT ON {'claude_labels' if kind == 'read' else 'claude_views'} BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+    step = getattr(svc.claude, kind + "_step")
+    for _ in range(40):
+        step(svc.conn)
+        svc.clock += timedelta(seconds=3)
+    assert len(stub.asked) == 2 and svc.claude.fails == {kind: 2}  # at once, then after a minute
+    assert {r[0] for r in svc.conn.execute("SELECT status FROM claude_calls")} == {"failed"}
+    svc.conn.execute("DROP TRIGGER bad")
+    svc.clock += timedelta(minutes=5)
+    step(svc.conn)
+    assert not svc.claude.fails[kind] and svc.conn.execute("SELECT 1 FROM claude_labels UNION ALL SELECT 1 FROM claude_views").fetchone()
+
+
+def test_a_broken_answer_to_many_headlines_loses_none_of_them(svc, stub):
+    for i, t in enumerate(list(svc.shares)[:30]):
+        story(svc.conn, f"s{i}", t, NOW - HOUR, label={}, title=f"Headline {t} wins")
+    svc.rebuild(svc.conn)
+    stub.text = json.dumps({"r": [], "note": ""})
+    for _ in range(4):
+        svc.claude.read_step(svc.conn)
+    assert len(stub.asked) == 1 and not svc.conn.execute("SELECT 1 FROM claude_labels").fetchone() and svc.claude.status(svc.conn)["state"] == "error"
+
+
+def test_an_api_key_found_during_a_call_ends_all_calls_until_the_user_acts(svc, stub):
+    story(svc.conn, "a", "NVDA", NOW - HOUR, label={}, title="Nvidia wins a record order")
+    svc.rebuild(svc.conn)
+    stub.error = runner.NotReady("api_key")
+    for _ in range(50):
+        svc.claude.read_step(svc.conn)
+        svc.claude.view_step(svc.conn)
+        svc.clock += timedelta(minutes=5)
+    assert len(stub.asked) == 1 and svc.claude.status(svc.conn)["state"] == "api_key"
+    svc.clock, stub.error = NOW + HOUR, None
+    with pytest.raises(portfolio.Refused, match="API key"):
+        svc.claude.ask(svc.conn)
+    svc.claude.read_step(svc.conn)
+    assert len(stub.asked) == 2 and svc.claude.status(svc.conn)["state"] == "ready"
+
+
+def test_a_view_that_failed_the_checks_waits_for_a_new_headline(svc, stub):
+    story(svc.conn, "a", "NVDA", NOW - 30 * HOUR, label={}, title="Nvidia wins")
+    svc.rebuild(svc.conn)
+    stub.text = json.dumps({"v": [["NVDA", "up", "none", "none", "Up 987", "Hm", []]]})
+    for _ in range(50):
+        svc.claude.view_step(svc.conn)
+        svc.clock += timedelta(minutes=3)
+    assert len(stub.asked) == 1
+    svc.claude.ask(svc.conn, "NVDA")
+    svc.claude.view_step(svc.conn)
+    assert len(stub.asked) == 2
+    svc.clock += timedelta(minutes=1)
+    story(svc.conn, "b", "NVDA", svc.clock, label={}, title="Nvidia lands a deal")
+    later(svc, 16)
+    svc.claude.view_step(svc.conn)
+    assert len(stub.asked) == 3
+
+
+@pytest.mark.parametrize("how", ["switch", "ask"])
+def test_a_limit_shows_as_full_and_the_user_can_try_again(svc, stub, how):
+    story(svc.conn, "a", "NVDA", NOW - HOUR, label={}, title="Nvidia wins a record order")
+    svc.rebuild(svc.conn)
+    stub.error = runner.LimitReached(NOW + 9 * HOUR, False, {"status": "rejected", "kind": "seven_day", "used": None, "resets_at": NOW + 9 * HOUR, "paid": False})
+    svc.claude.view_step(svc.conn)
+    use = svc.claude.status(svc.conn)["use"]
+    assert (use["plan_used"], use["plan_kind"]) == (1.0, "seven_day") and svc.claude.share(svc.conn, "NVDA")["can_ask"]
+    if how == "ask":
+        svc.claude.ask(svc.conn, "NVDA")
+    else:
+        svc.claude.change(svc.conn, {"on": True})
+        assert svc.claude.status(svc.conn)["state"] == "limit"  # it was on already
+        svc.claude.change(svc.conn, {"on": False})
+        svc.claude.change(svc.conn, {"on": True})
+    assert svc.claude.status(svc.conn)["state"] == "ready"
+    svc.claude.view_step(svc.conn)
+    assert len(stub.asked) == 2 and svc.claude.status(svc.conn)["state"] == "limit"
+
+
+@pytest.mark.parametrize("tickers", [["NVDA"], []])
+def test_nothing_to_see_here_is_a_reading_too(svc, stub, tickers):
+    story(svc.conn, "a", "NVDA", NOW - HOUR, label={}, title="Nvidia wins a record order")
+    story(svc.conn, "b", "AMD", NOW - HOUR, title="AMD sponsors a race")  # no rule fits
+    svc.rebuild(svc.conn)
+    quiet = lambda n: [n, tickers if n == 1 else [], "neither", "none", "main", "old", "product", "none", "none", "No money effect."]  # noqa: E731
+    stub.text = json.dumps({"r": [quiet(1), quiet(2)]})
+    svc.claude.read_step(svc.conn)
+    page = svc.claude.page(svc.conn)
+    by = {r["id"]: r for r in page["reads"]}
+    assert all(r["claude"] == {"direction": 0, "size": "none", "reason": "No money effect."} and r["reject_reason"] is None for r in by.values())
+    assert by["a"]["same"] is False and by["b"]["rules"] is None and by["b"]["same"] is None and page["agreement"] == {"both": 1, "same": 0}
+
+
+def test_closing_during_the_first_look_leaves_nothing_running(svc, monkeypatch, tmp_path):
+    exe = tmp_path / "slowclaude"
+    exe.write_text(f"#!/bin/sh\necho $$ > {tmp_path / 'pid'}\nsleep 60\n")
+    exe.chmod(0o755)
+    svc.cfg["env"]["STOCKER_CLAUDE"] = str(exe)
+    t = threading.Thread(target=svc.claude.check)
+    t.start()
+    while not (tmp_path / "pid").exists() or not (tmp_path / "pid").read_text():
+        time.sleep(0.02)
+    svc.close()
+    t.join(3)
+    assert not t.is_alive() and not os.path.exists(f"/proc/{(tmp_path / 'pid').read_text().strip()}") and svc.claude.ready == "starting"
+
+
 def test_each_claude_method_is_scored_on_its_own_and_the_others_as_before(svc):
     svc.rebuild(svc.conn)
     ids = [r[0] for r in svc.conn.execute("SELECT id FROM forecasts WHERE horizon='1d' ORDER BY id LIMIT 3")]
@@ -385,8 +561,26 @@ def test_the_gap_to_the_app_gets_a_t_value_after_twenty_days(svc):
         svc.conn.execute("INSERT INTO results(forecast_id, scored_at, status, final_price, ret, in50, in80, in95) VALUES(?,?,'scored',100,?,1,1,1)", (f, at, 0.01 if up else -0.01))
     gaps = [((0.6 - (d % 3 > 0)) ** 2 - 0.25) for d in range(25)]
     x = methods.against_app(svc.conn)["claude_news"]["1w"]
+    assert (x["needed"], x["verdict"]) == (60, "early")
     from stocker.quant.record import newey_west
     assert x["days"] == 25 and x["gap"] == pytest.approx(sum(gaps) / 25) and x["t"] == pytest.approx(x["gap"] / newey_west(gaps, 4))
+
+
+@pytest.mark.parametrize("p, days, verdict", [(0.9, 60, "better"), (0.2, 60, "worse"), (0.5001, 59, "early"), (None, 60, "no_difference")])
+def test_the_verdict_needs_enough_days_and_a_clear_gap(svc, p, days, verdict):
+    def add(d, p, ret):
+        at = db.to_iso(NOW - timedelta(days=d))
+        f = svc.conn.execute("INSERT INTO forecasts(ticker,horizon,made_at,official,base_price,base_price_time,target_date,model_version,payload) VALUES('NVDA','1d',?,1,100,?,'2026-12-01','x','{}')", (at, at)).lastrowid
+        svc.conn.executemany("INSERT INTO method_forecasts VALUES(?,?,?,90,110,80,120)", [(f, "ledger", 0.5), (f, "claude", p)])
+        svc.conn.execute("INSERT INTO results(forecast_id, scored_at, status, final_price, ret, in50, in80, in95) VALUES(?,?,'scored',100,?,1,1,1)", (f, at, ret))
+    for d in range(days):  # up on six days in seven, or a coin toss that Claude calls either way
+        add(d, p or (0.6 if d % 4 < 2 else 0.4), (0.01 if d % 7 else -0.01) if p else 0.01 if d % 2 else -0.01)
+    got = svc.claude._record(svc.conn)["claude"]["1d"]
+    assert got["verdict"] == verdict and got["gap"] == pytest.approx(got["brier"] - got["app_brier"])
+    assert svc.claude._record(svc.conn) is svc.claude._record(svc.conn)
+    add(0, 0.5, 0.01)  # a second forecast on a day already there: each day still counts once
+    later = svc.claude._record(svc.conn)["claude"]["1d"]
+    assert later["n"] == days + 1 and later["days"] == days and later["gap"] == pytest.approx(later["brier"] - later["app_brier"])
 
 
 def test_the_web_answers(svc, stub):

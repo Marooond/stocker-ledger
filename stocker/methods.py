@@ -26,6 +26,7 @@ METHODS = {"ledger": (None, "All four averaged"), "har": (RANGE, "Log-HAR"), "tr
            "garch": (RANGE, "GJR-GARCH"), "riskmetrics": (RANGE, "RiskMetrics"), "history": (RANGE, "Historical simulation"),
            "trend": (DIRECTION, "Trend (12 months ago to 1 month ago)"), "snapback": (DIRECTION, "Snap-back against the sector (Avellaneda and Lee)"),
            "drift": (DIRECTION, None), "claude": (DIRECTION, None), "claude_news": (DIRECTION, None)}
+NEEDED, SURE = {"1d": 60, "1w": 60, "1m": 210}, 3.0  # days of results, and the t value, before anything is said to be better or worse
 CLAUDE = ("claude", "claude_news")  # these can have nothing to say, so they are counted on their own forecasts
 
 
@@ -98,7 +99,8 @@ def live(conn) -> dict[str, dict]:
 
 
 def against_app(conn) -> dict[str, dict]:
-    """Each Claude method against the app on the same forecasts. A gap below 0 means Claude did better."""
+    """Each Claude method against the app on the same forecasts. A gap below 0 means Claude did better.
+    Every figure is an average of daily averages, so a day with many shares does not count many times."""
     out: dict[str, dict] = {k: {} for k in CLAUDE}
     rows: dict[tuple, list] = {}
     for r in conn.execute("SELECT m.method, f.horizon, substr(f.base_price_time,1,10) day, m.p_up, a.p_up app, r.ret FROM method_forecasts m "
@@ -106,7 +108,15 @@ def against_app(conn) -> dict[str, dict]:
                           "JOIN results r ON r.forecast_id = f.id AND r.status = 'scored' WHERE m.method IN (?,?)", (DEFAULT, *CLAUDE)):
         rows.setdefault((r["method"], r["horizon"]), []).append(dict(r))
     for (k, h), got in rows.items():
-        v = record._versus(got, lambda r: r["app"], HORIZONS[h])
-        out[k][h] = {"n": len(got), "days": v["days"], "brier": math.fsum((r["p_up"] - (r["ret"] > 0)) ** 2 for r in got) / len(got), "app_brier": v["brier"],
-                     "gap": v["gap"], "t": v["t"]}
+        brier, app = ([(r[p] - (r["ret"] > 0)) ** 2 for r in got] for p in ("p_up", "app"))
+        by_day: dict[str, list[int]] = {}
+        for n, r in enumerate(got):
+            by_day.setdefault(r["day"], []).append(n)
+        mine, theirs = ([math.fsum(x[n] for n in ns) / len(ns) for _, ns in sorted(by_day.items())] for x in (brier, app))
+        gaps, days = [a - b for a, b in zip(mine, theirs)], len(by_day)
+        gap = math.fsum(gaps) / days
+        se = record.newey_west(gaps, HORIZONS[h] - 1) if days >= record.MIN_DAYS else None
+        t = gap / se if se else None
+        verdict = "early" if days < NEEDED[h] else "no_difference" if t is None or abs(t) < SURE else "better" if t < 0 else "worse"
+        out[k][h] = {"n": len(got), "days": days, "needed": NEEDED[h], "brier": math.fsum(mine) / days, "app_brier": math.fsum(theirs) / days, "gap": gap, "t": t, "verdict": verdict}
     return out
