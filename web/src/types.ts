@@ -12,7 +12,7 @@ export interface Plan {
 export interface ShareRow {
   ticker: string; name: string; market: string; category: string;
   price: number | null; currency: string | null; unit: Unit; change_pct: number | null;
-  price_time: string | null; delay_label: string | null; stale: boolean; grade: string | null; moved?: boolean;
+  price_time: string | null; delay_label: string | null; stale: boolean; grade: string | null; moved?: boolean; spark?: number[];
   forecasts: Record<Horizon, MiniForecast | null> | null;
   suggestion: Suggestion | null;
   by_method?: Record<string, Partial<Record<Horizon, MiniForecast>>>;
