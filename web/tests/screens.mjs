@@ -74,6 +74,7 @@ for (const w of [1440, 820, 390]) {
   await p.getByRole('button', { name: /^Today/ }).click(); check(await first() === 'Acorn Pretend Chips' && await p.locator('th[aria-sort="descending"]').count() === 1 && (await p.locator('table.list tbody tr').last().innerText()).includes('Imaginary Bank'), "sorting by today's move, with missing prices last"); await p.getByRole('button', { name: /^Today/ }).click(); check(await first() === 'Dummy Medicines' && (await p.locator('table.list tbody tr').last().innerText()).includes('Imaginary Bank'), 'a second press turns the order round, and missing prices stay last');
   await open('?cat=pharma'); check(await rows() === 2 && (await p.locator('h1').innerText()) === 'Pharma', 'old sector links still work');
   const range = () => p.locator('.rc-n').first().innerText(), wk = await range(); await p.getByRole('button', { name: '1 month' }).click(); check(await range() !== wk, 'the timeframe changes the ranges');
+  const fill = await p.evaluate(() => { const t = document.querySelector('table.list'); return t.offsetWidth / t.parentElement.clientWidth; }); check(fill > 0.99, `the list fills the page (${fill.toFixed(2)})`);
   await open('news'); const some = await p.locator('.story').count(); await p.getByRole('button', { name: 'Everything' }).click(); await p.waitForTimeout(400); check(some > 0 && await p.locator('.story').count() > some, 'news shows what counts first, then everything');
 }
 { // the share page

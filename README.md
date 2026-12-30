@@ -18,6 +18,16 @@ The app updates only while it is open. Every start asks all price and news sourc
 missed while it was closed (up to three days), and shows what changed since the last visit. Look at made-up data at any time with
 http://127.0.0.1:8765/?demo=1.
 
+## Find your way round
+
+- **Home**: what changed, your pretend portfolio, your watchlist, signals, the biggest moves and the news that counts.
+- **Shares**: every share, with a search box, sector and signal filters, and columns you can sort. The star adds a share to your watchlist.
+- **A share's page**: the forecast and pretend order first, then tabs for its news, the reasons and the maths, and past results.
+- Press `/` on any page to search. Track record, alerts, methods, the Algorithm Lab, the log and sources are under **More**.
+
+The screens say "Leaning up" and "Leaning down" where the saved log says "Lean buy" and "Lean sell". The rules are the same. The watchlist is
+kept in your browser, so another browser starts with an empty one.
+
 ## How live it is
 
 | What | How old it is when you see it |
