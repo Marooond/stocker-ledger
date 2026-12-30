@@ -38,6 +38,9 @@ class Failed(Exception):
 class Lab:
     def __init__(self, svc, folder: Path | None = None):
         self.svc, self.folder = svc, folder or plugins.FOLDER
+        # Algorithms see and are tested on the core shares only: the same ones in the past test, the live trial and in use.
+        self.shares = {**svc.cfg["shares"], "shares": points.ranges.core_shares(svc.cfg["shares"])}
+        self.ids = {s["id"] for s in self.shares["shares"]}
         self.job: dict | None = None
         self.stop = threading.Event()
         self.lock = threading.Lock()
@@ -72,7 +75,7 @@ class Lab:
         conn.executescript(points.ranges.SCHEMA)
         key = tuple(conn.execute("SELECT COUNT(*), MAX(last_session) FROM bars_fetched").fetchone()) + tuple(conn.execute("SELECT COUNT(*) FROM bars").fetchone())
         if self.panel_cache[0] != key:
-            self.panel_cache = (key, points.Panel(conn, self.svc.cfg["shares"]))
+            self.panel_cache = (key, points.Panel(conn, self.shares))
         return self.panel_cache[1]
 
     # ---------- running one algorithm ----------
@@ -112,7 +115,11 @@ class Lab:
         return {h: {"factors": {x["key"]: x["z"] for x in g["factors"] if x["key"] in backtest.FACTORS}, "volatility": g["sigma_d"], "signal": g["S"], "chance": g["p_up"]}
                 for h, g in f.items()}
 
+    def covers(self, ticker: str) -> bool:
+        return ticker in self.ids
+
     def _ask(self, conn, a: Algorithm, made: dict[str, dict], more: dict | None = None) -> dict:
+        made = {t: f for t, f in made.items() if self.covers(t)}
         panel, until, latest = self._live(conn)
         snap = points.snapshot(a, panel, until, {t: points.visible(a, self._shown(f)) for t, f in made.items()}, more, latest)
         snap["shares"] = {t: s for t, s in snap["shares"].items() if t in made}
@@ -133,7 +140,7 @@ class Lab:
         svc, swap = self.svc, {}
         news = chosen.get("news_scorer")
         if news:
-            told = self.rescored(news, stories, now)
+            told = type(stories)(self.rescored(news, stories, now))
             found = {t: x | {"z": {h: x["z"][h] | (v if h in news.timeframes else {}) for h, v in svc.news_by_horizon(conn, t, x, told, now).items()}} for t, x in found.items()}
 
         def make(added=None, sigma=None) -> dict:
@@ -145,7 +152,7 @@ class Lab:
         added, sigma = {}, {}
         if a := chosen.get("factor"):
             got = self._ask(conn, a, made)
-            for t in made:
+            for t in filter(self.covers, made):
                 for h in a.timeframes:
                     z = got.get(t, {}).get(h)
                     added[t, h] = (a.title, a.weight, FactorScore(z, None if z is not None else "Your algorithm gave no score for this share"))
@@ -190,7 +197,7 @@ class Lab:
 
     def shadow_forecasts(self, conn, found: dict, stories: list[dict], now, chosen: dict) -> list[tuple[Algorithm, dict]]:
         """What the forecasts would be with each shadow in its place. A failure costs that shadow one day, and is reported."""
-        out = []
+        out, found = [], {t: x for t, x in found.items() if self.covers(t)}
         for _, a in self._shadows(conn):
             if a.point == "exit_rule" or (a.point != "news_scorer" and not self._panel(conn).tickers):
                 continue
@@ -223,7 +230,7 @@ class Lab:
             pos.append({"id": str(r["id"]), "ticker": r["ticker"], "horizon": r["horizon"], "entry_price": r["entry_price"], "entry_date": r["entry_day"],
                         "days_held": max(0, len(calendars.sessions_between(m, r["entry_day"], today)) - 1), "days_left": max(0, len(calendars.sessions_between(m, today, r["exit_by"])) - 1),
                         "lower": r["lower"], "upper": r["upper"], "price": r["price"]})
-        extra = {t: points.visible(a, self._shown({f["horizon"]: f for f in p["forecasts"]})) for t, p in self.svc.pages.items() if p.get("forecasts")}
+        extra = {t: points.visible(a, self._shown({f["horizon"]: f for f in p["forecasts"]})) for t, p in self.svc.pages.items() if p.get("forecasts") and self.covers(t)}
         snap = points.snapshot(a, panel, until, extra, {"positions": pos}, latest)
         return self.call(a, snap, {p["id"] for p in pos})
 
@@ -231,7 +238,7 @@ class Lab:
         """Ask the switched-on exit rule about the pretend holdings."""
         self.exits, a = {}, self.chosen(conn).get("exit_rule")
         rows = [{"id": p["id"], "ticker": t, "horizon": p["horizon"], "entry_price": p["price"], "entry_day": p["base_day"], "lower": p["lower"], "upper": p["upper"],
-                 "exit_by": p["exit_by"], "price": book.quotes[t]["price"]} for t, p in book.held.items() if a and p["horizon"] in a.timeframes and t in book.quotes and not book.quotes[t]["stale"]]
+                 "exit_by": p["exit_by"], "price": book.quotes[t]["price"]} for t, p in book.held.items() if a and self.covers(t) and p["horizon"] in a.timeframes and t in book.quotes and not book.quotes[t]["stale"]]
         if not rows:
             return
         try:
@@ -250,7 +257,7 @@ class Lab:
                                   "AND made_at>=? AND target_date>? AND NOT EXISTS(SELECT 1 FROM lab_exits x WHERE x.forecast_id=f.id AND x.name=? AND x.version=?)",
                                   (r["shadow_from"], now.date().isoformat(), a.name, a.version)):
                 q = book.quotes.get(f["ticker"])
-                if f["ticker"] not in tickers or f["horizon"] not in a.timeframes or not q or q["stale"] or q["price_time"] <= f["base_price_time"]:
+                if f["ticker"] not in tickers or not self.covers(f["ticker"]) or f["horizon"] not in a.timeframes or not q or q["stale"] or q["price_time"] <= f["base_price_time"]:
                     continue
                 lo, hi = json.loads(f["rng"])
                 rows.append({"id": f["id"], "ticker": f["ticker"], "horizon": f["horizon"], "entry_price": f["base_price"], "lower": lo, "upper": hi, "exit_by": f["target_date"],
@@ -386,7 +393,7 @@ class Lab:
             job.update(done=done, total=total, words=words)
 
         try:
-            got = backtest.Run(a, self._past(conn), self.svc.costs, tick, self.stop).go(period, conn, self.svc.cfg["shares"])
+            got = backtest.Run(a, self._past(conn), self.svc.costs, tick, self.stop).go(period, conn, self.shares)
             with conn:
                 conn.execute("INSERT INTO lab_tests(name,version,point,period,made_at,result) VALUES(?,?,?,?,?,?)",
                              (a.name, a.version, a.point, period, db.to_iso(self.svc.now()), json.dumps(got, allow_nan=False)))

@@ -65,7 +65,7 @@ GET /api/log.csv, /api/record, /api/portfolio, /api/alerts. POST /api/portfolio/
 
 ## Stage 3 additions
 
-- `config/shares.json`: `shares` (50, all US, 8 categories with at least six in each; `alpaca` = price symbol, `cik` = SEC number), `former` (UK shares no longer followed: names for the log, no new data), `former_benchmarks`, `benchmarks`, `macro` (`alpaca` = followed through a fund, `official` = `treasury` or `ecb`).
+- `config/shares.json`: `shares` (497, all US, 17 categories with at least six in each; `core` marks the first 50, which the Algorithm Lab and the market input use; `context_names` count only beside a business word; an id with `.US` avoids one used by a saved UK forecast; `alpaca` = price symbol, `cik` = SEC number), `former` (UK shares no longer followed: names for the log, no new data), `former_benchmarks`, `benchmarks`, `macro` (`alpaca` = followed through a fund, `official` = `treasury` or `ecb`).
 - Prices: `alpaca.get_quotes` (one request for all shares), `alpaca.get_bars` (daily history, up to 10,000 days of data a page). Interest and exchange rates: `adapters/official.py`. A source with `"kind": "figures"` in sources.json has no news.
 - The range models' market input is stored in `bars` as `MARKET` (`ranges.market_level`). It replaced the VIX.
 - Tables `accounts` (figures), `accounts_basis` (the tags and filing behind each), `accounts_status`, `splits`. `accounts_checks` is no longer used.
@@ -105,3 +105,14 @@ GET /api/log.csv, /api/record, /api/portfolio, /api/alerts. POST /api/portfolio/
 - SEC: the feed of new filings once a minute, then only the companies in it, and every company each 15 minutes (`settings.edgar_sweep`).
 - GDELT: a file is asked for from 10 minutes before the time in its name, because that is when they appear.
 - `overview.live` gains `reader` and `fast_us`.
+
+## Hundreds of shares
+
+- `svc.rebuild(conn)` makes every page. The worker calls `rebuild(conn, full=False, news=...)`, which makes only pages that are out of date (`_out_of_date`): news about the share, its sector or the world; a price at least 0.1% away; accounts; settings; or ten minutes. What does not fit in about 1.5 seconds follows at once (`svc.waits`).
+- Work for one share belongs in `inputs`, `build_share` or `_finish`, never in a loop over all shares in `_rebuild`.
+- Anything new that a page depends on must be added to `depends` in `_out_of_date`, or pages will not follow it.
+- `svc.stories` is a `StoryList`: use `.about`, `.named`, `.sector`, `.world`. `svc.news` holds entries with private `_` keys, so use `public()`.
+- `svc.lab.shares` and `svc.lab.covers(ticker)`: the core shares only.
+- Sources never write while they fetch. They add to `ctx.notes`, and `refresh.store_stories` writes the notes and the stories together in one short transaction.
+- Alpaca is asked for symbols in groups (`alpaca.in_groups`). A symbol it refuses is left out for a day.
+- SEC: 8-K feed every minute, 10-Q and 10-K feeds every ten minutes, every company at most 5,000 requests a day (about every 2.4 hours).

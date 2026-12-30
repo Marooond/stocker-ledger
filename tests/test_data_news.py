@@ -1,4 +1,5 @@
 import io
+import re
 import zipfile
 from datetime import UTC, datetime, timedelta
 
@@ -48,7 +49,7 @@ def rss(*items):
     ("Police probe shell companies", set()), ("Shell companies used to hide cash", set()), ("Shell-shocked fans", set()), ("Taco Shell recall", set()),
     ("Shell profits fall", {"SHEL"}), ("SHELL SHOCK", set()), ("Shellfish exports", set()), ("Bombshell report", set()),
     ("Amazon rainforest fires spread", set()), ("Amazon opens a warehouse", {"AMZN"}), ("Wet AMD eye drug approved", set()), ("AMD unveils a chip", {"AMD"}),
-    ("HSBC Championship leaderboard", set()), ("HSBC cuts jobs", {"HSBA"}), ("Boeing BA wins order", set()), ("BAE Systems wins order", {"BA"}),
+    ("HSBC Championship leaderboard", set()), ("HSBC cuts jobs", {"HSBA"}), ("Boeing BA wins order", {"BA.US"}), ("BAE Systems wins order", {"BA"}),
     ("Raised AMD 50 million from investors", set()), ("A grant of 50 million AMD ", set()), ("AMD 3 chips and 50 million sold", {"AMD"}),
     ("JPMorgan cuts target on Nvidia", {"NVDA"}), ("HSBC analysts see gold rising", set()), ("BP downgraded by JPMorgan", {"BP"}),
     ("JPMorgan raises Shell price target to 3,000p", {"SHEL"}), ("JPMorgan raises its dividend", {"JPM"}), ("JPMorgan cuts 500 jobs", {"JPM"}),
@@ -288,7 +289,7 @@ def test_search_queries_fit_and_name_every_share():
     qs = gdelt_search.queries(ctx)
     assert max(map(len, qs)) <= gdelt_search.MAX_QUERY and len(qs) <= 8
     assert '"BP"' not in " ".join(qs)  # GDELT refuses two-letter words
-    for s in SHARES["shares"]:
+    for s in (s for s in SHARES["shares"] if s.get("core")):  # the files, which are the main source, are searched for all of them
         assert any(f'"{t}"'.replace("-", " ") in q for q in qs for t in SOURCES["sources"]["gdelt_search"]["search_terms"].get(s["id"], s["aliases"]))
 
 
@@ -464,6 +465,28 @@ def test_the_newest_file_is_asked_for_early_and_once_a_minute_until_it_is_there(
     cfg["t"]["now"] += timedelta(seconds=40)
     refresh.refresh_news(conn, c, cfg)
     assert asked() == 2 and conn.execute("SELECT status FROM gdelt_files WHERE name='20261221221500'").fetchone()[0] == "read"
+
+
+def test_reports_are_looked_for_every_ten_minutes_and_everything_less_often_with_hundreds_of_shares(conn):
+    c = client(lambda r: httpx.Response(200, content=b"<?xml version='1.0'?><feed></feed>") if r.url.path == "/cgi-bin/browse-edgar" else filings("1", tickers=()))
+    cfg = make_cfg(only=["edgar"], tickers=[s["id"] for s in SHARES["shares"][:200]])
+    cfg["sources"]["sources"]["edgar"]["daily_limit"] = 10**6
+    kinds = []
+    for minute in range(75):
+        before = len(c.calls)
+        refresh.refresh_news(conn, c, cfg)
+        new = c.calls[before:]
+        kinds.append(sorted(r.url.params["type"] for r in new) if len(new) < 10 else len(new))
+        cfg["t"]["now"] += timedelta(minutes=1)
+    assert [i for i, k in enumerate(kinds) if k == 201] == [0, 58]  # 200 shares, one with two company numbers, and 5,000 requests a day
+    assert [i for i, k in enumerate(kinds) if k == ["10-K", "10-Q", "8-K"]] == [10, 20, 30, 40, 50, 68] and kinds.count(["8-K"]) == 75 - 8
+
+
+def test_the_ticker_is_checked_by_its_own_symbol_not_the_apps_name_for_it(conn):
+    """Boeing is BA.US here, because BA was BAE Systems. The SEC writes BRK.B as BRK-B."""
+    cik = {s["cik"]: s["alpaca"].replace(".", "-") for s in SHARES["shares"]}
+    c = client(lambda r: filings("1", tickers=(cik[re.search(r"\d{10}", r.url.path)[0]],)))
+    assert refresh.refresh_news(conn, c, make_cfg(only=["edgar"], tickers=["BA.US", "TSCO.US", "BRK.B"]))["errors"] == [] and len(c.calls) == 3
 
 
 def test_a_new_filing_is_found_through_the_feed_without_asking_for_every_company(conn):

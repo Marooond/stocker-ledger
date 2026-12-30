@@ -1,6 +1,6 @@
 # The Stocker Ledger
 
-A private practice app that shows sourced news beside 50 US shares, explains past price moves, and gives fully worked
+A private practice app that shows sourced news beside 497 US shares, explains past price moves, and gives fully worked
 1-day, 1-week and 1-month forecasts. A pretend £10,000 portfolio follows the suggestions, and a track record checks every
 forecast against what happened. Ten forecasting methods can be compared side by side, and the Algorithm Lab
 lets you add, test and switch to algorithms of your own. It uses pretend money only.
@@ -35,7 +35,7 @@ kept in your browser, so another browser starts with an empty one.
 | Share prices | About 3 seconds, from one exchange (IEX). Needs a free Alpaca key |
 | Daily closing prices | About 20 minutes after New York closes, from every US exchange |
 | Interest and exchange rates | Once each working day |
-| US company filings, central banks, UK statistics | About a minute after the feed shows them |
+| US company filings, central banks, UK statistics | About a minute after the feed shows them. Quarterly and yearly reports can take ten |
 | World press through GDELT | Usually 1 to 4 hours after publication. That is GDELT's delay, and the app cannot shorten it |
 | Company news from Alpaca | Asked for every 15 seconds |
 
@@ -49,6 +49,12 @@ no money. Create a key there, open the file `.env` in the app's folder, paste th
 
 **Where figures come from.** Share prices: Alpaca. Company accounts: each company's own filings with the SEC. Interest rates: the US Treasury.
 Exchange rates: the European Central Bank (Source: ECB statistics). Oil, copper and gold: funds traded in the US that follow them (BNO, CPER and GLD).
+
+**The shares.** 497 companies in the S&P 500, one share class each, in 17 sectors. The names and SEC numbers came from
+[Wikipedia's list](https://en.wikipedia.org/wiki/List_of_S%26P_500_companies) on 30 December 2026. Only shares whose news or price has changed are worked
+out again, which is why the list can be this long. With 497 shares and 100,000 stories stored, a new story takes about a second to reach the forecasts, and when every
+price moves at once the last share follows within about half a minute. The first start after this update also downloads ten years of prices for each new share.
+The Algorithm Lab stays with the first 50 shares, so that its past tests and live trials remain comparable.
 
 **Yahoo and UK shares.** Both were dropped on 30 December 2026. Yahoo's [terms](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html) do not allow
 data to be collected automatically without permission, and no free official source of UK prices was found. Nineteen US companies took the

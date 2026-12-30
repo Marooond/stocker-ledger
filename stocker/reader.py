@@ -122,7 +122,7 @@ _DENIAL = re.compile(r"\b(?:denies|denied|no plans? to|rumou?rs?|reportedly|may|
 _MONEY = re.compile(r"[$£€]\s?(\d[\d,.]*)\s*(bn|billion|b\b|trillion|tn)", re.I)
 
 
-@lru_cache(maxsize=256)
+@lru_cache(maxsize=2048)
 def _names(aliases: tuple[str, ...]) -> re.Pattern:
     return re.compile(r"(?<![\w&])(?:" + "|".join(re.escape(a) for a in sorted(aliases, key=len, reverse=True)) + r")(?!\w)")
 

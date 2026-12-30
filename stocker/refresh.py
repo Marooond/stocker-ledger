@@ -289,42 +289,49 @@ class _Clusters:
 
 def store_stories(ctx: Ctx, stories: list[Story]) -> int:
     """Save new stories. A story already stored keeps its first seen_at. One source at a time, so copies of a story still find each other."""
-    if not stories:
+    if not stories and not ctx.notes:
         return 0
     with _STORING:
         return _store(ctx, stories)
 
 
 def _store(ctx: Ctx, stories: list[Story]) -> int:
-    conn, new = ctx.conn, 0
-    now = ctx.now()
+    """Everything is worked out first, so that the database is locked only for the moment it takes to write."""
+    conn, now = ctx.conn, ctx.now()
     seen = db.to_iso(now, round_up=True)
     oldest = now - timedelta(days=KEEP_NEWS_DAYS)
-    clusters = _Clusters(conn, db.to_iso(oldest - CLUSTER_WINDOW))
     table, share_category = ctx.cfg["sources"].get("credibility", {}), {s["id"]: s["category"] for s in ctx.shares}
+    stories = [s for s in stories if permissions.allowed(s.source, "store") and permissions.allowed(s.source, "display")
+               and not (s.published_at and (s.published_at > now + timedelta(minutes=10) or (s.kind != "filing" and s.published_at < oldest)))]  # still to come, or too old
+    ids = {id(s): story_id(s.source, s.source_story_id) for s in stories}
+    known = {r[0] for r in conn.execute("SELECT id FROM stories WHERE id IN (SELECT value FROM json_each(?))", (json.dumps(list(ids.values())),))}
+    fresh = [s.published_at or now for s in stories if s.kind != "filing" and ids[id(s)] not in known]
+    clusters = _Clusters(conn, db.to_iso(min(fresh) - CLUSTER_WINDOW)) if fresh else None
+    rows, tones, tickers, categories = [], [], [], []
+    for s in sorted(stories, key=lambda s: (s.published_at or now, s.source_story_id)):
+        sid, domain = ids[id(s)], permissions.host_of(s.url)
+        if sid not in known:
+            known.add(sid)
+            send = not s.no_ai and permissions.allowed(s.source, "send_to_ai", domain) and not permissions.blocked_text(f"{s.title}\n{s.summary or ''}")
+            when = s.published_at or now
+            cluster = None if s.kind == "filing" else clusters.find(s.title, s.url, when, s.tickers)
+            rows.append((sid, s.source, s.source_story_id, s.url, domain, s.title, s.summary, db.to_iso(s.published_at) if s.published_at else None,
+                         seen, max(credibility(domain, table), s.min_credibility), int(send), cluster or sid, s.kind))
+            if cluster is None and s.kind != "filing":
+                clusters.add(sid, s.title, s.url, when, s.tickers)
+            if s.tone is not None:
+                tones.append((sid, s.tone))
+        tickers += [(sid, t) for t in sorted(s.tickers)]
+        categories += [(sid, c) for c in sorted(s.categories | {share_category[t] for t in s.tickers if t in share_category})]
     with conn:
-        for s in sorted(stories, key=lambda s: (s.published_at or now, s.source_story_id)):
-            if not (permissions.allowed(s.source, "store") and permissions.allowed(s.source, "display")):
-                continue
-            if s.published_at and (s.published_at > now + timedelta(minutes=10) or (s.kind != "filing" and s.published_at < oldest)):
-                continue  # an announcement of something still to come, or too old
-            sid, domain = story_id(s.source, s.source_story_id), permissions.host_of(s.url)
-            if not conn.execute("SELECT 1 FROM stories WHERE id=?", (sid,)).fetchone():
-                send = not s.no_ai and permissions.allowed(s.source, "send_to_ai", domain) and not permissions.blocked_text(f"{s.title}\n{s.summary or ''}")
-                when = s.published_at or now
-                cluster = None if s.kind == "filing" else clusters.find(s.title, s.url, when, s.tickers)
-                conn.execute("INSERT INTO stories VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)",
-                             (sid, s.source, s.source_story_id, s.url, domain, s.title, s.summary, db.to_iso(s.published_at) if s.published_at else None,
-                              seen, max(credibility(domain, table), s.min_credibility), int(send), cluster or sid, s.kind))
-                if cluster is None and s.kind != "filing":
-                    clusters.add(sid, s.title, s.url, when, s.tickers)
-                if s.tone is not None:
-                    conn.execute("INSERT INTO story_tone VALUES(?,?)", (sid, s.tone))
-                new += 1
-            conn.executemany("INSERT OR IGNORE INTO story_tickers VALUES(?,?)", [(sid, t) for t in sorted(s.tickers)])
-            conn.executemany("INSERT OR IGNORE INTO story_categories VALUES(?,?)",
-                             [(sid, c) for c in sorted(s.categories | {share_category[t] for t in s.tickers if t in share_category})])
-    return new
+        conn.executemany("INSERT INTO stories VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)", rows)
+        conn.executemany("INSERT INTO story_tone VALUES(?,?)", tones)
+        conn.executemany("INSERT OR IGNORE INTO story_tickers VALUES(?,?)", tickers)
+        conn.executemany("INSERT OR IGNORE INTO story_categories VALUES(?,?)", categories)
+        for sql, args in ctx.notes:
+            conn.executemany(sql, args)
+    ctx.notes.clear()
+    return len(rows)
 
 
 def relink_stories(conn, shares: list[dict]) -> int:
@@ -386,11 +393,13 @@ def refresh_news(conn, client: httpx.Client, cfg: dict | None = None, only: str 
                 out["sources"][key] = f"{new} new"
                 out["errors"] += [f"{key}: {e}" for e in errors]
             except SourceOff as e:
+                ctx.notes.clear()
                 limit = str(e).startswith("Daily limit")
                 note_status(ctx, key, error=str(e), enabled=limit)
                 out["sources"][key] = "limit reached" if limit else "off"
             except Exception as e:
                 conn.rollback()
+                ctx.notes.clear()
                 forget(key)
                 text = str(e) if isinstance(e, SourceError) else f"Unexpected problem: {type(e).__name__}"
                 note_status(ctx, key, ok=False, error=text)

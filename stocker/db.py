@@ -46,6 +46,7 @@ CREATE TABLE IF NOT EXISTS labels(
   cluster_id TEXT PRIMARY KEY, event_type TEXT, category TEXT, tickers TEXT, direction REAL, relevance REAL, novelty REAL,
   materiality REAL, driver TEXT, reason TEXT, evidence_quote TEXT, labeller_version TEXT NOT NULL, labelled_at TEXT NOT NULL,
   status TEXT NOT NULL CHECK(status IN ('ok','rejected')), reject_reason TEXT);
+CREATE INDEX IF NOT EXISTS ix_labels_at ON labels(labelled_at);
 CREATE TABLE IF NOT EXISTS source_status(
   source TEXT PRIMARY KEY, last_ok_at TEXT, last_attempt_at TEXT, last_error TEXT, expected_interval_s INTEGER,
   enabled INTEGER NOT NULL DEFAULT 0, calls_today INTEGER NOT NULL DEFAULT 0, calls_day TEXT);

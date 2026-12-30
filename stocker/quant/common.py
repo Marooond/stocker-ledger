@@ -101,7 +101,12 @@ def finite_array(xs: Iterable[float], what: str) -> np.ndarray:
 
 def clean_prices(prices: Mapping[str, float | None], what: str) -> dict[str, float]:
     """None means missing and is skipped. NaN, infinity, zero and negatives are errors."""
-    out = {}
+    out, values = {}, list(prices.values())
+    if values and set(map(type, values)) == {float}:  # the usual case, checked all at once
+        a = np.array(values)
+        if np.isfinite(a).all() and (a > 0).all():
+            days = list(prices)
+            return dict(prices) if days == (order := sorted(days)) else {d: prices[d] for d in order}
     for d in sorted(prices):
         p = prices[d]
         if p is None:

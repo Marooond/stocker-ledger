@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 
 from stocker import calendars, db
-from stocker.adapters.base import Ctx, SourceError, Story, fetch, json_of
+from stocker.adapters.base import BadRequest, Ctx, SourceError, Story, fetch, json_of
 from stocker.adapters.text import clean_text, match_categories, safe_url
 
 KEY = "alpaca"
@@ -19,6 +19,7 @@ NEWS = "https://data.alpaca.markets/v1beta1/news"
 SETTLE = timedelta(minutes=20)  # when a day's closing prices are complete and allowed
 DELAY = timedelta(minutes=16)  # the free plan refuses anything newer from the full market
 MAX_PAGES = 60
+BARS_GROUP, QUOTES_GROUP, NEWS_GROUP = 100, 250, 250  # symbols in one request
 
 
 @dataclass
@@ -39,8 +40,41 @@ def _open_day(day: date) -> bool:
     return calendars.is_session("US", day) if day.year >= calendars.FIRST_YEAR else day.weekday() < 5
 
 
+_UNKNOWN: dict[str, float] = {}  # symbols Alpaca refused, and when. Asked again after a day
+
+
+def in_groups(ctx: Ctx, symbols: list[str], size: int, ask) -> list:
+    """ask(group) for every group of symbols. One symbol Alpaca does not know makes it refuse the whole group, so that group is split until only the bad one is left out."""
+    good = [s for s in symbols if s not in _UNKNOWN or ctx.clock() - _UNKNOWN[s] > 86400]
+    out, bad, refused, todo = [], [], 0, [good[i:i + size] for i in range(0, len(good), size)]
+    while todo:
+        group = todo.pop(0)
+        try:
+            out.append(ask(group))
+        except BadRequest:
+            refused += 1
+            if len(good) == 1 or (not out and refused > 12):
+                raise  # it is the question that Alpaca refuses, not one symbol in it
+            if len(group) == 1:
+                bad += group
+                continue
+            half = len(group) // 2
+            todo[:0] = [group[:half], group[half:]]
+    if symbols and not out:
+        raise SourceError("Alpaca refused every symbol")
+    _UNKNOWN.update(dict.fromkeys(bad, ctx.clock()))
+    return out
+
+
 def get_bars(ctx: Ctx, symbols: list[str], start: date, adjustment: str) -> dict[str, dict[str, tuple[float, float, float, float, float]]]:
     """{symbol: {day: (open, high, low, close, volume)}} for finished trading days. `adjustment` is raw, split or all (splits, dividends and spin-offs)."""
+    out: dict[str, dict] = {s: {} for s in symbols}
+    for part in in_groups(ctx, symbols, BARS_GROUP, lambda g: _bars(ctx, g, start, adjustment)):
+        out |= part
+    return out
+
+
+def _bars(ctx: Ctx, symbols: list[str], start: date, adjustment: str) -> dict[str, dict[str, tuple[float, float, float, float, float]]]:
     last = calendars.last_finished_session("US", ctx.now(), SETTLE).isoformat()
     params = {"symbols": ",".join(symbols), "timeframe": "1Day", "start": start.isoformat(), "end": db.to_iso(ctx.now() - DELAY),
               "adjustment": adjustment, "feed": "sip", "limit": "10000"}
@@ -86,10 +120,14 @@ def _symbols(ctx: Ctx, benchmark: bool) -> dict[str, str]:
 
 def get_quotes(ctx: Ctx) -> list[Quote]:
     ids = _symbols(ctx, benchmark=True)
-    data = json_of(fetch(ctx, KEY, SNAPSHOTS, params={"symbols": ",".join(ids), "feed": "iex"}, headers=_headers(ctx)))
-    if not isinstance(data, dict):
-        raise SourceError("The price reply was not in the expected format")
-    data = data.get("snapshots") if isinstance(data.get("snapshots"), dict) else data
+
+    def ask(group: list[str]) -> dict:
+        data = json_of(fetch(ctx, KEY, SNAPSHOTS, params={"symbols": ",".join(group), "feed": "iex"}, headers=_headers(ctx)))
+        if not isinstance(data, dict):
+            raise SourceError("The price reply was not in the expected format")
+        return data.get("snapshots") if isinstance(data.get("snapshots"), dict) else data
+
+    data = {k: v for part in in_groups(ctx, list(ids), QUOTES_GROUP, ask) for k, v in part.items()}
     out = []
     for sym, snap in data.items():
         try:
@@ -113,7 +151,12 @@ def fetch_stories(ctx: Ctx) -> tuple[list[Story], list[str]]:
     ids = _symbols(ctx, benchmark=False)
     newest = ctx.conn.execute("SELECT MAX(published_at) FROM stories WHERE source=?", (KEY,)).fetchone()[0]
     start = max(db.to_iso(ctx.now() - timedelta(days=3)), db.to_iso(db.from_iso(newest) - timedelta(minutes=10)) if newest else "")
-    params = {"symbols": ",".join(ids), "limit": "50", "sort": "desc", "start": start}
+    stories = [s for part in in_groups(ctx, list(ids), NEWS_GROUP, lambda g: _news(ctx, ids, g, start)) for s in part]
+    return list({s.source_story_id: s for s in stories}.values()), []
+
+
+def _news(ctx: Ctx, ids: dict[str, str], group: list[str], start: str) -> list[Story]:
+    params = {"symbols": ",".join(group), "limit": "50", "sort": "desc", "start": start}
     stories = []
     for _ in range(4):
         data = json_of(fetch(ctx, KEY, NEWS, params=params, headers=_headers(ctx)))
@@ -136,4 +179,4 @@ def fetch_stories(ctx: Ctx) -> tuple[list[Story], list[str]]:
         if not data.get("next_page_token"):
             break
         params = {**params, "page_token": data["next_page_token"]}
-    return stories, []
+    return stories
