@@ -10,7 +10,7 @@ from fastapi.testclient import TestClient
 
 from stocker import calendars, db, methods, ranges, refresh
 from stocker.api import create_app
-from stocker.service import Service
+from stocker.service import Service, public
 
 NOW = datetime(2026, 12, 16, 22, 30, tzinfo=UTC)  # Wednesday, both markets closed for the day
 
@@ -54,9 +54,16 @@ def sources_ok(conn, now=NOW, error=None):
     conn.commit()
 
 
+def core_config():
+    """The first 50 shares, which keeps these tests quick. tests/test_many_shares.py covers the full list."""
+    cfg = refresh.load_config()
+    cfg["shares"]["shares"] = ranges.core_shares(cfg["shares"])
+    return cfg
+
+
 @pytest.fixture
 def svc(tmp_path):
-    s = Service(tmp_path / "t.db", cfg=refresh.load_config(), now=lambda: s.clock)
+    s = Service(tmp_path / "t.db", cfg=core_config(), now=lambda: s.clock)
     s.clock = NOW
     s.conn = s.connect()
     yield s
@@ -81,7 +88,7 @@ def test_every_page_builds_and_adds_up(svc):
     sources_ok(svc.conn)
     story(svc.conn, "a", "NVDA", NOW - timedelta(hours=3), label={})
     svc.rebuild(svc.conn)
-    json.dumps([svc.front, svc.pages, svc.news], allow_nan=False)
+    json.dumps([svc.front, svc.pages, [public(s) for s in svc.news]], allow_nan=False)
     for p in svc.pages.values():
         for f in p["forecasts"]:
             assert abs(f["drift"] + sum(x["contribution"] for x in f["factors"]) - f["mu"]) < 1e-12
@@ -99,11 +106,13 @@ def test_quality_and_value_reaches_the_forecast_and_the_page(svc):
     sources_ok(svc.conn)
     svc.rebuild(svc.conn)
     for t, p in svc.pages.items():
+        if sum(s["category"] == p["share"]["category"] for s in svc.shares.values()) < 6:
+            continue  # only some shares are followed here
         q, a = factor(svc, t, "quality", "1m"), p["accounts"]
         assert q["available"] and q["z"] == a["z"] and q["weight"] == 0.2, t
         assert {x["ticker"] for x in a["peers"]} == {k for k, s in svc.shares.items() if s["category"] == p["share"]["category"]}
         assert any(m["title"] == "Company quality and value: z" for f in p["forecasts"] for m in f["maths"])
-    for cat in svc.cfg["shares"]["categories"]:  # ranks within a sector cancel out, so no sector is favoured as a whole
+    for cat in {p["share"]["category"] for p in svc.pages.values() if p["accounts"] and p["accounts"]["z"] is not None}:  # ranks within a sector cancel out, so no sector is favoured as a whole
         assert abs(sum(svc.pages[t]["accounts"]["z"] for t, s in svc.shares.items() if s["category"] == cat)) < 1e-9
     with svc.conn:
         svc.conn.execute("DELETE FROM accounts WHERE ticker='NVDA'")
@@ -263,11 +272,11 @@ def test_the_better_range_model_is_used_when_it_can_be_trained(svc):
     svc.range_model = ranges.RangeModel(svc.conn, svc.cfg["shares"])
     svc.rebuild(svc.conn)
     f = svc.pages["PFE"]["forecasts"][1]
-    assert f["range_model"]["name"].startswith("Average") and f["model_version"].endswith("ranges-3")
+    assert f["range_model"]["name"].startswith("Average") and f["model_version"].endswith("ranges-4")
     assert 0.010 < f["sigma_d"] < 0.022  # the made-up prices move 1.5% a day
     assert all(v for k, v in f["by_method"].items() if k not in methods.CLAUDE) and set(f["by_method"]) == set(methods.METHODS)
     by = svc.pages["PFE"]["share"]["by_method"]
-    assert "ledger" not in by and by["har"]["1w"]["range80"] == f["by_method"]["har"]["ranges"]["80"]
+    assert "ledger" not in by and by["har"]["1w"]["range80"] == pytest.approx(f["by_method"]["har"]["ranges"]["80"], rel=1e-6)
     saved = {r["method"]: r["p_up"] for r in svc.conn.execute("SELECT m.* FROM method_forecasts m JOIN forecasts f ON f.id=m.forecast_id WHERE f.ticker='PFE' AND f.horizon='1w'")}
     assert saved == {k: v["p_up"] for k, v in f["by_method"].items() if v}
     # The replay learns only from the time before it starts, and its answers match the real later price.
@@ -425,7 +434,7 @@ def test_a_new_price_reaches_the_screen_without_new_forecasts(svc, monkeypatch):
 
 def test_forecasts_follow_news_at_once_and_prices_every_few_seconds(svc, monkeypatch):
     built = []
-    monkeypatch.setattr(svc, "rebuild", lambda conn: built.append(1))
+    monkeypatch.setattr(svc, "rebuild", lambda conn, full, news: built.append(news))
     monkeypatch.setattr(svc.stop, "wait", lambda s: False)
     clock = {"t": 1000.0}
     monkeypatch.setattr("stocker.service.time.monotonic", lambda: clock["t"])

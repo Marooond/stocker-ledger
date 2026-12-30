@@ -102,6 +102,29 @@ _NOT_AFTER = {
     "Tesco": r"\s+(?i:car ?park|shoplift\w+|robbery|stabbing)\b",
     "Merck": r",?\s+KGaA\b",  # a separate German company
     "British Gas": r"\s+(?i:field|works)\b",
+    # Named stadiums, events and places.
+    **dict.fromkeys(("MetLife", "Raymond James", "Truist", "M&T Bank", "Capital One", "Xcel Energy", "Globe Life", "T-Mobile", "AT&T", "CenterPoint Energy", "Oracle", "Dollar General",
+                     "State Street", "PNC Bank", "American Express", "Mastercard", "AIG", "Northern Trust", "Charles Schwab", "Schwab", "FedEx", "Synchrony", "Public Storage", "PNC", "PPG", "Intuit"),
+                    r"\s+(?i:stadium|arena|field|park|cent(?:er|re)|cup|open|championships?|classic|challenge|coliseum|dome|pavilion|theat(?:er|re)|hall|music|plaza|tower|building|women's|bowl|400|500)\b"),
+    "Berkshire Hathaway": r"\s+(?i:homeservices|home services|realty|starck)\b",
+    "Coca-Cola": r"\s+(?i:stadium|arena|field|park|cent(?:er|re)|cup|classic|roxy|music|600|consolidated|bottling|europacific|hbc|hellenic|femsa|icecek|\u0130\u00e7ecek|beverages|bottlers|can|bottle|recipe|truck|trucks|christmas)\b",
+    "S&P Global": r"\s+(?i:ratings|market intelligence|commodity|commodities|mobility|platts|energy|pmi|flash|manufacturing|services|composite|us|uk|eurozone|canada|australia|india)\b",
+    "Everest Group": r"(?:'s)?\s+(?i:peak|names|recogni[sz]es|report|matrix|research|analyst)\b",
+    "Hormel": r"\s+(?i:chili|girls|institute|historic)\b",
+    "Nike": r"\s+(?i:missiles?|ajax|hercules|dunks?|air|sneakers?|shoes?|trainers|pro|tech fleece|vomero|pegasus|outlet|hoodies?)\b",
+    "Starbucks": r"\s+(?i:near me|holiday hours|tumblers?|cups?)\b",
+    "Dell Technologies": r"\s+(?i:match play|championship)\b",
+    "Uber": r"\s+(?i:drivers? (?:charged|accused|killed|shot|arrested|assaulted|attacked)|cool|rich|passenger)\b",
+    "UPS": r"\s+(?i:and downs|systems?|batter(?:y|ies)|power|market|backup)\b",
+    "Aon": r"\s+(?i:center|centre|next|open|swing)\b",
+    "Southern California Edison": r"\s+(?i:outage map)\b",
+    "International Paper": r"\s+(?i:machine|size)\b",
+    "Realty Income": r"\s+(?i:tax)\b",
+    "DuPont": r"\s+(?i:circle|registry|forest|highway|hospital|manual|road|street)\b",
+    "Schwab": r"\s+(?i:foundation|report|us dividend|u\.s\. dividend|short-term|international)\b",
+    "Vistra": r"\s+(?i:communications)\b",
+    "Deere": r"\s+(?i:park|run|classic)\b",
+    "Caterpillar": r"\s+(?i:club|fungus|outbreak|invasion|infestation)\b",
 }
 _NOT_BEFORE = {
     "AMD": r"\d[\d,.]*\s*(?i:million|billion|bn|mn|m)?\s+$",  # Armenian drams
@@ -111,6 +134,19 @@ _NOT_BEFORE = {
     "Intel": r"(?i:military|army|naval|cia|us|u\.s\.|israeli|russian|ukrainian|iranian|pakistani?|indian|british|foreign|police|criminal|defen[cs]e|national|threat|secret|western|chinese|spy|human)\s+$",
     "Tesla": r"(?i:nikola|\d)[\s-]*$",
     "Chevron": r"(?i:gold|striped|sergeant's)\s+$",
+    "Caterpillar": r"(?i:hungry|woolly|moth|butterfly)\s+$",
+    "Target": r"(?i:price|sales|profit|prime|moving|easy|soft|key|main|on|off)\s+$",
+    "3M": r"[$\u00a3\u20ac\u20b9]\s*$",
+    "Ford": r"(?i:harrison|doug|premier|gerald|betty|tom|rob|henry|christine|blasey|glenn|faith|john|steven|president|mr\.?|ont\.|ontario's|trevor|carl|mike|kyle|scott)\s+$",
+    "Abbott": r"(?i:greg|governor|gov\.?|tony|diane|texas|sean|josh|jim)\s+$",
+    "Hilton": r"(?i:paris|perez|nicky|tyler|kathy|t\.?y\.?)\s+$",
+    "Schwab": r"(?i:klaus|kyle|dr\.?)\s+$",
+    "UPS": r"(?i:push|pull|sit|start|follow|line|pop|top|back|break|hook)[\s-]+$",
+    "Carrier": r"(?i:aircraft|flag|mail|letter|air|wireless|national|insurance|bulk|cargo|troop|personnel|baby|low-cost|budget|major|telecom)\s+$",
+    "Block": r"[\w'\u2019-]\s+$",  # only at the start of a headline or after punctuation
+    "Visa": r"(?i:h-1b|student|work|tourist|golden|travel|free|gold card|entry|skilled|immigrant|h1b|schengen|transit|u\.?s\.?|new|for|uk|family|spouse)\s+$",
+    "Eaton": r"(?i:the|after|in)\s+$",
+    "Best Buy": r"(?i:the|a|our|\d)\s+$",
 }
 _LOCAL = (r"(?i)\b(?:police|killed|murder\w*|stabb\w+|shot|gunman|arrest\w*|accused|pedestrian|shoplift\w*|robb\w+|dies|(?:car|fatal|deadly) crash|sentenced|pleads|jailed)\b"
           r"|\b(?:opening|closing|christmas|holiday) (?:times|hours)\b|\bopen on\b"
@@ -123,10 +159,18 @@ _NOT_WITH = {"BP": r"(?i)blood pressure|hypertension|mmhg", "AMD": r"(?i)macular
              # Other countries also call their power network the national grid.
              "National Grid": r"(?i)nigeria|kenya|ghana|uganda|zambia|zimbabwe|tanzania|malawi|bangladesh|sri lanka|pakistan|\bindia|nepal|philippines|vietnam|cuba|lebanon|iraq|jamaica|guyana|ethiopia|cameroon|south africa|eskom|\bTCN\b|\bKPLC\b|\bNGCP\b|ukrain|malaysia|indonesia|australia|spain|disco?s\b",
              # Supermarkets are also where things happen that have nothing to do with the company.
-             "Walmart": _LOCAL, "Home Depot": _LOCAL, "Costco": _LOCAL,
+             **dict.fromkeys(("Walmart", "Home Depot", "Costco", "Target", "Lowe's", "Kroger", "CVS", "Dollar General", "Dollar Tree", "Starbucks", "McDonald's", "Marriott", "Hilton", "Best Buy", "AutoZone", "Uber",
+                              "Airbnb", "Valero", "FedEx", "UPS", "T-Mobile", "Verizon", "Chipotle", "Domino's", "Tractor Supply", "Capital One", "Truist", "Fifth Third", "KeyBank", "Regions Bank", "PNC Bank",
+                              "M&T Bank", "Public Storage", "Extra Space Storage", "DoorDash", "O'Reilly Auto Parts", "Ulta Beauty", "Ross Stores", "Phillips 66", "Huntington Bank", "Rocket Mortgage"), _LOCAL),
+             "Eaton": r"(?i)\bfires?\b|wildfire|altadena|rebuild", "Nike": r"(?i)\b(?:sneaker|colou?rway|release date|restock)s?\b",
+             "Oracle": r"(?i)philosoph|delphi|of omaha|prophe[ct]|\bpoet|tarot|astrolog",
+             "FICO": r"(?i)\bscores?\b", "UPS": r"(?i)uninterruptible|data cent(?:er|re)",
+             "Schwab": r"(?i)world economic forum|\bWEF\b|\bdavos\b|\betfs?\b|\bSCHD\b", "Invesco": r"(?i)\betfs?\b|\bfund\b|\bQQQ\b|\btrust\b",
+             "BlackRock": r"(?i)\bishares\b", "Franklin Templeton": r"(?i)\betfs?\b|\bfund\b",
              "SSE": r"(?i)shanghai|shenzhen|composite|\bSSE \d|china|chinese|beijing|server-sent|colombo"}
 
-# A bank giving its opinion on another company is not news about the bank.
+# A bank or a fund giving its opinion on another company is not news about itself.
+_BROKERS = {"banks", "finance", "insurance"}
 _BROKER_AFTER = (r"(?:\s+(?:Chase|Sachs))?(?:'s)?\s+(?i:analysts?\b|strategists?\b|(?:downgrades?|upgrades?|reiterates|initiates)\b"
                  r"|(?:cuts|raises|lifts|lowers|trims|hikes|sets|maintains|boosts)\s+(?:[\w&.'-]+\s+){0,4}(?:targets?|ratings?)\b"
                  r"|(?:forecasts|resets|predicts|sees|calls)\b(?!.*\b(?:profits?|earnings|its|dividends?|costs|income)\b))")
@@ -137,34 +181,64 @@ _BROKER_BEFORE = r"(?i:downgraded|upgraded|(?:targets?|ratings?)\s+(?:cut|raised
 _ADVERT = re.compile(
     r"(?i)pomerantz|levi & korsinsky|\brosen law|\bROSEN,|faruqi|hagens berman|robbins geller|schall law|glancy prongay|bronstein, gewirtz|kessler topaz|bragar eagel"
     r"|\b(?:investor|shareholder|stockholder|securities (?:lawsuit|fraud)) (?:alert|deadline|reminder)\b|class action filed against .{0,60}\([A-Z]{1,5}\)"
-    r"|investors? (?:with losses|who lost|may contact|to secure counsel)|^for sale\b"
+    r"|class action (?:lawsuit )?(?:filed|launched|announced|commenced)\b(?! against .{3,60}\bover\b)|\blead plaintiff\b|\binvestor notice\b|\blaw group\b|sued for securities|investors have opportunity|securities fraud (?:class action|lawsuit|investigation)"
+    r"|investors? (?:with (?:substantial )?losses|who lost|may contact|to secure counsel)|^for sale\b"
     r"|\bdeals?: .*(?:\bsave\b|% off|\bdown \d+%|(?:under|only) [$\u00a3]\d|[$\u00a3]\d+ off|record.low|lowest)|\bbest (?:[\w'-]+ ){1,3}deals\b|\bdeal alert\b|\d% off (?:at|on|this|these|right|now|for)\b|lowest price (?:ever|yet)|\bon sale for\b|\bsave (?:up to )?[$\u00a3]\d")
 
 
-@lru_cache(maxsize=256)
-def _alias(alias: str) -> re.Pattern:
-    return re.compile(r"(?<![\w&])" + re.escape(alias) + r"(?!\w)")
+# What has to follow a name that is also an ordinary word or another person, such as Target, Visa or Ford.
+_BUSINESS_WORD = (r"(?:'s?)?,?\s+(?:(?i:inc|corp(?:oration)?|ceo|cfo|chief executive|stocks?|shares?|shareholders|investors|earnings|revenues?|profits?|quarterly|q[1-4]|(?:first|second|third|fourth)[ -]quarter"
+                  r"|guidance|dividends?|market cap|buyback|layoffs?|recalls?|recalling|beats?|misses|tops|to acquire|acquires|to buy|raises (?:its )?(?:full|outlook|forecast|guidance|dividend)|cuts (?:its )?(?:outlook|forecast|guidance|dividend|\d[\d,]* jobs))\b"
+                  r"|(?:Co|Plc|PLC|plc)\b)|\s*\((?:NYSE|NASDAQ|Nasdaq|NasdaqGS)\s*:")
+# Funds reporting last quarter's holdings, and insiders' routine sales. Months old, and written by machine for every share every day.
+_HOLDINGS = re.compile(r"(?i)\b(?:shares|stake|position|holdings?|stock)\b.{0,60}\b(?:sold|bought|acquired|purchased|trimmed|raised|lowered|reduced|increased|boosted|cut|decreased|held|owned|lifted|grown|lessened) by\b"
+                       r"|\b(?:buys|sells|purchases|acquires|takes|has|invests|trims|raises|lowers|reduces|increases|boosts|cuts|grows|lifts|decreases|holds|makes|opens)\b.{0,40}\b(?:shares (?:of|in)|stake in|position in|holdings? (?:of|in)|stock (?:position|holdings) in|investment in)\b.*(?:\$[A-Z]{1,5}\b|\((?:NYSE|NASDAQ)\s*:)"
+                       r"|\b(?:insider|director|cfo|ceo|coo|evp|svp|major shareholder)\b.{0,60}\bsells\b.*\bshares\b|\bshares gap (?:up|down)\b|\bstock price (?:up|down)\b")
+
+
+class _Finder:
+    """One search for every followed name at once. Where names overlap, the longest wins, so "Honeywell Aerospace" is not also Honeywell."""
+
+    def __init__(self, shares: list[dict]):
+        self.shares, self.category = shares, {s["id"]: s.get("category") for s in shares}
+        self.sure = {a: s["id"] for s in shares for a in s["aliases"]}
+        self.unsure = {a: s["id"] for s in shares for a in s.get("context_names", ())}
+        every = sorted({*self.sure, *self.unsure}, key=len, reverse=True)
+        self.rx = re.compile(r"(?<![\w&])(?:" + "|".join(map(re.escape, every)) + r")(?!\w)") if every else None
+
+
+_FINDERS: list[_Finder] = []
+
+
+def _finder(shares: list[dict]) -> _Finder:
+    for f in _FINDERS:
+        if f.shares is shares:
+            return f
+    _FINDERS.insert(0, _Finder(shares))
+    del _FINDERS[4:]
+    return _FINDERS[0]
 
 
 def match_tickers(text: str, shares: list[dict]) -> set[str]:
     """Shares named in the text: whole words, same capital letters, and not an ordinary phrase such as "shell company"."""
     text = text.replace("\u2019", "'")
-    found = set()
-    if _ADVERT.search(text):
+    f, found = _finder(shares), set()
+    if not f.rx or not (matches := list(f.rx.finditer(text))) or _ADVERT.search(text) or _HOLDINGS.search(text):
         return found
-    for s in shares:
-        for a in s["aliases"]:
-            if a in _NOT_WITH and re.search(_NOT_WITH[a], text):
-                continue
-            for m in _alias(a).finditer(text):
-                if a in _NOT_AFTER and re.match(_NOT_AFTER[a], text[m.end():]):
-                    continue
-                if a in _NOT_BEFORE and re.search(_NOT_BEFORE[a], text[: m.start()]):
-                    continue
-                if s.get("category") == "banks" and (re.match(_BROKER_AFTER, text[m.end():]) or re.search(_BROKER_BEFORE, text[: m.start()])):
-                    continue
-                found.add(s["id"])
-                break
+    for m in matches:
+        a, after, before = m[0], text[m.end():], text[: m.start()]
+        me = f.sure.get(a) or f.unsure[a]
+        if me in found:
+            continue
+        if a in _NOT_WITH and re.search(_NOT_WITH[a], text):
+            continue
+        if a in _NOT_AFTER and re.match(_NOT_AFTER[a], after) or a in _NOT_BEFORE and re.search(_NOT_BEFORE[a], before):
+            continue
+        if a not in f.sure and not re.match(_BUSINESS_WORD, after):
+            continue
+        if f.category[me] in _BROKERS and (re.match(_BROKER_AFTER, after) or re.search(_BROKER_BEFORE, before)):
+            continue
+        found.add(me)
     return found
 
 
@@ -178,6 +252,15 @@ _TOPICS = {k: re.compile(r"\b(?:" + v + r")\b", re.I) for k, v in {
     "banks": r"banks? (?:shares|stocks|profits?|capital|levy|regulation|rules)|banking (?:sector|rules|crisis)|lenders|investment banks?|bank stress tests?|net interest margins?",
     "utilities": r"electricity (?:prices?|bills?|demand|supply|networks?|grid)|power (?:grids?|bills?|demand|plants?|stations?|networks?)|energy bills?|nuclear (?:power|plants?|reactors?|energy)|utilit(?:y|ies) (?:bills?|stocks?|shares|compan(?:y|ies)|sector)|renewable (?:energy|power)|(?:offshore|onshore) wind|wind farms?|ofgem|price cap|small modular reactors?",
     "consumer": r"retail sales|consumer (?:spending|confidence)|retailers?|e-commerce|online shopping|holiday sales",
+    "software": r"software (?:stocks?|shares|makers?|firms?|compan(?:y|ies)|sector|spending)|cloud (?:computing|spending)|cyber ?security (?:stocks?|firms?|compan(?:y|ies)|spending)",
+    "media": r"streaming (?:services?|wars?|subscribers?|prices?)|wireless carriers?|telecoms? (?:stocks?|firms?|compan(?:y|ies)|sector|operators?)|broadband providers?|(?:ad|advertising) (?:spending|market|sales)",
+    "health": r"health insurers?|medicare advantage|medicare (?:payments?|rates?|cuts?)|medicaid (?:cuts?|funding|spending)|medical devices?|medtech|medical costs|hospital (?:operators?|chains?|stocks?)",
+    "industrials": r"factory (?:orders|output|activity)|manufacturing (?:activity|sector|output|orders|index|PMI)|industrial (?:production|output|orders|stocks?)|durable goods|machinery (?:orders|makers?|sales|exports?)",
+    "travel": r"airline (?:stocks?|shares|profits?|industry|sector)|airfares?|air travel|travel demand|jet fuel|cruise (?:lines|operators?|stocks?)|freight (?:rates?|demand|volumes?|railroads?)|railroads|trucking (?:firms?|industry|rates?)",
+    "insurance": r"(?<!health )insurers|insurance (?:rates|stocks?|industry|premiums)|insured losses|catastrophe losses|reinsur(?:ers?|ance)",
+    "finance": r"asset managers?|swipe fees|credit card (?:fees|rates|spending|debt|delinquenc(?:y|ies)|interest)|payments? (?:firms|industry|networks?)|private (?:credit|equity) (?:firms?|funds?)|stock exchanges",
+    "food": r"grocery prices|food (?:prices|makers?|inflation|stocks?|compan(?:y|ies))|packaged foods?|(?:beef|egg|cocoa|coffee|wheat|sugar) prices|tobacco (?:firms?|compan(?:y|ies)|industry|stocks?)|soft drinks?",
+    "property": r"REITs?|real estate (?:investment trusts?|stocks?|market)|commercial (?:real estate|property)|office vacanc(?:y|ies)|mortgage rates|housing (?:starts|market)|home (?:sales|prices)",
     WORLD: r"sanctions?|tariffs?|trade war|ceasefire|invasion|invades?|missiles?|air ?strikes?|drone (?:strikes?|attacks?)|military|troops|war|blockade|export controls?|embargo|geopolitical|strait of hormuz|red sea|peace (?:talks|deal)",
     ECONOMY: r"interest rates?|rate (?:cuts?|hikes?|rises?|decision)|cuts rates|raises rates|holds rates|inflation|CPI|central banks?|federal reserve|the fed|bank of england|gilts?|treasury yields?|bond yields|GDP|unemployment|jobs report|payrolls|recession|FOMC",
 }.items()}

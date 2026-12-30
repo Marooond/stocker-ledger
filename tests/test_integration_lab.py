@@ -15,8 +15,8 @@ from stocker.lab import plugins
 from stocker.portfolio import Refused
 from stocker.quant import lab as scores
 from stocker.quant.common import NotAvailable
-from tests.test_integration_app import NOW, fill, sources_ok, story, svc  # noqa: F401
-from tests.test_lab import make
+from test_integration_app import NOW, fill, sources_ok, story, svc  # noqa: F401
+from test_lab import make
 
 
 def save(folder, a):

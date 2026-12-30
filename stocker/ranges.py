@@ -122,9 +122,13 @@ def _behind(conn, sym: str, last) -> bool:
     return not row or row["last_session"] < last.isoformat()
 
 
+def core_shares(shares: dict) -> list[dict]:
+    return [s for s in shares["shares"] if s.get("core")] or shares["shares"]
+
+
 def save_market(conn, shares: dict) -> None:
-    """Work out the market's roughness from the stored US shares. The Lab reads it from the same place."""
-    found = [(d[1:], daily_variance(*v)[1]) for d, v in (_bars(conn, s["id"]) for s in shares["shares"] if s["market"] == "US") if len(d) >= 500]
+    """Work out the market's roughness from the core shares. The Lab reads it from the same place."""
+    found = [(d[1:], daily_variance(*v)[1]) for d, v in (_bars(conn, s["id"]) for s in core_shares(shares) if s["market"] == "US") if len(d) >= 500]
     if len(found) < MARKET_SHARES:
         return
     days, level = market_level(found)
@@ -165,6 +169,7 @@ def refresh_bars(ctx) -> dict:
 
 PARTS = ("har", "trees", "garch", "net")
 REPLAY_DAYS = 252
+FULL_SHARES = 50
 
 
 def load_panel(conn, shares: dict) -> list[dict]:
@@ -193,22 +198,25 @@ class Fitted:
 
     def __init__(self, panel: list[dict], until=None):
         self.pooled, self.garch, self.surprise, self.coef, self.rows = {}, {}, {}, {}, {}
+        # With hundreds of shares every tenth day of each is enough: as many rows as 50 whole histories, from ten times the companies.
+        step = max(1, round(len(panel) / FULL_SHARES))
         for p in panel:
             self.garch[p["id"]] = methods.gjr_fit(p["r"] if until is None else p["r"][p["days"] < until])
         for k, m in H.items():
             f = np.concatenate([p["f"] for p in panel])
             y, var, known = (np.concatenate([p["y"][k][j] for p in panel]) for j in range(3))
-            ok = np.isfinite(f).all(1) & np.isfinite(y)
+            usable = np.isfinite(f).all(1) & np.isfinite(y)
             if until is not None:
-                ok &= known < until
+                usable &= known < until
+            ok = usable & np.concatenate([np.arange(len(p["days"])) % step == n % step for n, p in enumerate(panel)])
             pair, self.coef[k] = fit_pair(f[ok], y[ok], var[ok], m)
             self.pooled[k], self.rows[k] = [*pair, methods.net_fit(f[ok], y[ok], var[ok], m)], int(ok.sum())
             pos = np.concatenate([np.full(len(p["y"][k][0]), n) for n, p in enumerate(panel)])
             har = np.full(len(y), np.nan)
-            har[ok] = pair[0](f[ok])
+            har[usable] = pair[0](f[usable])
             everyone = methods.past_surprises(y[ok], har[ok], m)
             for n, p in enumerate(panel):
-                mine = ok & (pos == n)
+                mine = usable & (pos == n)
                 self.surprise[p["id"], k] = methods.past_surprises(y[mine], har[mine], m) if mine.sum() > 500 else everyone
 
     def sigmas(self, p: dict, k: str, at) -> dict[str, np.ndarray]:

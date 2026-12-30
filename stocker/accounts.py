@@ -25,7 +25,7 @@ def _fetch_filed(ctx: Ctx, share: dict) -> None:
         r = fetch(ctx, edgar.KEY, filings.URL.format(cik=cik), headers={"User-Agent": f"{APP_UA} {contact}" if contact else APP_UA}, ok_statuses=(200, 404))
         if r.status_code == 200 and isinstance(data := json_of(r), dict):
             replies.append(data)
-    rows, stamp = filings.read(replies, ctx.now().date(), share["category"] == "banks"), db.to_iso(ctx.now())
+    rows, stamp = filings.read(replies, ctx.now().date(), share["category"] in ctx.cfg["shares"].get("bank_accounts", ["banks"])), db.to_iso(ctx.now())
     if not {"net_profit", "total_assets"} <= {r.item for r in rows}:
         raise SourceError("The company's filings did not give its profit and total assets")
     with ctx.conn:  # one source at a time: whatever was stored before for this share goes
@@ -43,7 +43,11 @@ def _due(ctx: Ctx, ticker: str) -> bool:
         return True
     if not r["error"] and not ctx.conn.execute("SELECT 1 FROM accounts_basis WHERE ticker=? LIMIT 1", (ticker,)).fetchone():
         return True  # its figures are still the ones from Yahoo, which the app used until 30 December 2026
-    return ctx.now() - db.from_iso(r["tried_at"]) >= (RETRY if r["error"] else EVERY)
+    if ctx.now() - db.from_iso(r["tried_at"]) >= (RETRY if r["error"] else EVERY):
+        return True
+    # A quarterly or yearly report has arrived since: its figures are at the SEC a little later.
+    newer = ctx.conn.execute("SELECT MAX(s.published_at) FROM stories s JOIN story_tickers t ON t.story_id=s.id WHERE t.ticker=? AND s.source='edgar' AND s.summary LIKE 'SEC form 10-%'", (ticker,)).fetchone()[0]
+    return bool(newer and newer > r["tried_at"] and ctx.now() - db.from_iso(newer) >= timedelta(minutes=30))
 
 
 def refresh_accounts(ctx: Ctx) -> dict:
@@ -100,7 +104,7 @@ def _filing_list(cik: str, form: str) -> str:
     return f"https://www.sec.gov/cgi-bin/browse-edgar?action=getcompany&CIK={cik}&type={form.split('/')[0]}"
 
 
-def score_all(conn, shares: dict[str, dict], quotes: dict[str, dict], today: date, cfg: dict) -> dict[str, tuple[FactorScore, dict]]:
+def score_all(conn, shares: dict[str, dict], quotes: dict[str, dict], today: date, cfg: dict, bank_like=("banks",)) -> dict[str, tuple[FactorScore, dict]]:
     """{ticker: (score, what the share page shows)} for every share."""
     figs, errors, basis = _latest(conn), {}, {}
     for r in conn.execute("SELECT * FROM accounts_basis"):
@@ -114,10 +118,10 @@ def score_all(conn, shares: dict[str, dict], quotes: dict[str, dict], today: dat
     for t, s in shares.items():
         value, why = market_value(quotes.get(t), figs.get(t, {}), splits.get(t))
         values[t] = value
-        groups.setdefault(s["category"], {})[t] = quality.measures(figs.get(t, {}), value, why, s["category"] == "banks", today, cfg)
+        groups.setdefault(s["category"], {})[t] = quality.measures(figs.get(t, {}), value, why, s["category"] in bank_like, today, cfg)
     out = {}
     for cat, group in groups.items():
-        bank = cat == "banks"
+        bank = cat in bank_like
         for t in group:
             if t not in figs:
                 out[t] = (FactorScore(None, f"The company accounts could not be read: {errors[t]}" if t in errors else "The company accounts have not arrived yet"), None)

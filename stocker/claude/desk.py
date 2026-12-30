@@ -68,6 +68,8 @@ class Desk:
         self.saves = 0
         self.views: dict[str, dict] = {}       # share -> the view that counts now
         self.news: dict[str, tuple] = {}       # share -> (stories Claude has read, its news factors with Claude's labels)
+        self.told, self.read, self.touched = None, set(), set()  # the stories with Claude's labels, which ones it read, and whom that touches
+        self.told_from: tuple | None = None    # what those were made from
         self.awaited: set[str] = set()
 
     # ---------- settings and state ----------
@@ -153,14 +155,33 @@ class Desk:
 
     # ---------- the two methods ----------
 
-    def take(self, conn, found: dict, stories: list[dict], now: datetime) -> None:
-        """Before the pages are made: which views count, and each share's news scores with Claude's labels."""
+    def look(self, conn, stories: list[dict], now: datetime) -> None:
+        """Before the app decides which pages to make again: which views count, and the stories as Claude reads them."""
         try:
-            self.views, self.news = self._views(conn, now), self._reread(conn, found, stories, now)
-            self.awaited = self._awaited(conn, now)
+            self.views = self._views(conn, now)
+            self._reread(conn, stories, now)
         except Exception:  # nothing about Claude may hold up the app's own forecast
-            self.views, self.news, self.awaited = {}, {}, set()
-            log.exception("Claude's two methods could not be made this time")
+            self.views, self.told, self.told_from = {}, None, None
+            log.exception("Claude's views and readings could not be used this time")
+
+    def mark(self, ticker: str, category: str) -> tuple:
+        """Changes whenever Claude has something new for this share, or its view has run out."""
+        return (self.views.get(ticker) or {}).get("id"), self.told.mark(ticker, category) if self._touches(ticker, category) else None
+
+    def _touches(self, ticker: str, category: str) -> bool:
+        return self.told is not None and not self.touched.isdisjoint((("ticker", ticker), ("category", category), ("world",)))
+
+    def take(self, conn, found: dict, now: datetime) -> None:
+        """For the shares whose pages are being made: the news factors again with Claude's readings in place of the app's, where that could matter."""
+        try:
+            for t, x in found.items():
+                self.news.pop(t, None)
+                if self._touches(t, x["share"]["category"]):
+                    self.news[t] = self.read, self.svc.news_by_horizon(conn, t, x, self.told, now)
+            self.awaited = self._awaited(conn, now)
+        except Exception:
+            self.news, self.awaited = {}, set()
+            log.exception("Claude's reading of the news could not be used this time")
 
     def _awaited(self, conn, now: datetime) -> set[str]:
         """Just after a start, the shares whose first view is about to be asked for."""
@@ -216,40 +237,29 @@ class Desk:
             self.labels = key, {r["cluster_id"]: dict(r) for r in conn.execute("SELECT * FROM claude_labels WHERE labelled_at >= ?", (db.to_iso(now - timedelta(days=SCORED_DAYS)),))}
         return self.labels[1]
 
-    def _reread(self, conn, found: dict, stories: list[dict], now: datetime) -> dict[str, tuple]:
-        """The news factors again with Claude's labels in place of the app's, for the shares where that could matter."""
-        labels = self._labels(conn, now)
-        if not labels:
-            return {}
-        at, read, told = db.to_iso(now), set(), []
-        where: dict[tuple, list[int]] = {}  # ("ticker", x), ("category", x) or ("world",) -> places in `told`
-        touched = set()
-
-        def keys(lab) -> list[tuple]:
-            if not lab:
-                return []
-            named = json.loads(lab["tickers"] or "[]")
-            return [("ticker", t) for t in named] + [("category", lab["category"])] + ([("world",)] if lab["event_type"] in labeller.WORLD_EVENTS and not named else [])
-
+    def _reread(self, conn, stories: list[dict], now: datetime) -> None:
+        """The stories with Claude's label in place of the app's wherever Claude has read one. Made again only when either changes."""
+        at = db.to_iso(now)
+        # A failed answer replaces nothing.
+        labels = {k: r for k, r in self._labels(conn, now).items() if r["labelled_at"] <= at and (r["status"] == "ok" or r["reject_reason"] == labeller.NO_DRIVER)}
+        if self.told_from and self.told_from[0] is stories and self.told_from[1:] == (self.labels[0], len(labels)):
+            return
+        told, read, touched = [], set(), set()
         for s in stories:
-            if s["_when"] < now - timedelta(days=SCORED_DAYS):
-                break
-            old, got = s["_label"], labels.get(s["id"])
-            new = old
-            if got and got["labelled_at"] <= at and (got["status"] == "ok" or got["reject_reason"] == labeller.NO_DRIVER):  # a failed answer replaces nothing
+            if got := labels.get(s["id"]):
                 new = got if got["status"] == "ok" else None
                 read.add(s["id"])
-                touched.update(keys(old), keys(new))
-            for k in (places := keys(new)):
-                where.setdefault(k, []).append(len(told))
-            if places:
-                told.append(s if new is old else s | {"_label": new})
-        out = {}
-        for t, x in found.items():
-            mine = (("ticker", t), ("category", x["share"]["category"]), ("world",))
-            if touched.intersection(mine):
-                out[t] = read, self.svc.news_by_horizon(conn, t, x, [told[n] for n in sorted({n for k in mine for n in where.get(k, ())})], now)
-        return out
+                for lab in (s["_label"], new):
+                    if lab:
+                        named = json.loads(lab["tickers"] or "[]")
+                        touched.update(("ticker", t) for t in named)
+                        touched.add(("category", lab["category"]))
+                        if not named and lab["event_type"] in labeller.WORLD_EVENTS:
+                            touched.add(("world",))
+                s = s | {"_label": new, "direction": new and new["direction"], "scored": bool(new)}
+            told.append(s)
+        self.told, self.read, self.touched = type(stories)(told) if touched else None, read, touched
+        self.told_from = stories, self.labels[0], len(labels)
 
     # ---------- what to ask about ----------
 

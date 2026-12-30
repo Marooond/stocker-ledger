@@ -15,7 +15,7 @@ MAX_AGE = timedelta(days=460)
 NEAR = timedelta(days=100)  # a tag this far behind the newest one is no longer the one the company uses
 _PRETAX = "IncomeLossFromContinuingOperationsBeforeIncomeTaxes"
 
-NET_PROFIT = ("NetIncomeLossAvailableToCommonStockholdersBasic", "NetIncomeLoss")
+NET_PROFIT = ("NetIncomeLossAvailableToCommonStockholdersBasic", "NetIncomeLoss", "ProfitLoss")  # the last can include the share of outside owners, so it is used only where neither of the others is recent
 REVENUE = ("Revenues", "RevenueFromContractWithCustomerExcludingAssessedTax", "SalesRevenueNet", "RevenuesNetOfInterestExpense")
 PRETAX = (_PRETAX + "ExtraordinaryItemsNoncontrollingInterest", _PRETAX + "MinorityInterestAndIncomeLossFromEquityMethodInvestments")
 INTEREST = ("InterestExpense", "InterestExpenseNonoperating", "InterestExpenseDebt", "InterestAndDebtExpense")

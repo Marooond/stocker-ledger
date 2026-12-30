@@ -118,6 +118,132 @@
     "value": 0.4,
     "why": "Judgement. Dearer fuel raises costs and invites political limits on bills, although networks are largely protected and nuclear generators can gain."
    }
+  },
+  "software": {
+   "conflict": {
+    "value": 0.3,
+    "why": "Judgement. Sales are mostly subscriptions, so conflict matters mainly through lower appetite for risk."
+   },
+   "sanctions or tariffs": {
+    "value": 0.3,
+    "why": "Judgement. Little is shipped across borders, though some foreign customers and governments may switch supplier."
+   },
+   "energy supply": {
+    "value": 0.1,
+    "why": "Judgement. Energy is a very small cost."
+   }
+  },
+  "media": {
+   "conflict": {
+    "value": 0.3,
+    "why": "Judgement. Advertising is cut early when confidence falls, while phone and cable bills are steady."
+   },
+   "sanctions or tariffs": {
+    "value": 0.2,
+    "why": "Judgement. Mostly sold at home, with some effect from dearer equipment and weaker advertising."
+   },
+   "energy supply": {
+    "value": 0.2,
+    "why": "Judgement. Energy is a small cost, felt mainly through household budgets."
+   }
+  },
+  "health": {
+   "conflict": {
+    "value": 0.1,
+    "why": "Judgement. Demand for care barely changes with conflict."
+   },
+   "sanctions or tariffs": {
+    "value": 0.4,
+    "why": "Judgement. Medical devices and supplies cross borders, so tariffs raise costs."
+   },
+   "energy supply": {
+    "value": 0.2,
+    "why": "Judgement. Energy is a small cost."
+   }
+  },
+  "industrials": {
+   "conflict": {
+    "value": 0.5,
+    "why": "Judgement. Orders for machinery and building follow the economy, which conflict usually hurts."
+   },
+   "sanctions or tariffs": {
+    "value": 0.7,
+    "why": "Judgement. Metal and parts are bought abroad and machines sold abroad, so tariffs cut both ways into profit."
+   },
+   "energy supply": {
+    "value": 0.4,
+    "why": "Judgement. Makers use a lot of energy, though some sell equipment to energy producers."
+   }
+  },
+  "travel": {
+   "conflict": {
+    "value": 0.8,
+    "why": "Judgement. Conflict cuts travel and closes routes."
+   },
+   "sanctions or tariffs": {
+    "value": 0.5,
+    "why": "Judgement. Less trade means less freight."
+   },
+   "energy supply": {
+    "value": 0.9,
+    "why": "Judgement. Fuel is one of the largest costs of airlines, cruise ships and hauliers."
+   }
+  },
+  "insurance": {
+   "conflict": {
+    "value": 0.3,
+    "why": "Judgement. Claims from war are mostly excluded, but investments fall with the market."
+   },
+   "sanctions or tariffs": {
+    "value": 0.2,
+    "why": "Judgement. Tariffs raise the cost of repairs, which premiums follow later."
+   },
+   "energy supply": {
+    "value": 0.2,
+    "why": "Judgement. Small direct effect."
+   }
+  },
+  "finance": {
+   "conflict": {
+    "value": 0.6,
+    "why": "Judgement. Fees follow the value of markets and the amount people spend."
+   },
+   "sanctions or tariffs": {
+    "value": 0.5,
+    "why": "Judgement. Less cross-border spending and lower markets reduce fees."
+   },
+   "energy supply": {
+    "value": 0.3,
+    "why": "Judgement. Works mainly through the wider economy."
+   }
+  },
+  "food": {
+   "conflict": {
+    "value": 0.2,
+    "why": "Judgement. People keep buying food and household goods."
+   },
+   "sanctions or tariffs": {
+    "value": 0.4,
+    "why": "Judgement. Ingredients and packaging are bought abroad."
+   },
+   "energy supply": {
+    "value": 0.4,
+    "why": "Judgement. Energy and transport are a noticeable part of the cost."
+   }
+  },
+  "property": {
+   "conflict": {
+    "value": 0.3,
+    "why": "Judgement. Rents are fixed for years, but prices of property shares follow interest rates and confidence."
+   },
+   "sanctions or tariffs": {
+    "value": 0.2,
+    "why": "Judgement. Tariffs raise building costs, with little effect on existing rents."
+   },
+   "energy supply": {
+    "value": 0.3,
+    "why": "Judgement. Works mainly through inflation and interest rates."
+   }
   }
  }
 }

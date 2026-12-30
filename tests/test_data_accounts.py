@@ -11,7 +11,7 @@ from stocker.quant import load_config
 from stocker.quant.quality import Figure
 
 CFG = load_config()
-PEERS = [s["id"] for s in SHARES["shares"] if s["category"] == "pharma"]
+PEERS = [s["id"] for s in SHARES["shares"] if s["category"] == "pharma" and s.get("core")]
 TODAY = date(2026, 12, 21)
 
 
@@ -200,7 +200,7 @@ def test_every_share_is_set_up_properly():
     for cat in SHARES["categories"]:
         assert sum(x["category"] == cat for x in s) >= 6, cat  # five peers and the share itself
     for x in s:
-        assert x["category"] in SHARES["categories"] and x["aliases"] and x["market"] == "US" and x["alpaca"] and re.fullmatch(r"\d{10}", x["cik"])
+        assert x["category"] in SHARES["categories"] and (x["aliases"] or x["context_names"]) and x["market"] == "US" and x["alpaca"] and re.fullmatch(r"\d{10}", x["cik"])
     from stocker.adapters.text import _TOPICS
     from stocker.quant import load_geo
     assert set(SHARES["categories"]) == set(load_geo()["exposures"]) == set(_TOPICS) - {"world", "economy"}

@@ -65,7 +65,7 @@ GET /api/log.csv, /api/record, /api/portfolio, /api/alerts. POST /api/portfolio/
 
 ## Stage 3 additions
 
-- `config/shares.json`: `shares` (50, all US, 8 categories with at least six in each; `alpaca` = price symbol, `cik` = SEC number), `former` (UK shares no longer followed: names for the log, no new data), `former_benchmarks`, `benchmarks`, `macro` (`alpaca` = followed through a fund, `official` = `treasury` or `ecb`).
+- `config/shares.json`: `shares` (497, all US, 17 categories with at least six in each; `core` marks the first 50, which the Algorithm Lab and the market input use; `context_names` count only beside a business word; an id with `.US` avoids one used by a saved UK forecast; `alpaca` = price symbol, `cik` = SEC number), `former` (UK shares no longer followed: names for the log, no new data), `former_benchmarks`, `benchmarks`, `macro` (`alpaca` = followed through a fund, `official` = `treasury` or `ecb`).
 - Prices: `alpaca.get_quotes` (one request for all shares), `alpaca.get_bars` (daily history, up to 10,000 days of data a page). Interest and exchange rates: `adapters/official.py`. A source with `"kind": "figures"` in sources.json has no news.
 - The range models' market input is stored in `bars` as `MARKET` (`ranges.market_level`). It replaced the VIX.
 - Tables `accounts` (figures), `accounts_basis` (the tags and filing behind each), `accounts_status`, `splits`. `accounts_checks` is no longer used.
@@ -105,6 +105,17 @@ GET /api/log.csv, /api/record, /api/portfolio, /api/alerts. POST /api/portfolio/
 - SEC: the feed of new filings once a minute, then only the companies in it, and every company each 15 minutes (`settings.edgar_sweep`).
 - GDELT: a file is asked for from 10 minutes before the time in its name, because that is when they appear.
 - `overview.live` gains `reader` and `fast_us`.
+
+## Hundreds of shares
+
+- `svc.rebuild(conn)` makes every page. The worker calls `rebuild(conn, full=False, news=...)`, which makes only pages that are out of date (`_out_of_date`): news about the share, its sector or the world; a price at least 0.1% away; accounts; settings; or ten minutes. What does not fit in about 1.5 seconds follows at once (`svc.waits`).
+- Work for one share belongs in `inputs`, `build_share` or `_finish`, never in a loop over all shares in `_rebuild`.
+- Anything new that a page depends on must be added to `depends` in `_out_of_date`, or pages will not follow it.
+- `svc.stories` is a `StoryList`: use `.about`, `.named`, `.sector`, `.world`. `svc.news` holds entries with private `_` keys, so use `public()`.
+- `svc.lab.shares` and `svc.lab.covers(ticker)`: the core shares only.
+- Sources never write while they fetch. They add to `ctx.notes`, and `refresh.store_stories` writes the notes and the stories together in one short transaction.
+- Alpaca is asked for symbols in groups (`alpaca.in_groups`). A symbol it refuses is left out for a day.
+- SEC: 8-K feed every minute, 10-Q and 10-K feeds every ten minutes, every company at most 5,000 requests a day (about every 2.4 hours).
 
 ## Claude through the user's own subscription (30 December 2026)
 The app runs the user's own installed, signed-in Claude Code (`claude -p`). It never reads, stores or logs the sign-in, and never uses an API key. The rules (`reader.py`)
@@ -155,8 +166,7 @@ Claude never gives a price or a probability. It picks words, tables turn words i
 - `POST /api/claude/settings` (any of the four; per_5h 1 to 500) -> `{ok}`; 422 otherwise. `POST /api/claude/ask {ticker?}` -> `{ok, asked:int}`; 409 with a reason. No ticker means the most useful batch now. An ask skips the 15 minutes, never the cap. `asked` counts shares. `can_ask` is also true at `limit`, because asking tries again.
 - `methods.live` keeps counting forecasts that all ten earlier methods made. The two Claude methods never shrink it. `study` is `{}` for them: Claude may remember past prices, so it has no past test.
 
-**If rebuilds stop covering every share**
-- `Desk.take` then needs every share whose own inputs changed, plus every share touched by a new Claude label: the tickers, the sector, or all shares for world news, of both the old label and the new one.
-- `svc.built[0]` must stay complete, because `shares`, `_brief` and the waiting list read every share's inputs from it.
-- Views expire when a session finishes, without anything arriving, so every share with a view changes at that moment.
-- `svc.fresh.set()` only says that something changed, not what. Claude's two workers would have to pass on the shares and stories they changed.
+**How pages follow Claude**
+- `Desk.look(conn, stories, now)` runs before `_out_of_date` and works out which views count and a second `StoryList` with Claude's readings in it. It is made again only when the stories or the readings change.
+- `Desk.mark(ticker, category)` is part of `depends`: the view that counts, and the Claude readings that touch the share. So a new view or reading, and a view that runs out, remake only the shares concerned.
+- `Desk.take(conn, found, now)` scores the news again with Claude's readings, for the shares being remade. `svc.built[0]` must stay complete, because the queue reads every share's inputs from it.

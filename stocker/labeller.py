@@ -189,7 +189,7 @@ def uses_ai(cfg: dict) -> bool:
 def run_rules(conn, cfg: dict, *, now=db.utcnow, days: int = 45) -> int:
     """Read every group of stories the current rules have not read. Returns how many were read."""
     shares = cfg["shares"]["shares"]
-    aliases, names = {s["id"]: tuple(s["aliases"]) for s in shares}, {s["id"]: s["name"] for s in shares}
+    aliases, names = {s["id"]: (*s["aliases"], *s.get("context_names", ())) for s in shares}, {s["id"]: s["name"] for s in shares}
     since = db.to_iso(now() - timedelta(days=days))
     groups: dict[str, list] = {}
     for r in conn.execute("SELECT s.* FROM stories s LEFT JOIN labels l ON l.cluster_id = s.cluster_id WHERE COALESCE(s.published_at, s.seen_at) >= ? "

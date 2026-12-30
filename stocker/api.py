@@ -15,7 +15,7 @@ from stocker.claude.desk import MODELS
 from stocker.lab import brief
 from stocker.lab.plugins import POINTS
 from stocker.portfolio import Refused
-from stocker.service import HORIZONS, Service
+from stocker.service import HORIZONS, Service, public
 
 ROOT = Path(__file__).resolve().parent.parent
 LOCAL = {"127.0.0.1", "localhost"}
@@ -79,7 +79,7 @@ def create_app(service: Service | None = None, background: bool = True) -> FastA
 
         found = [s for s in svc.news if (not ticker or ticker in s["tickers"]) and (not category or in_category(s))]
         kept = {s["id"] for minor in (False, True) for s in [x for x in found if x["minor"] == minor][:200]}  # so gossip cannot crowd out the rest
-        return {"stories": [s for s in found if s["id"] in kept]}
+        return {"stories": [public(s) for s in found if s["id"] in kept]}
 
     @app.get("/api/share/{ticker}")
     def share(ticker: str):
@@ -151,7 +151,7 @@ def create_app(service: Service | None = None, background: bool = True) -> FastA
                 changes[k] = v
             else:
                 raise HTTPException(422, "Costs must be between 0% and 5%")
-        with_conn(lambda c: (svc.save_settings(c, changes), svc.rebuild(c)))
+        with_conn(lambda c: (svc.save_settings(c, changes), svc.rebuild(c, full=False)))
         return {"ok": True}
 
     @app.get("/api/alerts")
