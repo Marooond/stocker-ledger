@@ -1,0 +1,4770 @@
+{
+"note": "Real headlines from the app's own store, 22 to 25 December 2026. Labelled by Claude, not by people, from the headline alone, before any reader was run on them. Direction is for the company's shareholders: 1 good, -1 bad, 0 no effect worth scoring (opinion, shopping, price reports, side mentions), null left out as unclear. The dev split was used to write the rules in stocker/reader.py. The test split was not, although the same labeller had read both.",
+"company": [
+{
+"split": "dev",
+"title": "Instinct announces Amazon shopping help. Hold the checkout assumptions. · Digg",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Er Rashid Slams BJP MP Over Call to Erase Mughal, British-Era Heritage, Raises Concerns Over Apple Imports",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "Lutnick resignation calls split Senate over Nvidia chip exports to China",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Black market weight-loss jab being sold in Ireland through WhatsApp, Google Maps and social media",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "iOS 27.3.1: Apple releases security update for new and older iPhones, iPads and Macs; here's how to download iOS 27.3.1 |",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "Meta Smart Glasses Ban in the Netherlands Puts Firm at Risk of €100,000-a-Day Penalty From January",
+"labels": {
+"META": -1
+}
+},
+{
+"split": "dev",
+"title": "Traffic Drop Or Market Dip? Google Analytics' AI Adds Trends Data",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Centre Summons Meta Officials Over Removal Of Posts From Facebook And Instagram",
+"labels": {
+"META": -1
+}
+},
+{
+"split": "dev",
+"title": "LG and Google expand automotive software collaboration ahead of CES 2027",
+"labels": {
+"GOOGL": 1
+}
+},
+{
+"split": "dev",
+"title": "Apple's MacBook Neo upends the budget laptop market by refusing to cut aluminum corners",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "Investing in AMD Stock: You Might Face These Obstacles | Thomasville Times-Enterprise",
+"labels": {
+"AMD": 0
+}
+},
+{
+"split": "dev",
+"title": "Samsung and Nvidia are bringing HDR10+ Gaming to GeForce Now in 2027",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Trump's Nvidia Impeachment Warning and Cabinet Meltdown Revealed",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Meta's automatic shift to Meta Accounts raises questions over privacy and cross-profile access",
+"labels": {
+"META": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia appoints interim crisis team for the next time something goes Huang",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Nvidia said to have leased 20,000 sq ft high floor in Shaw Tower in expansion move",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Google brings Connected Apps to AI Mode and Gemini in India with grocery carts and service bookings- Moneycontrol.com",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Shell Accelerates Its Return to Venezuela — But Washington Retains Control Over Crucial Financial and Legal Conditions – Royal Dutch Shell Plc.com",
+"labels": {
+"SHEL": 1
+}
+},
+{
+"split": "dev",
+"title": "Trump held millions in Nvidia just before scrutiny intensified and stock foundered",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Intel Stock Slips Again as Trump Warns Chip Export Bills Could Spark Trade War, Chinese Orders Remain in Doubt",
+"labels": {
+"INTC": -1
+}
+},
+{
+"split": "dev",
+"title": "$200M Nvidia chip heist exposes weak link in the AI supply chain – NBC10 Philadelphia",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia details new succession plan as firm's credit rating is downgraded",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Meta's 'creep glasses' just got hit with a nationwide sales ban in the Netherlands",
+"labels": {
+"META": -1
+}
+},
+{
+"split": "dev",
+"title": "CEO Jay Avigdor's Debut Book Is Amazon's No. 1 New Release in the Starting a Business Category",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Is Broadcom a Millionaire-Maker Stock?",
+"labels": {
+"AVGO": 0
+}
+},
+{
+"split": "dev",
+"title": "HSBC to absorb Hang Seng investment arm in first major post-buyout integration",
+"labels": {
+"HSBA": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia: Here's Why You Should By The Dip (Rating Downgrade)",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "M&S, Tesco, Asda and Aldi Christmas food ranked including pigs in blankets, mince pies and Yule logs",
+"labels": {
+"TSCO": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia's China Troubles Could Hand Intel A $22 Billion Opportunity. Trump Could Still Stand In Its Way.",
+"labels": {
+"INTC": 1,
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "PYMNTS | Amazon Targets Shopping Decisions; Walmart Eyes Family Budget",
+"labels": {
+"AMZN": 0,
+"WMT": 0
+}
+},
+{
+"split": "dev",
+"title": "Netherlands orders Meta to halt smart glasses sales over privacy risks",
+"labels": {
+"META": -1
+}
+},
+{
+"split": "dev",
+"title": "Cisco Systems, Amazon On IBD Growth Stock Watchlists | Investor's Business Daily",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "EFF's new browser extension strips Google and Bing down to Just the Links",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Shell to Sell Silicon Ranch Stake for $1.46 Billion, Reshaping US Renewable Energy Investment Strategy - GreentechLead Shell to Sell Silicon Ranch Stake to Apollo for $1.46 Billion",
+"labels": {
+"SHEL": 0
+}
+},
+{
+"split": "dev",
+"title": "Google's Antigravity lands on Android and iOS in mobile launch",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Trump Says He Will Sign AI Chip-Export Bill: Nvidia Back in Focus",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Congress Moves to Strengthen Export Controls on Nvidia AI Chips Amid China Concerns",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "No Apple Magic Keyboard Deal Comes Close to Logitech's MX Keys Mini at Its Current Record Low",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "Google Unveils Fairwind Beacon to Enhance Critical Infrastructure Cybersecurity",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia to retain ownership of AI chips where export questions arise: Jensen Huang",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "DJI Drone Gets a Christmas Surprise From Amazon as the Flip (RC-N3) Drops to an All-Time Low",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Tesla sued by widow of doctor killed in 'Autopilot' crash – NBC 5 Dallas-Fort Worth",
+"labels": {
+"TSLA": -1
+}
+},
+{
+"split": "dev",
+"title": "Singapore appoints inspector to probe Megaspeed in Nvidia chip scandal",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Saffron Walden Tesco handed two-star hygiene rating | Clacton and Frinton Gazette",
+"labels": {
+"TSCO": 0
+}
+},
+{
+"split": "dev",
+"title": "US stocks extend winning streak to fourth day as Alphabet, Meta lead gains",
+"labels": {
+"GOOGL": 0,
+"META": 0
+}
+},
+{
+"split": "dev",
+"title": "Incoming Senate Intelligence Chairman Mark Warner Outlines Plans to Target Jensen Huang, Nvidia and Regulate AI Development",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Tesco and Morrisons defend 1p Christmas veg prices amid NFUS concerns",
+"labels": {
+"TSCO": 0
+}
+},
+{
+"split": "dev",
+"title": "Underweight Position in Microsoft (MSFT) Detracted as Shares Re-Rate on Strong Cloud Outlook",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "dev",
+"title": "Andrew Garfield's Sam Altman film was dropped after Amazon's CEO watched it, report claims",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Apple just published iPhone Duo guidance to minimize 'crackgate' problems — here's the correct way to care for the $2k foldable",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "Amazon backs 12 modular nuclear reactors in US",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Apple Has Left Nvidia Behind in 2026. Is the AI King Losing Its Crown?",
+"labels": {
+"AAPL": 0,
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Inside National Grid's control center as crews respond to Christmas Eve storm",
+"labels": {
+"NG": 0
+}
+},
+{
+"split": "dev",
+"title": "Wall Street closes higher for fourth straight day as Alphabet, Meta climb",
+"labels": {
+"GOOGL": 0,
+"META": 0
+}
+},
+{
+"split": "dev",
+"title": "Americans buy snow gear after the storm, not before. Amazon sales show how late winter shopping starts - LocalNews8.com",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Google to Use Georgia Timber in Data Center Offices, Including Wood Salvaged After Hurricane Helene",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "ChatGPT Intel Mac support ends Jan. 15, 2027: what to do",
+"labels": {
+"INTC": 0
+}
+},
+{
+"split": "dev",
+"title": "Is Now a Good Time to Buy Amazon Stock?",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Congress just voted 331-0 to track exported AI chips after weeks of Nvidia drama",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "New York Liberty GM accused of taking Amazon driver's phone",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Washington parent sues Google over Gemini AI chatbot collecting student data",
+"labels": {
+"GOOGL": -1
+}
+},
+{
+"split": "dev",
+"title": "Hunt for Joanne Young's seventh abuser as Amazon manager jailed for sex attack",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Intel AI Chips China: Intel Lands $20B China AI Chip Commitments as Nvidia Shipments Stall, ETTelecom",
+"labels": {
+"INTC": 1,
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Dangal TV and Google India team up to integrate AI Mode into popular shows",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "WATCH: Amazon driver's Christmas song moves family to tears, inspires $5,000 gift",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Kashagan – Royal Dutch Shell Plc.com",
+"labels": {
+"SHEL": 0
+}
+},
+{
+"split": "dev",
+"title": "Investor Sentiment Lifted Meta Platforms (META) Shares Following Rapid Adoption of Muse AI Agent",
+"labels": {
+"META": 1
+}
+},
+{
+"split": "dev",
+"title": "Michael Burry exits Nvidia position, reopens Palantir short",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Trump's renewed Iran warning after Nvidia chips found in drones",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "BP Silver Corp.: BP Silver Announces Results of 2026 Annual General Meeting",
+"labels": {
+"BP": 0
+}
+},
+{
+"split": "dev",
+"title": "Family of Peoria doctor sues Tesla after deadly crash",
+"labels": {
+"TSLA": -1
+}
+},
+{
+"split": "dev",
+"title": "Meta's $250,000 gift triples El Paso flood relief fund | Local News",
+"labels": {
+"META": 0
+}
+},
+{
+"split": "dev",
+"title": "Ruski mediji: \"Meta Ministarstva odbrane Rusije nisu civilni i diplomatski objekti u Ukrajini\", izjavio je ruski ambasador u Kanadi, Oleg Stepanov, tokom sastanka u Ministarstvu spoljnih poslova Kanade.",
+"labels": {
+"META": 0
+}
+},
+{
+"split": "dev",
+"title": "3 Artificial Intelligence (AI) Stocks That Could Be Worth More Than Nvidia 10 Years From Now",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "'Frustrated' Google Search Judge Allows Generative AI Access",
+"labels": {
+"GOOGL": null
+}
+},
+{
+"split": "dev",
+"title": "Chinese Tech Giants Reportedly Committed to Buy Over 2 Million of Intel's New Chips. Here's What I Think of the Stock Now.",
+"labels": {
+"INTC": 1
+}
+},
+{
+"split": "dev",
+"title": "Meta's new AI assistant sparks privacy concerns in Netherlands",
+"labels": {
+"META": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia's China-linked chip sales under scrutiny",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Overall PC Shipments Declined By 13.6% In The US, But Apple's Sub-$700 Laptops Like MacBook Neo Saved The Market, Helping It Grow By 9%",
+"labels": {
+"AAPL": 1
+}
+},
+{
+"split": "dev",
+"title": "Is Meta giving its own AI assistant an edge on WhatsApp? India's government wants answers",
+"labels": {
+"META": -1
+}
+},
+{
+"split": "dev",
+"title": "ExxonMobil honours Sahara group for 30 years of energy, infrastructure development",
+"labels": {
+"XOM": 0
+}
+},
+{
+"split": "dev",
+"title": "Driver of Tesla that fatally struck CHP officer was drunk, prosecutors say",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia, Amazon and Anthropic Are All Hiring Their Own Energy Traders Now",
+"labels": {
+"AMZN": 0,
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "'Unforgettable' Oscar-winning drama left fans 'in a daze' on Amazon Prime Video",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "A $260m Nvidia chip heist exposes a growing weak link in the AI supply chain",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Google invests in projects in Putnam County ahead of data center construction",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Today we got a look at all the holiday wear available right now at Walmart",
+"labels": {
+"WMT": 0
+}
+},
+{
+"split": "dev",
+"title": "AMD Named AI Compute Gamechanger at The Fast Mode Awards 2026",
+"labels": {
+"AMD": 0
+}
+},
+{
+"split": "dev",
+"title": "Apple Emergency Iphone Security Update patches CVE-2026-145459",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "Google Analytics gets expanded search trend data",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Apple ordered to publicly acknowledge App Store violations in South Korea",
+"labels": {
+"AAPL": -1
+}
+},
+{
+"split": "dev",
+"title": "ASUS Teases New ROG Zephyrus Gaming Laptop Lineup For CES 2027; Intel Nova Lake, AMD Medusa Point CPU Options Expected, Along With Higher RTX 50 Series Power Limits",
+"labels": {
+"AMD": 0,
+"INTC": 0
+}
+},
+{
+"split": "dev",
+"title": "Google Cloud Appoints Maureen Costello as Vice President of Australia and New Zealand",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Apple Reportedly Plans Camera-Equipped AirPods For 2027",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "U.S. CISA issues Christmas Day remediation mandate for federal agencies to secure Apple devices",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "Google Drive and Proton Drive have very different definitions of encryption",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Tesla at $392: Still My Most Annoying, Unshakeable Buy",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "dev",
+"title": "Macworld Podcast: 2026 iPhone, iPad, Apple Watch, AirPods in review",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "Tesla's $8 Billion Chip Gamble: What Do Shareholders Get?",
+"labels": {
+"TSLA": null
+}
+},
+{
+"split": "dev",
+"title": "Bethel-raised developer wins Apple's iPhone App of the Year",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia: The Selloff Of A Lifetime, The Opportunity Of A Decade",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Google Pixel Now Playing Rolls Out 'Explore This Song' Page With Listening Stats, Tour Dates and Artist Info",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Meta's Muse AI Review: A Very Handy Personal Assistant That Needs Sensible Boundaries",
+"labels": {
+"META": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia stock sinks, leading the chip sector lower as export bill heads to Trump's desk",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Did Tesla Really Sell 75% of Its Bitcoin?",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "dev",
+"title": "Akanksha Sharma wraps up upcoming Amazon project with Pratik Gandhi, Divyenndu and Abhishek Banerjee",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Shuttle x Intel Promotion Landing Page (EN)",
+"labels": {
+"INTC": 0
+}
+},
+{
+"split": "dev",
+"title": "US and China extend trade agreement despite growing tensions over Nvidia and AI chips",
+"labels": {
+"NVDA": 1
+}
+},
+{
+"split": "dev",
+"title": "Italy opens probes into Google and Microsoft over AI limits and Xbox Game Pass",
+"labels": {
+"GOOGL": -1,
+"MSFT": -1
+}
+},
+{
+"split": "dev",
+"title": "Entities linked to Google are buying up land for proposed data center",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia's Hugging Face Deal, Worth More Than $10 Billion, Faces Antitrust Fire, Per the CEO",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "How Waymo Was Upstaged by Tesla Cybercab in 2026",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "dev",
+"title": "PSC Commissioner Foster Campbell on Meta, other issues | Opinion",
+"labels": {
+"META": 0
+}
+},
+{
+"split": "dev",
+"title": "Why Did Nvidia Bring Back Jensen Huang? Its Board Just Told Congress",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Woman Offers Former Schoolmate a Ride Home From Walmart, Then Sees Armed Man at Isolated Property: 'Please Stop Being Nice to These People'",
+"labels": {
+"WMT": 0
+}
+},
+{
+"split": "dev",
+"title": "MeitY summons Meta over Facebook and Instagram post takedowns",
+"labels": {
+"META": -1
+}
+},
+{
+"split": "dev",
+"title": "Google likely to be carried by cloud and chips in 2027, Yorkville Ives says",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Jensen Huang Just Said Nvidia's Chip Rental Plan Will \"Turn Out Fantastic\" for Shareholders. Here's Where I Stand on the Stock.",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Shell's global tax affairs under greater public scrutiny as Australia and the European Union introduce new mandatory disclosure rules – Royal Dutch Shell Plc.com",
+"labels": {
+"SHEL": -1
+}
+},
+{
+"split": "dev",
+"title": "Brazil: Ethanol boom at expense of the Amazon - Shafaqna English | International Shia News & Fatwas",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Garmin Instinct 3 Solar Deal Hits $250 on Amazon: 44% Off List, Only 14% Off Usual Price",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Entrepreneur Alleges Meta Designed AI Answers to Prevent Publisher Clicks",
+"labels": {
+"META": 0
+}
+},
+{
+"split": "dev",
+"title": "Apple Watch SE drops to £129 in huge pre-Boxing Day sale",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "Google Research Uses Tuples To Evaluate Sources In AI Answers",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Financial Security (FinSec) Series with Dr Philip Takyi When Microsoft goes dark: The global economic, financial security and national sovereignty implications of a technology giant's failure",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "dev",
+"title": "43 Apple Arcade games for iPhone Duo and where to find them",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "BaroLive Launches AI Interpreter App on Google Play With 0.5-Second Captions",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "A Four-Day Gap In Walmart (NASDAQ: WMT) Stock Sales Saves A Retiree $5,600 In Federal Taxes",
+"labels": {
+"WMT": 0
+}
+},
+{
+"split": "dev",
+"title": "Children's bike helmets sold on Amazon recalled over risk of head injury",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "PLTR stock Palantir today: Why is Palantir stock rising today? Alex Karp's comments, FAA contract news and JPMorgan's PLTR price target explained",
+"labels": {
+"JPM": 0
+}
+},
+{
+"split": "dev",
+"title": "Special Court rejects 18 requests by Meta and Kryemadhi over SPAK evidence, declines to call Rama, Lu and Arvizu as witnesses",
+"labels": {
+"META": 0
+}
+},
+{
+"split": "dev",
+"title": "Is Nvidia Stock a Buy Right Now? | The Motley Fool",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Microsoft SMB flaw CVE-2026-126983: what Windows admins must do now",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "dev",
+"title": "Google apologises for blog post linking AI search to fewer website clicks",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Congress rushes to tighten AI export controls in aftermath of Nvidia investigations | News, Sports, Jobs",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "US senators seek antitrust review of Nvidia's USD 12.93 billion Hugging Face deal",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Cert-In flags high-risk vulnerabilities in Apple devices and Google Chrome, warns of data theft",
+"labels": {
+"AAPL": 0,
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Explainer: Trump's next chip decision, and what it means for Nvidia, TSMC, Taiwan's ODMs, and China",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Jensen Huang Told Congress That Nvidia May Rent Chips to Some Customers Instead of Selling Them. Here's the Risk for Shareholders.",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Google wins the award for 2026's most subtle logo redesign",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "BAE Systems: Dreadnought submarine progress revealed in new update",
+"labels": {
+"BA": 0
+}
+},
+{
+"split": "dev",
+"title": "Tesco introduces new rule for parents at all UK supermarkets - started December 21 | UK | News",
+"labels": {
+"TSCO": 0
+}
+},
+{
+"split": "dev",
+"title": "Broadcom: Forget Nvidia (Rating Upgrade)",
+"labels": {
+"AVGO": 0,
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Insiders at Microsoft, Anthropic, and Google warn AI is on the verge of exceeding humanity's control",
+"labels": {
+"GOOGL": 0,
+"MSFT": 0
+}
+},
+{
+"split": "dev",
+"title": "Musk says Tesla's first customer Cybercab has arrived · Digg",
+"labels": {
+"TSLA": 1
+}
+},
+{
+"split": "dev",
+"title": "Microsoft CEO Satya Nadella Warns AI Tilts Cybersecurity Battle in Criminals' Favor",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "dev",
+"title": "Tesla CEO Elon Musk Asks 'Why Do Bad People Prosper?' and Questions Whether Karma Even Checks Rules",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "dev",
+"title": "Tesla Cybercab Completes First Driverless Home Delivery",
+"labels": {
+"TSLA": 1
+}
+},
+{
+"split": "dev",
+"title": "What If All 32 NATO Allies Called Google At Once? - OpEd",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "X-Energy Stock Surges 11% as Amazon and Vistra Back Plan for 12-Reactor Nuclear Plant in Pennsylvania",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "AMD Piledriver CPUs Like The FX-8370E Gain Up To 6.5X In Specific Tests With Proposed GCC Patches That Skip Inefficient AVX Instructions",
+"labels": {
+"AMD": 0
+}
+},
+{
+"split": "dev",
+"title": "Bury Tesco collected 200 toys for children in hospital",
+"labels": {
+"TSCO": 0
+}
+},
+{
+"split": "dev",
+"title": "\"Veto Machine\" Trump To Sign The Nvidia Bill After All, And Now It's Beijing's Move",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "JPMorgan's death cross arrives just as shares bounce",
+"labels": {
+"JPM": 0
+}
+},
+{
+"split": "dev",
+"title": "'Tesla Went From Zero to 2M Cars/Year,' Says Elon Musk. TSLA Has Jumped 12% in a Month but Is Still Down 14% This Year",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "dev",
+"title": "Man in his 60s dies after Tesla crashes into road sign",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "dev",
+"title": "Amazon Girls' Tech Day 2026-27 Empowers 200 Rural Girls with Technology and Innovation",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Microsoft Corporation (MSFT) Is Expanding Its AI Infrastructure as Azure Growth Accelerates",
+"labels": {
+"MSFT": 1
+}
+},
+{
+"split": "dev",
+"title": "Washington moves to curb foreign access to AI chips. What it means for Nvidia and the U.S.-China trade truce.",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "How Tesla Cybercab Owners Will Charge Their Cars",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "dev",
+"title": "Is Alphabet Stock a Buy After Google's Gemini Tied Claude Opus on an AI Test at About a Third of the Cost?",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "iPhones Aren't The Only New Apple Products We're Expecting In 2027",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "Trump Says Shield Only Nvidia Blackwell; Chip Export Bill Would Bar China Licenses, Add Tracking",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Weekly Security Brief: Apple, ServiceNow and Chromium Flaws",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "Microsoft Employees Show No Interest In Voluntary Exit?",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "dev",
+"title": "Apple David slams 'grooming' talks anew in final word on Chad Gammad relationship",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "I've got lots more thoughts on the Apple Home Collection.",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "Goldman Sachs makes $449M bet on South Korea's navigation giant",
+"labels": {
+"GS": 0
+}
+},
+{
+"split": "dev",
+"title": "Older iPhones Sold in Kabul Miss Apple's Security Fix",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "These are the three best Google Pixel features in 2026",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Glencore Xstrata PLC (GLN) Share Price, Chart, SENS and Consensus",
+"labels": {
+"GLEN": 0
+}
+},
+{
+"split": "dev",
+"title": "The SpaceX/Tesla Merger Is Off (For Now) and Microsoft Wants More AI Safety",
+"labels": {
+"MSFT": 0,
+"TSLA": null
+}
+},
+{
+"split": "dev",
+"title": "Tesco, Asda, Next and Argos recall warnings to shoppers",
+"labels": {
+"TSCO": -1
+}
+},
+{
+"split": "dev",
+"title": "Google is dropping 'only send SMS' setting in Messages, and users aren't too thrilled",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "'Apple' sentenced for plot to smuggle meth into N.C. prison",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "dev",
+"title": "15 Editor-Picked Amazon Dresses for New Year's Eve—Starting at $38",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia-leased San Jose data center hub is bought at robust price point",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Meta launches Muse Network so AI agents can make plans",
+"labels": {
+"META": 0
+}
+},
+{
+"split": "dev",
+"title": "Google wants to make signing into your car less of a headache",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Iranian drones targeting US forces in Middle East contained Nvidia chips: Report",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Nvidia Chip Smuggling Scandal Makes Odd Bedfellows as Senate Rushes Through Bipartisan Export Control Package",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Two Months Later, Is Tesla's Robotaxi Still Compounding At 20% A Week?",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "dev",
+"title": "Seven-year-old Radeon VII still had 'REMOVE' plastic stuck to its VRM thermal pads — eBay buyer uncovers factory blunder behind intact AMD warranty sticker",
+"labels": {
+"AMD": 0
+}
+},
+{
+"split": "dev",
+"title": "I Own Nvidia and Alphabet. Here's What It Would Take for Me to Buy Microsoft Stock in 2027.",
+"labels": {
+"GOOGL": 0,
+"MSFT": 0,
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Diageo-Asahi Kenya deal delayed until 2027",
+"labels": {
+"DGE": -1
+}
+},
+{
+"split": "dev",
+"title": "4 New Tesla Models Making Their Debut In 2027",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "dev",
+"title": "DOJ closes probe into NYC coffee chain that banned Rep. Goldman over Israel",
+"labels": {
+"GS": 0
+}
+},
+{
+"split": "dev",
+"title": "Amazon partners with AI assistant Instinct in rare opening to outside agents",
+"labels": {
+"AMZN": 1
+}
+},
+{
+"split": "dev",
+"title": "Office 2024 Home for Mac drops to $109.97, no Microsoft 365 required",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "dev",
+"title": "AMD EPYC 9006 \"SP8\" Server CPUs Enter Full Production, Bringing 128 \"Zen 6\" Cores To Mainstream Enterprises With Up To 50% Higher Perf/$Than The Competition",
+"labels": {
+"AMD": 1
+}
+},
+{
+"split": "dev",
+"title": "Microsoft warns of a bug that could expose files you've shared",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "dev",
+"title": "Amazon Kindle Colorsoft 2026 is not very popular",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia's political melodrama makes more sense when you look at how it's sold graphics cards for the past 20 years",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "Shopify vs Amazon: How a $10,000 bet played out over 3 years",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "S&P downgrades Nvidia, flags possible further cuts as probes continue",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Trump Team Turns on Each Other Over Howard Lutnick's Nvidia Testimony",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "JBL Go 5 Speaker Gets the Year-End Clearance Treatment as Amazon Turns Down the Price",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Used Cybertruck prices jump as Tesla prepares to end production",
+"labels": {
+"TSLA": -1
+}
+},
+{
+"split": "dev",
+"title": "Tiny kitten rescued after hiding inside Tesla wheel well",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "dev",
+"title": "AI Ate the Buybacks: Alphabet and Meta Went From $66 Billion to Zero",
+"labels": {
+"GOOGL": -1,
+"META": -1
+}
+},
+{
+"split": "dev",
+"title": "Tesla plots five-date Las Vegas Residency at House of Blues for 2027",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "dev",
+"title": "Tesla Shares Close Above Three Daily Averages Despite Decline",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "dev",
+"title": "US markets trade higher as Alphabet, Meta gain; semiconductor stocks under pressure",
+"labels": {
+"GOOGL": 0,
+"META": 0
+}
+},
+{
+"split": "dev",
+"title": "Uruguay's State Oil Company Appeals Offshore Exploration Suspension as Eight Scientists Call for Independent Assessment of Risks to Marine Life – Royal Dutch Shell Plc.com",
+"labels": {
+"SHEL": 0
+}
+},
+{
+"split": "dev",
+"title": "Microsoft's 'Voluntary Exit Offer' reached its deadline, HR head Amy Coleman's memo in focus: Here's what she said",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "dev",
+"title": "US judge blocks New York City delivery driver protection law in win for Amazon, Uber",
+"labels": {
+"AMZN": 1
+}
+},
+{
+"split": "dev",
+"title": "Federal regulators approve Wisconsin utility's plan to bill Microsoft for data center grid upgrades",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "dev",
+"title": "Amazon (And Santa) Get A Helping Hand From Toms River Police Officer",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Google Play fee caps for New Zealand go to Commerce Commission",
+"labels": {
+"GOOGL": -1
+}
+},
+{
+"split": "dev",
+"title": "Google DeepMind's built-in security agent significantly reduces prompt injection attacks",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Ecominsights Offers Free Amazon Sales Estimator That Turns Best",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Sexy.eu Aims to Be an Adult Industry 'Google Alternative'",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Amazon strikes deal with AI agent Instinct after blocking Meta's Muse",
+"labels": {
+"AMZN": 1,
+"META": 0
+}
+},
+{
+"split": "dev",
+"title": "Google Keep's Gemini integration is better than on any other app",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Bolivian research identifies dominant tree species in the Amazon",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Kenya Court Order Delays Diageo Beer Sale",
+"labels": {
+"DGE": -1
+}
+},
+{
+"split": "dev",
+"title": "Google brings Antigravity to Android and iOS with remote agents to get work done without a PC",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "AI explainability gap widens as Google safety engineers quit",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "4 Google Maps desktop features the phone app hides",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Users claim fast $20 enzymes on Amazon melt away fat, bloating",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "If You Invest $1,000 in Amazon Stock Right Now, Here's What It Could Be Worth in 2036.",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Revolgy, a Leading Google Cloud Partner, Is Acquired by Sela Cloud",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Meta's Muse AI assistant now promises to fix holiday group-chat chaos in 2026 — if you're willing to hand it access to your private data",
+"labels": {
+"META": 0
+}
+},
+{
+"split": "dev",
+"title": "GSK (GSK) Wins EU Approval For Single-Dose Bexsero Meningitis B Booster",
+"labels": {
+"GSK": 1
+}
+},
+{
+"split": "dev",
+"title": "Microsoft CEO Satya Nadella Just Issued a Bleak Warning on the State of Cybersecurity in the World of Artificial Intelligence. He's Now Calling on the Frontier Models to Do More.",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "dev",
+"title": "Amazon opens its platform to AI agents for first time, partners with startup instinct",
+"labels": {
+"AMZN": 1
+}
+},
+{
+"split": "dev",
+"title": "Bessent-Lutnick Clas Over Nvidia Chip Scandal Threatens To Drag More Trump Officials Before Congress",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "Yoolax Motorized Blackout Roller Shades review: Affordable smart shades for Alexa, Google Home, and HomeKit",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Uber, Amazon Win Block Of NYC Courier Deactivation Law",
+"labels": {
+"AMZN": 1
+}
+},
+{
+"split": "dev",
+"title": "Microsoft CEO Satya Nadella warns of AI cybersecurity risks—and omits his company's role in them",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "dev",
+"title": "Logitech MK270 Wireless Keyboard and Mouse Combo Falls to $19.99, Matching Past Amazon Deals",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Amazon Stock In 2027: AI Spending, Agentic Shopping Top Investor Debates",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia AI chips hit glut in the wake of fresh US government restrictions — used market shocked with fewer customers to buy servers",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "NatWest confirms changes to Nectar Credit Card for customers",
+"labels": {
+"NWG": 0
+}
+},
+{
+"split": "dev",
+"title": "Who Picked AMD EPYC Chips for the Apps You Use, and Why?",
+"labels": {
+"AMD": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia Just Flagged a New Risk for the AI Boom. Here's Where I'd Invest Instead in 2027.",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "dev",
+"title": "National Grid prepares for outages from Christmas storm",
+"labels": {
+"NG": 0
+}
+},
+{
+"split": "dev",
+"title": "PhonePe, Google Pay, Paytm dominate UPI: Can banks win back customers with in app rewards in 2027?",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "dev",
+"title": "Nvidia troubles spur shareholder push for board accountability and lobbying",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "dev",
+"title": "House approves bill to crack down on chip smuggling amid Nvidia probe",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "test",
+"title": "Nvidia Falls 4.6% as S&P Cuts Its Credit Rating. Who Else Is Exposed?",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "test",
+"title": "Nvidia's Jensen Huang says he's '100% back' after disastrous Capitol Hill testimony",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "test",
+"title": "Microsoft CEO blasts AI labs for creating a cybersecurity crises —then cashing in on it",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "test",
+"title": "Judge Blocks NYC Delivery Driver Protection Law (Not That One) in Win for Amazon and Uber",
+"labels": {
+"AMZN": 1
+}
+},
+{
+"split": "test",
+"title": "Anthropic Leads Microsoft and OpenAI in CIO Survey of AI Partners",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "test",
+"title": "Top 10 AI stocks of 2026: Micron more than doubles investors' money; AMD, Marvell follow",
+"labels": {
+"AMD": 0
+}
+},
+{
+"split": "test",
+"title": "Elon Musk Says Tesla Went From Zero to 2 Million Cars a Year. But Is the Stock a Buy at 430 Times Earnings?",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "test",
+"title": "In Focus Podcast | What a top Google DeepMind researcher's exit means for AI safety",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "test",
+"title": "Google Weather looks surprisingly bare next to this free Android app",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "test",
+"title": "Raghav Chadha Wants Monthly Approval For OTT Renewals: What Could Change For Netflix, Amazon Prime Users?",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "test",
+"title": "ExxonMobil and partners to invest over US$4B in Guyana over three years - financials",
+"labels": {
+"XOM": 1
+}
+},
+{
+"split": "test",
+"title": "Apple's King of Prussia retail store set to close temporarily in January for major renovation",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "test",
+"title": "How independent artists can turn Apple Music's new Selfie Sing into viral fan content",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "test",
+"title": "First Private Tesla Cybercab Arrives: Violation Would Let Tesla Pick Repair, Swap or Refund",
+"labels": {
+"TSLA": 1
+}
+},
+{
+"split": "test",
+"title": "Report: Nvidia Chips Found in Iranian Drones Used to Attack U.S. Troops",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "test",
+"title": "'I am 100% back': Jensen Huang makes strong statement amid Nvidia scandal on No Priors podcast",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "test",
+"title": "Tesla's First Cybercab Delivers Itself To A \"Regular Person's\" Driveway",
+"labels": {
+"TSLA": 1
+}
+},
+{
+"split": "test",
+"title": "Barclays issues 'exceptional' announcement with customers set to benefit",
+"labels": {
+"BARC": 0
+}
+},
+{
+"split": "test",
+"title": "Amazon Drone Delivery Launches in Richmond, Virginia",
+"labels": {
+"AMZN": 1
+}
+},
+{
+"split": "test",
+"title": "Cathie Wood's ARK Has Been Adding AMD While Cutting NVIDIA. Today AMD Is Dropping 7% Even as Mizuho Raises Its Price Target",
+"labels": {
+"AMD": 0
+}
+},
+{
+"split": "test",
+"title": "Former Swindon Amazon worker jailed for sexually abusing Joanne Young",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "test",
+"title": "Jensen Huang says Nvidia created succession plan for emergencies",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "test",
+"title": "National Grid power outage: NY peak 34,814, outage tracker",
+"labels": {
+"NG": 0
+}
+},
+{
+"split": "test",
+"title": "Shell signs deal to sell 70 French service stations while expanding in America — but the Shell name will remain – Royal Dutch Shell Plc.com",
+"labels": {
+"SHEL": 0
+}
+},
+{
+"split": "test",
+"title": "Give your New Year's plans a place to grow with Microsoft Office 2024 Home for just $109.97",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "test",
+"title": "Harry Potter Coffee Creamer: 4 house flavors hit Walmart",
+"labels": {
+"WMT": 0
+}
+},
+{
+"split": "test",
+"title": "Armstrong Williams: Nvidia, China and the cost of broken trust",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "test",
+"title": "Tesla Delivers First Cybercab to Win Elon Musk's MKBHD Bet",
+"labels": {
+"TSLA": 1
+}
+},
+{
+"split": "test",
+"title": "Apple says security flaw exploited in 'extremely sophisticated attack'",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "test",
+"title": "Singapore to Prosecute Megaspeed, Could Expose the Money Trail in Nvidia Chip Smuggling Scandal",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "test",
+"title": "Here Are 3 Google Play Perks That'll Smack Pixel 11 Phones With Huge Price Cuts",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "test",
+"title": "AMD CEO Lisa Su Sold $16 Million of Stock Last Week. Shares Have Climbed 14% in a Week and Are Up 121% This Year",
+"labels": {
+"AMD": 0
+}
+},
+{
+"split": "test",
+"title": "Google pushe another massive Google Home update before Christmas",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "test",
+"title": "Unikatil's Apple Sparks Clash Between Fero and Samo",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "test",
+"title": "Apple's 2027 iPhone Duo Shipment Forecast Falls 9% Amid Reports of Cracked Screens and Hinge Issues",
+"labels": {
+"AAPL": -1
+}
+},
+{
+"split": "test",
+"title": "Demon Cookies Kit Fakes Adobe Sign to Target Microsoft 365",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "test",
+"title": "'American Gladiators' Renewed For Season 2 At Amazon",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "test",
+"title": "Federal judge blocks NYC delivery worker law in win for Amazon",
+"labels": {
+"AMZN": 1
+}
+},
+{
+"split": "test",
+"title": "Tesco giving away £5.40 freebie to 1m Clubcard members",
+"labels": {
+"TSCO": 0
+}
+},
+{
+"split": "test",
+"title": "'We don't see the board doing their job': Nvidia belly-flopped 25% in 2026 — and investors are coming for its directors",
+"labels": {
+"NVDA": -1
+}
+},
+{
+"split": "test",
+"title": "Stock Market Extends Year-End Gains As Nasdaq Retakes 50-Day Line; Anthropic, Nvidia Lead Tech Rally",
+"labels": {
+"NVDA": 0
+}
+},
+{
+"split": "test",
+"title": "JPMorgan to Open Kinexys Blockchain to Japanese Banks",
+"labels": {
+"JPM": null
+}
+},
+{
+"split": "test",
+"title": "Barclays issues warning over scam after customers lose £215 to it on average",
+"labels": {
+"BARC": 0
+}
+},
+{
+"split": "test",
+"title": "Apple releases iOS 27.3.1 for iPhone, here's what's new",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "test",
+"title": "Judge Blocks NYC Delivery Worker Law for Amazon, Uber, Instacart",
+"labels": {
+"AMZN": 1
+}
+},
+{
+"split": "test",
+"title": "The market looks to make it four in a row — plus, Amazon lets an outside AI agent in",
+"labels": {
+"AMZN": null
+}
+},
+{
+"split": "test",
+"title": "After Decades of Controversy, Shell's Former OPL 245 Oil Block Moves Closer to Development — What the Historical Documents Reveal – Royal Dutch Shell Plc.com",
+"labels": {
+"SHEL": null
+}
+},
+{
+"split": "test",
+"title": "AGU Lawsuit Targets Meta, TikTok Betting Ads in Brazil",
+"labels": {
+"META": -1
+}
+},
+{
+"split": "test",
+"title": "Swindon Old Town hidden gem Momo King earns 4.7-star Google rating",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "test",
+"title": "Amazon UK Whisky Deals: 8 Bottles Worth Buying",
+"labels": {
+"AMZN": 0
+}
+},
+{
+"split": "test",
+"title": "Apple's latest updates fix a TLS hole that's been around for 8 years",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "test",
+"title": "Meta Stock: What the EU's TikTok Addictive-Design Fine Means for Meta Platforms",
+"labels": {
+"META": null
+}
+},
+{
+"split": "test",
+"title": "Former Google Researcher Identified as Alleged Target of ShinyHunters Murder Plot in the Netherlands",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "test",
+"title": "Outage disrupts Instagram, WhatsApp and other Meta platforms",
+"labels": {
+"META": -1
+}
+},
+{
+"split": "test",
+"title": "Holiday Gift Orders Skew Google Ads Data – 5 Settings To Fix Before January",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "test",
+"title": "Google's Biased AI Rewrites American History",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "test",
+"title": "Google Antigravity Launches on iPhone, iPad, and Android",
+"labels": {
+"GOOGL": 0
+}
+},
+{
+"split": "test",
+"title": "Rebate Exclusion \"Unreasonable\": Tesla",
+"labels": {
+"TSLA": null
+}
+},
+{
+"split": "test",
+"title": "\"Running Out Of Superlatives\": HSBC Warns Of Historic El Nino Shock As Grain That Feeds World Soars",
+"labels": {
+"HSBA": 0
+}
+},
+{
+"split": "test",
+"title": "Microsoft's $35M offer goes before Cheyenne City Council without recommendation from council's committee",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "test",
+"title": "Synhelion receives $25 million from Lockheed Martin to build a synthetic fuel demonstration plant for critical infrastructure and defense in Switzerland",
+"labels": {
+"LMT": 0
+}
+},
+{
+"split": "test",
+"title": "Rznomics Appoints Global R&D Expert Formerly with Pfizer to Strengthen U.S. Research Capabilities",
+"labels": {
+"PFE": 0
+}
+},
+{
+"split": "test",
+"title": "Apple Watch and AirPods Lead Their Categories Among Recent iPhone Buyers",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "test",
+"title": "Lockheed Martin's Sikorsky win$43.1M Navy order for helicopter support",
+"labels": {
+"LMT": 1
+}
+},
+{
+"split": "test",
+"title": "GIGABYTE Prepares Intel Nova Lake Motherboard With Hidden Connectors and Two DDR5 Slots",
+"labels": {
+"INTC": 0
+}
+},
+{
+"split": "test",
+"title": "Microsoft's (NASDAQ: MSFT) Nadella Warns AI Could Impose A \"Permanent Tax\" On Business Security As Ackman Backs His Reform Push",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "test",
+"title": "'Broadcom Is a Natural Winner as NVIDIA's Reign Fades,' Says Michael Burry. The Stock Is Up 28% in a Month. Here's What It Means for a 65-Year-Old With $150,000 in AVGO",
+"labels": {
+"AVGO": 0
+}
+},
+{
+"split": "test",
+"title": "Tesla sued over fatal 2025 crash tied to driver-assistance technology",
+"labels": {
+"TSLA": -1
+}
+},
+{
+"split": "test",
+"title": "Elon Musk's Tesla delivers first Cybercab to private customer in major milestone",
+"labels": {
+"TSLA": 1
+}
+},
+{
+"split": "test",
+"title": "Sahara Group 30th anniversary: ExxonMobil applauds growth",
+"labels": {
+"XOM": 0
+}
+},
+{
+"split": "test",
+"title": "Shell Museum's Lecture Series kicks off with bestselling author - SANIBEL-CAPTIVA - Island Reporter, Islander and Current",
+"labels": {
+"SHEL": 0
+}
+},
+{
+"split": "test",
+"title": "S Krishnan: Meta to Meet MeitY Next Week Over Facebook and Instagram Post Takedowns, ETTelecom",
+"labels": {
+"META": -1
+}
+},
+{
+"split": "test",
+"title": "PS5 becomes a Windows 11 gaming PC with this free GitHub project, and it actually works with AMD graphics drivers and DualSense support â€\" This is PSWloader",
+"labels": {
+"AMD": 0
+}
+},
+{
+"split": "test",
+"title": "Not Enforcing Ringfencing per the Contract, bilks Guyana US $Billions that Exxon must repay",
+"labels": {
+"XOM": 0
+}
+},
+{
+"split": "test",
+"title": "Apple says Epic's document review fails to prove it withheld key records",
+"labels": {
+"AAPL": 0
+}
+},
+{
+"split": "test",
+"title": "US Presses Belgium To Approve Lockheed Martin F-35 Purchase",
+"labels": {
+"LMT": null
+}
+},
+{
+"split": "test",
+"title": "J&J wins partial dismissal in Texas lawsuit over Tylenol marketing",
+"labels": {
+"JNJ": 1
+}
+},
+{
+"split": "test",
+"title": "Anti-Obesity Drug Market Eyes $108 Billion By 2030 As Eli Lilly (NYSE: LLY) And Novo Nordisk (NYSE: NVO) Fuel GLP-1 Race",
+"labels": {
+"LLY": 0
+}
+},
+{
+"split": "test",
+"title": "Xbox Down? Major Sign-In Outage Locks Out Gamers for Hours Days Before Christmas as Microsoft Works on Fix",
+"labels": {
+"MSFT": -1
+}
+},
+{
+"split": "test",
+"title": "Intel's 2 million GPUs target China's AI market, facing three hurdles",
+"labels": {
+"INTC": null
+}
+},
+{
+"split": "test",
+"title": "Meta's Muse Network wants to hand dinner negotiations to the bots · Digg",
+"labels": {
+"META": 0
+}
+},
+{
+"split": "test",
+"title": "Meta wants your Ai assistant to make plans with your friends' Ai assistants",
+"labels": {
+"META": 0
+}
+},
+{
+"split": "test",
+"title": "Bank of America reduces hours on Christmas Eve 2026",
+"labels": {
+"BAC": 0
+}
+},
+{
+"split": "test",
+"title": "Lloyds Bank confirms major change for Birmingham and Staffordshire",
+"labels": {
+"LLOY": 0
+}
+},
+{
+"split": "test",
+"title": "Pfizer Pays 6.6% but Hasn't Raised Its Dividend Since Early 2025. Retirees Are Being Paid to Wait or Set Up for a Cut",
+"labels": {
+"PFE": 0
+}
+},
+{
+"split": "test",
+"title": "Car crashes into a Las Vegas Walmart, authorities responding",
+"labels": {
+"WMT": 0
+}
+},
+{
+"split": "test",
+"title": "At 93, She Took On JPMorgan Over Trades in Her $80 Million Account. Her Brokers Were Her Own Grandsons. Arbitrators Awarded Her About $19 Million",
+"labels": {
+"JPM": -1
+}
+},
+{
+"split": "test",
+"title": "Dutch Court Bans Meta Smart Glasses Over Public Privacy Risks",
+"labels": {
+"META": -1
+}
+},
+{
+"split": "test",
+"title": "Microsoft is finally killing legacy BIOS support in Windows 11 — starting with preview builds in January 2027 as UEFI becomes mandatory",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "test",
+"title": "Meta gives $250K to help El Paso flood victims with repairs and recovery costs",
+"labels": {
+"META": 0
+}
+},
+{
+"split": "test",
+"title": "Microsoft Stock Holds Steady as Chip Stocks Sink on Export Bill, After Its Best Four-Day Run Since August",
+"labels": {
+"MSFT": 0
+}
+},
+{
+"split": "test",
+"title": "Tesla delivers its first Cybercab in Texas, with no steering wheel or pedals",
+"labels": {
+"TSLA": 1
+}
+},
+{
+"split": "test",
+"title": "Glencore studies cobalt metal plant as Congo restricts exports",
+"labels": {
+"GLEN": 0
+}
+},
+{
+"split": "test",
+"title": "$1.5 Trillion In One Month: Goldman's Crypto Year Review Shows Perps Are Beating Wall Street's Tokenized Stocks",
+"labels": {
+"GS": 0
+}
+},
+{
+"split": "test",
+"title": "5 Big Changes Coming To Tesla In 2027",
+"labels": {
+"TSLA": 0
+}
+},
+{
+"split": "test",
+"title": "Lockheed Martin to establish the Australian Weapons Manufacturing complex at Avalon",
+"labels": {
+"LMT": 1
+}
+},
+{
+"split": "test",
+"title": "GitHub - Ionavel/WPSplinter-askey: Port of WPSplinter (Broadcom WPS RCE) to the Askey RTF3505VW — Movistar GPON HGU router. Unauthenticated Wi-Fi takeover + root bind shell in one shot.",
+"labels": {
+"AVGO": 0
+}
+},
+{
+"split": "test",
+"title": "Dutch court orders immediate Meta Glasses ban over privacy concerns",
+"labels": {
+"META": -1
+}
+},
+{
+"split": "test",
+"title": "Shopify Unveils Shell: AI-Powered Custom Software for All Entrepreneurs",
+"labels": {
+"SHEL": 0
+}
+},
+{
+"split": "test",
+"title": "Qualcomm (NASDAQ: QCOM) Profit Dwarfs Intel (NASDAQ: INTC) Losses As Semiconductor Investors Weigh 2027 Positioning",
+"labels": {
+"INTC": 0
+}
+},
+{
+"split": "test",
+"title": "Gilead wins FDA nod for myeloma therapy, challenging J&J's Carvykti",
+"labels": {
+"JNJ": -1
+}
+},
+{
+"split": "test",
+"title": "Shell Completes Sprng Energy Sale for $1.6 Billion, Strengthening Aditya Birla's Renewable Energy Portfolio - GreentechLead Shell Completes $1.6 Billion Sprng Energy Sale to Aditya Birla",
+"labels": {
+"SHEL": 0
+}
+},
+{
+"split": "test",
+"title": "Man found dead in vehicle at Hopkinsville Walmart",
+"labels": {
+"WMT": 0
+}
+},
+{
+"split": "test",
+"title": "Intel Arc B580 Is Aging Like Fine Wine, With Two Years Of Driver Updates Delivering Up To 136% Higher Gaming Performance",
+"labels": {
+"INTC": 0
+}
+},
+{
+"split": "test",
+"title": "Humans prefer robots for their healthcare, Intel robotics chief says, but only if they have faces",
+"labels": {
+"INTC": 0
+}
+},
+{
+"split": "test",
+"title": "National Grid insists controversial plans for new electricity line will not disrupt day-to-day running of Linford tip",
+"labels": {
+"NG": 0
+}
+},
+{
+"split": "test",
+"title": "Win A Luxury Spa Escape For Two Thanks To Tesco Whoosh",
+"labels": {
+"TSCO": 0
+}
+},
+{
+"split": "test",
+"title": "Shell to Exit Silicon Ranch, Completes Sprng Energy Sale",
+"labels": {
+"SHEL": 0
+}
+},
+{
+"split": "test",
+"title": "BHP Group Shares Rise 1.7% in Early Morning Trade as Benchmark S&P/ASX 200 Index Reaches 9,022.5 Level",
+"labels": {
+"BHP": 0
+}
+},
+{
+"split": "test",
+"title": "OpenAI to End Intel Mac Support for ChatGPT and Codex on January 15",
+"labels": {
+"INTC": 0
+}
+},
+{
+"split": "test",
+"title": "Innovator ETFs® Announces Reorganization of Innovator S&P Investment Grade Preferred ETF Into Goldman Sachs Access U.S. Preferred Stock and Hybrid Securities ETF",
+"labels": {
+"GS": 0
+}
+},
+{
+"split": "test",
+"title": "KMG Brings Chevron, Shell, China Oil Majors to Probe Pre-Caspian Potential",
+"labels": {
+"CVX": null,
+"SHEL": null
+}
+},
+{
+"split": "test",
+"title": "Micron Just Delivered Incredible News for AMD and Intel Stock Investors for 2027",
+"labels": {
+"AMD": 0,
+"INTC": 0
+}
+},
+{
+"split": "test",
+"title": "Warning issued to drivers filling up at Morrisons, Asda or Tesco this week",
+"labels": {
+"TSCO": 0
+}
+},
+{
+"split": "test",
+"title": "Intel Won Over China's AI Giants. Its Chip May Be Too Fast to Ship to Them",
+"labels": {
+"INTC": null
+}
+},
+{
+"split": "test",
+"title": "SEI homes improved with Duke Energy grant",
+"labels": {
+"DUK": 0
+}
+},
+{
+"split": "test",
+"title": "GIGABYTE Teases AORUS Z990 STEALTH, Its First Intel Connector-Less Enthusiast-Grade Motherboard For Nova Lake-S",
+"labels": {
+"INTC": 0
+}
+},
+{
+"split": "test",
+"title": "Lockheed Martin Comic Revisits IAF's Historic C-130J Highway Landing",
+"labels": {
+"LMT": 0
+}
+},
+{
+"split": "test",
+"title": "Tuesday's Biggest Dividend Stock Calls from Wall Street: Accenture, Johnson & Johnson, Verizon and More",
+"labels": {
+"JNJ": 0
+}
+},
+{
+"split": "test",
+"title": "DANGEROUS INCIDENT: Jewish Israeli Woman Rescued After Entering Palestinian-Controlled Area Of Chevron",
+"labels": {
+"CVX": 0
+}
+},
+{
+"split": "test",
+"title": "Texas court narrows Tylenol autism lawsuit against J&J, Kenvue",
+"labels": {
+"JNJ": 1
+}
+},
+{
+"split": "test",
+"title": "Goldman Specialist Sees AI Investor Interest Moving Toward Applications",
+"labels": {
+"GS": 0
+}
+},
+{
+"split": "test",
+"title": "Walmart weds creator network, Connect to turn social content into ads",
+"labels": {
+"WMT": 0
+}
+},
+{
+"split": "test",
+"title": "OpenAI Voyager debuts for AI-assisted chip design and the 'next generation of game development' — AMD and Epic Games among first customers using new GPT-Ada model",
+"labels": {
+"AMD": 0
+}
+},
+{
+"split": "test",
+"title": "AMD's decade+ old Piledriver and Excavator CPUs get up to 6.5X performance boosts after AI uncovers code compiler optimizations — pending AI-assisted GCC patches fix four missed optimizations",
+"labels": {
+"AMD": 0
+}
+},
+{
+"split": "test",
+"title": "GSK: European Commission Approves Single Booster Dose Of Bexsero In Adolescents",
+"labels": {
+"GSK": 1
+}
+},
+{
+"split": "test",
+"title": "Another Piece of Shell's Former Battery Empire Finds a Buyer — But What Happens to Customers' Battery Guarantees? – Royal Dutch Shell Plc.com",
+"labels": {
+"SHEL": 0
+}
+},
+{
+"split": "test",
+"title": "ExxonMobil starts drilling critical appraisal well on Cyprus discovery",
+"labels": {
+"XOM": null
+}
+},
+{
+"split": "test",
+"title": "Ontario adds vaginal cream to drug plan after Pfizer discontinues product in Canada - Medicine Hat NewsMedicine Hat News",
+"labels": {
+"PFE": 0
+}
+},
+{
+"split": "test",
+"title": "BP and Gabon sign Heads of Agreement for deepwater exploration offshore northern Gabon",
+"labels": {
+"BP": 1
+}
+},
+{
+"split": "test",
+"title": "Tesco urgently recalls popular £10 Christmas item with shoppers warned",
+"labels": {
+"TSCO": -1
+}
+},
+{
+"split": "test",
+"title": "Amgen vs. Johnson & Johnson: Which Healthcare Stock Is a Better Buy for 2027?",
+"labels": {
+"JNJ": 0
+}
+},
+{
+"split": "test",
+"title": "Goldman Sachs-backed firm to acquire Messi's ad agency VCCP",
+"labels": {
+"GS": 0
+}
+},
+{
+"split": "test",
+"title": "Stock Market: Micron, Advanced Micro Devices Among Top IBD 50 Performers In 2026",
+"labels": {
+"AMD": 0
+}
+},
+{
+"split": "test",
+"title": "Stellantis raises cash with $228 million sale of Argentina copper stake to Rio Tinto",
+"labels": {
+"RIO": 0
+}
+},
+{
+"split": "test",
+"title": "Majority of investors see an AI capex cliff by 2028, Barclays survey shows",
+"labels": {
+"BARC": 0
+}
+},
+{
+"split": "test",
+"title": "I ditched Baileys for silky smooth Irish liqueur now in last minute Christmas Tesco deal",
+"labels": {
+"TSCO": 0
+}
+},
+{
+"split": "test",
+"title": "SLB to provide three-year production support for Shell in Venezuela",
+"labels": {
+"SHEL": 0,
+"SLB": 1
+}
+},
+{
+"split": "test",
+"title": "xfolio Announces Direct API Integration with HSBC",
+"labels": {
+"HSBA": 0
+}
+},
+{
+"split": "test",
+"title": "Mainrose Raises Rs 15 Crore in Seed Round Led by Unilever Ventures",
+"labels": {
+"ULVR": 0
+}
+},
+{
+"split": "test",
+"title": "Plans to replace historic Oxford HSBC entrance refused",
+"labels": {
+"HSBA": 0
+}
+},
+{
+"split": "test",
+"title": "Bank of America Cut Oklo (OKLO) but Kept Its Buy. Why?",
+"labels": {
+"BAC": 0
+}
+},
+{
+"split": "test",
+"title": "BAE Systems to Support Business Growth through New Broomfield, Colorado Facility - Military / Defense / Homeland Security - BAE Systems plc | SilverSky",
+"labels": {
+"BA": 0
+}
+},
+{
+"split": "test",
+"title": "Bank of America Finds AI-Related Costs Account for 29% of Planned Security Software Budget Increases Among Survey Respondents",
+"labels": {
+"BAC": 0
+}
+},
+{
+"split": "test",
+"title": "Goldman Sachs' once-hot stock has cooled off. What could drive a rebound in 2027",
+"labels": {
+"GS": 0
+}
+},
+{
+"split": "test",
+"title": "ExxonMobil lauds Sahara Group's energy contributions at 30",
+"labels": {
+"XOM": 0
+}
+},
+{
+"split": "test",
+"title": "New Asda, Tesco, Sainsbury's, Morrisons deposit rule coming for shoppers in 2027",
+"labels": {
+"TSCO": 0
+}
+},
+{
+"split": "test",
+"title": "Indian temples were investment banks like JP Morgan Chase: Sanjeev Sanyal says Somnath, Puri temples used to fund India's global trade before Islamic invasions",
+"labels": {
+"JPM": 0
+}
+},
+{
+"split": "test",
+"title": "Christmas Eve store hours today: what time Walmart, Target, Costco and Kroger close",
+"labels": {
+"WMT": 0
+}
+},
+{
+"split": "test",
+"title": "Six ways to avoid Christmas Day calamity as Lloyds highlights insurance claims",
+"labels": {
+"LLOY": 0
+}
+},
+{
+"split": "test",
+"title": "Ownership of logistics firm Access World reverts to Glencore, sources say",
+"labels": {
+"GLEN": 0
+}
+},
+{
+"split": "test",
+"title": "JPMorgan Just Revealed Its Top Stock Picks for 2027. Here Are My 3 Favorites",
+"labels": {
+"JPM": 0
+}
+},
+{
+"split": "test",
+"title": "UTSA ends season with 31-7 setback to Air Force in Lockheed Martin Armed Forces Bowl",
+"labels": {
+"LMT": 0
+}
+},
+{
+"split": "test",
+"title": "MCA Foundation receives $25,000 from Bank of America",
+"labels": {
+"BAC": 0
+}
+},
+{
+"split": "test",
+"title": "Pratt & Whitney Galvanic Facility Automates Plating, Reduces Lead Times",
+"labels": {
+"RTX": 0
+}
+},
+{
+"split": "test",
+"title": "AMD Zen 1 to Zen 4 CPUs to get performance boost after 67 lines of Linux code deleted — certain memory operations up to 8% faster with no new code added",
+"labels": {
+"AMD": 0
+}
+},
+{
+"split": "test",
+"title": "Tesco's Winchester Christmas collection gathers over 430 toys",
+"labels": {
+"TSCO": 0
+}
+},
+{
+"split": "test",
+"title": "Walmart received the most No. 1s and most total placements",
+"labels": {
+"WMT": 0
+}
+},
+{
+"split": "test",
+"title": "Citi needs to keep an eye on its bankers in 2027. JPMorgan doesn't",
+"labels": {
+"JPM": 0
+}
+},
+{
+"split": "test",
+"title": "FDA Approves Mineralys Hypertension Drug, Rival to a New AstraZeneca Pill",
+"labels": {
+"AZN": -1
+}
+},
+{
+"split": "test",
+"title": "Fed maintains 2027 GSIB surcharges for JPMorgan, BofA at 2026 levels",
+"labels": {
+"BAC": 0,
+"JPM": 0
+}
+},
+{
+"split": "test",
+"title": "Eli Lilly (LLY) Won the Vote Overwhelmingly. Why Did It Still Lose?",
+"labels": {
+"LLY": 0
+}
+},
+{
+"split": "test",
+"title": "Uzbekistan advances $4.8B mining projects with Eldridge, Ausenco, Glencore",
+"labels": {
+"GLEN": null
+}
+},
+{
+"split": "test",
+"title": "Rooftop Solar Plants to Be Disconnected from National Grid Over Christmas Period, NSO Announces",
+"labels": {
+"NG": 0
+}
+},
+{
+"split": "test",
+"title": "RTX (NYSE: RTX) Builds $4.5B European Patriot Footprint As 2029 Revenue Target Comes Into Focus",
+"labels": {
+"RTX": 0
+}
+},
+{
+"split": "test",
+"title": "The iconic 'British' brands that are no longer British: How HP Sauce, Lipton Ice Tea and Rolls-Royce now belong to multi-billion-pound foreign conglomerates",
+"labels": {
+"RR": 0
+}
+},
+{
+"split": "test",
+"title": "Uzbekistan to begin drilling in six Ustyurt blocks with SOCAR and BP next year",
+"labels": {
+"BP": 1
+}
+},
+{
+"split": "test",
+"title": "Regional leaders join Walmart associates for reopening celebration",
+"labels": {
+"WMT": 0
+}
+},
+{
+"split": "test",
+"title": "SOCAR and BP to explore six oil and gas blocks in Uzbekistan",
+"labels": {
+"BP": 1
+}
+},
+{
+"split": "test",
+"title": "Gold vs silver vs copper: What are UBS, JPMorgan and Goldman Sachs forecasting for precious and base metals in 2027?",
+"labels": {
+"GS": 0,
+"JPM": 0
+}
+},
+{
+"split": "test",
+"title": "She'll Sell Half Her $120,000 of Walmart Stock on December 31 and the Other Half on January 4. Those Few Days Will Cut a 71-Year-Old's Federal Tax by About $5,600",
+"labels": {
+"WMT": 0
+}
+},
+{
+"split": "test",
+"title": "Prediction: Defense Stocks Like Lockheed Martin, RTX, and Boeing Are Set to Soar in 2027",
+"labels": {
+"LMT": 0,
+"RTX": 0
+}
+},
+{
+"split": "test",
+"title": "Elon Musk Spacex Shares Trump Accounts: Elon Musk made a Trump Account 'prediction' for Tuesday, December 22; days after Goldman Sach's waiver for his stock; said: Looks like...",
+"labels": {
+"GS": 0
+}
+},
+{
+"split": "test",
+"title": "Pfizer Receives Rs 1.85 Crore GST Demand - Rediff.com Business",
+"labels": {
+"PFE": -1
+}
+},
+{
+"split": "test",
+"title": "ECB green lights CrediaBank's acquisition of HSBC Malta",
+"labels": {
+"HSBA": 0
+}
+},
+{
+"split": "test",
+"title": "Tesco thanks Erewash shoppers for rallying behind Winter Food Collection to support people in need",
+"labels": {
+"TSCO": 0
+}
+},
+{
+"split": "test",
+"title": "BP BUMN focuses Waskita Karya restructuring on asset arrangement",
+"labels": {
+"BP": 0
+}
+},
+{
+"split": "test",
+"title": "Broadcom CEO Hock Tan Sells $17 Million of AVGO Stock Near $400",
+"labels": {
+"AVGO": 0
+}
+},
+{
+"split": "test",
+"title": "600 solar panels planned for BAE Systems' Cowes site",
+"labels": {
+"BA": 0
+}
+},
+{
+"split": "test",
+"title": "$1,000 In 1945 Is $7.9 Million Today (Unless You Skipped Fed Days): Goldman's Pasquariello On 80 Years Of Market Lessons",
+"labels": {
+"GS": 0
+}
+},
+{
+"split": "test",
+"title": "German state in investment talks with Lockheed Martin, Rafael: Reports",
+"labels": {
+"LMT": null
+}
+},
+{
+"split": "test",
+"title": "National Grid, Endesa lead 10 top-rated foreign utilities stocks at year-end",
+"labels": {
+"NG": 0
+}
+},
+{
+"split": "test",
+"title": "JP Morgan's hedge fund outlook for 2027",
+"labels": {
+"JPM": 0
+}
+},
+{
+"split": "test",
+"title": "Goldman Sachs to take control of South Korea's TMAP Mobility in $449 million deal",
+"labels": {
+"GS": 0
+}
+},
+{
+"split": "test",
+"title": "From M&S to Tesco - the best tie-neck jumpers to buy this winter",
+"labels": {
+"TSCO": 0
+}
+},
+{
+"split": "test",
+"title": "NBA awards Las Vegas expansion team to Walmart heiress, husband",
+"labels": {
+"WMT": 0
+}
+},
+{
+"split": "test",
+"title": "HSBC to combine Hong Kong asset management businesses - Asia Asset Management",
+"labels": {
+"HSBA": 0
+}
+},
+{
+"split": "test",
+"title": "AI Chip Financing Is Key Credit Challenge of 2027, JPMorgan Says",
+"labels": {
+"JPM": 0
+}
+},
+{
+"split": "test",
+"title": "Completion of Diageo-Asahi Kenya deal delayed",
+"labels": {
+"DGE": -1
+}
+},
+{
+"split": "test",
+"title": "Mainrōse raises Rs 15 crore from Unilever Ventures",
+"labels": {
+"ULVR": 0
+}
+},
+{
+"split": "test",
+"title": "Rio Tinto doubles McEwen Copper stake in $228 million deal",
+"labels": {
+"RIO": 0
+}
+},
+{
+"split": "test",
+"title": "Hong Kong Forms a Quantum Task Force With HSBC, DBS and Ant Group: What Changes for Banks",
+"labels": {
+"HSBA": 0
+}
+},
+{
+"split": "test",
+"title": "SLB kickstarts well intervention, production support program in Venezuela",
+"labels": {
+"SLB": 1
+}
+},
+{
+"split": "test",
+"title": "Danish wind energy giant buys half of Berwick SSE project",
+"labels": {
+"SSE": null
+}
+},
+{
+"split": "test",
+"title": "National Grid preparing for winter storm",
+"labels": {
+"NG": 0
+}
+},
+{
+"split": "test",
+"title": "SpliSense to collaborate with AstraZeneca on new drug",
+"labels": {
+"AZN": null
+}
+},
+{
+"split": "test",
+"title": "GIPA engages Chevron over Ghana's offshore oil and gas exploration prospects – The Herald ghana",
+"labels": {
+"CVX": 0
+}
+},
+{
+"split": "test",
+"title": "Pfizer: 342 out-of-IL plaintiffs can't use St. Clair court for Depo-Provera suit | Madison-St. Clair Record",
+"labels": {
+"PFE": 1
+}
+},
+{
+"split": "test",
+"title": "SSE agrees stake sale in Berwick Bank B to Copenhagen Infrastructure Partners",
+"labels": {
+"SSE": null
+}
+},
+{
+"split": "test",
+"title": "GSK starts clinical trial to demonstrate if its shingles vaccine reduces risk of heart attack, stroke",
+"labels": {
+"GSK": 0
+}
+},
+{
+"split": "test",
+"title": "'Take pic by January 1' Martin Lewis message for Octopus British Gas EON customers",
+"labels": {
+"CNA": 0
+}
+},
+{
+"split": "test",
+"title": "Safety debate overshadows Cullinan data; FDA begins review of Merck, Moderna vaccine",
+"labels": {
+"MRK": null
+}
+},
+{
+"split": "test",
+"title": "BofA Has Softened on SoFi Since Its Big Slide. Time to Buy, Sell or Hold?",
+"labels": {
+"BAC": 0
+}
+},
+{
+"split": "test",
+"title": "Dow Jones Top Company Headlines at 3 AM ET: BP, Flush With War-Driven Profits, Funds Last Deepwater Horizon Claims | S&P...",
+"labels": {
+"BP": null
+}
+},
+{
+"split": "test",
+"title": "HSBC to merge Hang Seng's asset management business with its own",
+"labels": {
+"HSBA": 0
+}
+},
+{
+"split": "test",
+"title": "World Class by Diageo Returns in 2027, With More to Discover Across South Asia's Cocktail Scene",
+"labels": {
+"DGE": 0
+}
+},
+{
+"split": "test",
+"title": "Glencore weighs cobalt metal plant in DRC to counter export curbs",
+"labels": {
+"GLEN": 0
+}
+},
+{
+"split": "test",
+"title": "Eli Lilly's Next Growth Chapter Could Extend Well Beyond Weight-Loss Drugs",
+"labels": {
+"LLY": 0
+}
+},
+{
+"split": "test",
+"title": "British Gas issues details of how to get £1,700 to help with energy bills",
+"labels": {
+"CNA": 0
+}
+},
+{
+"split": "test",
+"title": "NextEra Energy and Xcel Energy Both Yield 3% but One Has Grown Its Dividend Nearly Twice as Fast",
+"labels": {
+"NEE": 0
+}
+},
+{
+"split": "test",
+"title": "Diageo and Pernod Ricard Resist India's Scotch Whisky Labeling Demands",
+"labels": {
+"DGE": null
+}
+},
+{
+"split": "test",
+"title": "National Grid issues update after hundreds lose power | Stroud News and Journal",
+"labels": {
+"NG": 0
+}
+},
+{
+"split": "test",
+"title": "Novo Nordisk Stock at 11 Times Earnings vs. Eli Lilly at 43: Which Is the Better Buy?",
+"labels": {
+"LLY": 0
+}
+},
+{
+"split": "test",
+"title": "Here's the Broadcom Stock Price I Expect in 2 Years",
+"labels": {
+"AVGO": 0
+}
+},
+{
+"split": "test",
+"title": "SLB Announces Date for Fourth-Quarter and Full-Year 2026 Results Conference Call",
+"labels": {
+"SLB": 0
+}
+},
+{
+"split": "test",
+"title": "Exxon deducts US millions from Guyana's oil profits to clean up two projects yet to come onstream",
+"labels": {
+"XOM": 0
+}
+},
+{
+"split": "test",
+"title": "Erste Group Raises Broadcom Rating as AI Chip Demand Grows",
+"labels": {
+"AVGO": 1
+}
+},
+{
+"split": "test",
+"title": "'Broadcom Entering Hypergrowth Phase': Michael Burry Goes Heavy on Tech Giant Days After NVIDIA Exit",
+"labels": {
+"AVGO": 0
+}
+},
+{
+"split": "test",
+"title": "ABG and Lloyds Panguna Metals Energy Limited sign landmark Term Sheet",
+"labels": {
+"LLOY": 0
+}
+},
+{
+"split": "test",
+"title": "How to Build $1,000 a Month in Dividend Income With Chevron, the Stock Berkshire Collects $600 Million a Year From",
+"labels": {
+"CVX": 0
+}
+},
+{
+"split": "test",
+"title": "BP Leaders Unveil New Strategies and Tougher Accountability to Cl...",
+"labels": {
+"BP": 0
+}
+},
+{
+"split": "test",
+"title": "Hold Broadcom Near $391: Hock Tan's $63B Financing Push — Trim Over $415, Reload at $345",
+"labels": {
+"AVGO": 0
+}
+},
+{
+"split": "test",
+"title": "DeBary plans redevelopment of dilapidated Bank of America building",
+"labels": {
+"BAC": 0
+}
+},
+{
+"split": "test",
+"title": "ExxonMobil's Great Greek Pivot: Chasing Certainty While Leaving a Seismic Puzzle Behind",
+"labels": {
+"XOM": 0
+}
+},
+{
+"split": "test",
+"title": "Eli Lilly says its next-generation weight loss drug beat Zepbound in head-to-head clinical trial – KTBB News, Weather, Talk",
+"labels": {
+"LLY": 1
+}
+},
+{
+"split": "test",
+"title": "Isle of Wight BAE Systems site could have 600 solar panels | Isle of Wight County Press",
+"labels": {
+"BA": 0
+}
+},
+{
+"split": "test",
+"title": "ExxonMobil to Exit South West Crete Block in Helleniq Deal",
+"labels": {
+"XOM": 0
+}
+},
+{
+"split": "test",
+"title": "ExxonMobil Wins Brazil's First Bacalhau Cargo Since Shutdown",
+"labels": {
+"XOM": 1
+}
+},
+{
+"split": "test",
+"title": "Rio Tinto Mine Frees US$7.3M for Communities",
+"labels": {
+"RIO": 0
+}
+},
+{
+"split": "test",
+"title": "Lockheed Martin receives $271m in F-35 and Aegis contract modifications",
+"labels": {
+"LMT": 1
+}
+}
+],
+"wider": [
+{
+"split": "dev",
+"title": "Alliance Material posts 72% gross margin in semiconductor materials",
+"categories": [
+"ai_chips"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Trump says he will not veto U.S. chip export control bill: NBC",
+"categories": [
+"ai_chips",
+"world"
+],
+"direction": -1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "dev",
+"title": "Boy, 15, dies after being hit by car while cycling near Tesco hours before Christmas Eve",
+"categories": [
+"consumer"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Consumer spending is outrunning paychecks as the saving rate falls to 4.2%",
+"categories": [
+"consumer"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Should Trump invade, Cuba's limited military could still resist | National News",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Bank on it: Lenders power every top-10 PMS strategy in November",
+"categories": [
+"banks"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "US considers building warships in Turkish shipyards as NATO allies deepen defence ties",
+"categories": [
+"defence"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Coal stocks at power plants rise 49% to 26 MT within two months",
+"categories": [
+"utilities"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "European Gas Prices Near Four-Month Low as U.S. LNG Floods In",
+"categories": [
+"energy"
+],
+"direction": -1,
+"kind": "energy"
+},
+{
+"split": "dev",
+"title": "Brent Surges to $94 in Pre-Christmas Rally",
+"categories": [
+"energy"
+],
+"direction": 1,
+"kind": "energy"
+},
+{
+"split": "dev",
+"title": "Benjamin Netanyahu incitement risks civil war while Gadi Eisenkot stabilizes Israel",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Exclusive-An Emirati firm with Trump family ties wanted a Venezuela gold mine. The White House's help sparked a fight",
+"categories": [
+"materials"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Russia-Ukraine ceasefire begins. History suggests these deals rarely hold | Russia-Ukraine war News",
+"categories": [
+"world"
+],
+"direction": 1,
+"kind": "conflict"
+},
+{
+"split": "dev",
+"title": "China accuses US of 'weaponising' trade as Trump to sign chip export bill | Trade War News",
+"categories": [
+"ai_chips",
+"world"
+],
+"direction": -1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "dev",
+"title": "U.S. ramps up military activity near Cuba as tensions with Havana escalate",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "conflict"
+},
+{
+"split": "dev",
+"title": "Gold loan lenders go slow on auctions amid price dip: How RBI's 'last resort' nudge brought relief to borrowers",
+"categories": [
+"banks"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Ukraine Christmas ceasefire chance for lasting peace, say European leaders",
+"categories": [
+"world"
+],
+"direction": 1,
+"kind": "conflict"
+},
+{
+"split": "dev",
+"title": "Belgian Inflation Rises To 5.15%",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Japan's key services inflation stays elevated in November",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Trump says the Fed is a bigger problem than China in interest rates rant",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Whale protections mean little as B.C. oil tanker traffic set to surge: oceans expert",
+"categories": [
+"energy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "India automobile industry 2026: Retail sales cross 3 crore; EVs and CAFE-3 norms to drive 2027",
+"categories": [
+"consumer"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Trump to sign bill restricting China's access to AI chips; Beijing warns of countermeasures | WABX 107.5",
+"categories": [
+"ai_chips"
+],
+"direction": -1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "dev",
+"title": "Is Japan's $410bn defence overhaul aimed at countering China? | Military",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Hegseth authorizes more military flights for ICE deportations",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Myanmar military touts halt to offensives for 2 days over Christmas",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "WHO Recommends Continued Use Of Monovalent LP.8.1 Antigen In Covid Vaccines",
+"categories": [
+"pharma"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Gold rate on December 24: Check how much 22k gold prices cost at Malabar Gold, Kalyan Jewellers, Tanishq across cities",
+"categories": [
+"materials"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "LPG tanker hit by projectile: LPG tanker with five Indians hit by projectile in Strait of Hormuz",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "conflict"
+},
+{
+"split": "dev",
+"title": "No AI data centres in the Yukon, Whitehorse students say",
+"categories": [
+"ai_chips"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Ukraine's central bank makes Oliinyk first deputy governor",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Trump-brokered Christmas ceasefires in Ukraine begin amid heavy Russian missile attacks",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Walmart donating 23,000 Lego sets to 140 U.S. Children's Miracle Network hospitals | The Arkansas Democrat-Gazette",
+"categories": [
+"consumer"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "US Fed's Preferred Inflation Gauge Remains Near 3-Year High",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Why Gauri Khan-designed TORII was shut down for 13 days by FDA chief Tukaram Mundhe? Separate refrigerators and chopping boards helped the restaurant secure FDA clearance; details inside",
+"categories": [
+"pharma"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "US military will support immigration enforcement with planes and National Guard troops, memos say",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Cuba braces for possible US strikes as military tensions mount",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "conflict"
+},
+{
+"split": "dev",
+"title": "The US-China chip war in dates",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "European leaders call for full Ukraine ceasefire over holiday period",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "How to Save Money on Business Energy Bills (2026): Love Energy Savings Highlighted for Helping SMEs Reduce Energy Costs by Consumer365",
+"categories": [
+"utilities"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "U.S. Stocks Move Notably Higher Amid Sharp Pullback By Oil Prices",
+"categories": [
+"energy"
+],
+"direction": -1,
+"kind": "energy"
+},
+{
+"split": "dev",
+"title": "Power grid bottlenecks are already slowing China's massive 34-gigawatt AI data center buildout in Inner Mongolia — substation lags threaten goals despite 300 gigawatts of power capacity",
+"categories": [
+"ai_chips",
+"utilities"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Eisenkot tells Trump sudden end to US military aid would create 'serious problem' for Israel",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "US Consumer Confidence Retreated in December",
+"categories": [
+"consumer"
+],
+"direction": -1,
+"kind": "consumer"
+},
+{
+"split": "dev",
+"title": "India's new GDP series depends on reliable accounts at every level",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "From Santa to War: Trump's Christmas Eve Calls Take a Turn",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "US consumer confidence falls in December amid stock market selloff",
+"categories": [
+"consumer"
+],
+"direction": -1,
+"kind": "consumer"
+},
+{
+"split": "dev",
+"title": "Yemen's children take on the burden of feeding families as war rages | Houthis News",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Renegade modder unlocks an NVIDIA A30X to double the GPU core count using a $5 Raspberry Pi — hacked GA100 jumps from 56 to 112 SMs, out-speccing a stock A100",
+"categories": [
+"ai_chips"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "The US military just released a new counter-drone handbook. Here are the highlights.",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Jazz Pharmaceuticals to Present at the 45th Annual J.P. Morgan Healthcare Conference",
+"categories": [
+"pharma"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "JPMorgan sees AI bond sales hitting $450bn in 2027, with chip financing the big tes",
+"categories": [
+"banks"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "House passes AI chip export restrictions, sending bill to Trump's desk",
+"categories": [
+"ai_chips"
+],
+"direction": -1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "dev",
+"title": "China warns of retaliation if Trump signs new export controls into law — legislation bundles an 18-month Blackwell-class ban, smuggling detection, and allied chipmaking fab tool restrictions",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "dev",
+"title": "Japan approves a record $82.8 billion defense budget, ramping up drones and stealth strike",
+"categories": [
+"defence"
+],
+"direction": 1,
+"kind": "defence"
+},
+{
+"split": "dev",
+"title": "Trump says he will sign law restricting China's access to US AI chips, NBC News reports | The Mighty 790 KFGO",
+"categories": [
+"ai_chips"
+],
+"direction": -1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "dev",
+"title": "UFO transparency or political distraction? Critics doubt Trump's disclosure | Military News",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Sarvam AI loss widens to ₹366 cr in FY26; GPU, infra spend at ₹340 cr",
+"categories": [
+"ai_chips"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "All 10 accused arrested in Chinakuri mine blast case; mining firm director, GM held",
+"categories": [
+"materials"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Office leasing holds firm; beware spillover from rising interest rates",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Qnity Electronics To Acquire Taiwan Campus For $38 Mln To Expand AI Chip Capacity",
+"categories": [
+"ai_chips"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Brightstar clears way for January gold mining start",
+"categories": [
+"materials"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Data breach at South Korean power corp leads to leak of classified military documents",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Analysis-Canada diversifies trade in tariff-free sectors, while manufacturers struggle",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Indian exporters cautious on US tariff relief for silk, apparel, carpets",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Saudi Arabia Pumps More Crude Than in January but Exports Less",
+"categories": [
+"energy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Khartoum's Christians look to church for hope after years of Sudan war | Sudan war News",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "China's supercomputer champion looks to break US AI hegemony with first 288GB GPU",
+"categories": [
+"ai_chips"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Disc Medicine (IRON) Resubmits FDA Application For Bitopertin In Rare Blood Disorders",
+"categories": [
+"pharma"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "European defense firms tighten security over Russia threat | Honolulu Star-Advertiser",
+"categories": [
+"defence"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Trump says Fed is US's 'biggest problem', not China, demands lowest interest rates",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Christmas tree indicator points to cautious consumer spending",
+"categories": [
+"consumer"
+],
+"direction": -1,
+"kind": "consumer"
+},
+{
+"split": "dev",
+"title": "Tom Hiddleston's Near-Perfect Apple TV Miniseries Is a Rare Show That's Better Than the Book",
+"categories": [
+"ai_chips"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Finnish fighter jets shoot down suspected drone or missile",
+"categories": [
+"defence",
+"world"
+],
+"direction": -1,
+"kind": "conflict"
+},
+{
+"split": "dev",
+"title": "Central Florida Small Business Gifting Authentic WWII 50 Caliber Brass to World War II Veterans",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Natural Gas Is the Bright Spot in This Winter's Home Heating Budget",
+"categories": [
+"energy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "Pentagon bars Canada from 2 low-level military exercises, general says",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "dev",
+"title": "China holds rare earth card as US chip bill heads to Trump; Southeast Asia seeks balance",
+"categories": [
+"materials"
+],
+"direction": -1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "dev",
+"title": "Christmas Eve shopping rush fails to deliver boost for London retailers",
+"categories": [
+"consumer"
+],
+"direction": -1,
+"kind": "consumer"
+},
+{
+"split": "dev",
+"title": "Gold Advances As U.S. Dollar Weakens Amid Easing Middle East War Concerns",
+"categories": [
+"world"
+],
+"direction": 1,
+"kind": "conflict"
+},
+{
+"split": "test",
+"title": "China's rare earth giants close in on the real chokepoint: separation",
+"categories": [
+"materials"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Solix S5000 power station review: The bang for your buck is incredible",
+"categories": [
+"utilities"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "European Shares Extend Gains As Oil Prices Slide",
+"categories": [
+"energy"
+],
+"direction": -1,
+"kind": "energy"
+},
+{
+"split": "test",
+"title": "Japan boosts five-year spending on US troops to record $10.25bn",
+"categories": [
+"world"
+],
+"direction": null,
+"kind": null
+},
+{
+"split": "test",
+"title": "South Korea, US to resume nuclear submarine talks after summit, Seoul official says",
+"categories": [
+"defence"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "China Eyes Rare Earth Export Ban as U.S. Chip War Escalates",
+"categories": [
+"materials",
+"world"
+],
+"direction": -1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "test",
+"title": "Oil Prices Slip as Saudi Crude Exports Hit an Eight-Month High",
+"categories": [
+"energy"
+],
+"direction": -1,
+"kind": "energy"
+},
+{
+"split": "test",
+"title": "Trump greets Israel's new leader with bizarre 'thumb war' handshake for 36 seconds",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Sivers Semiconductors Announces $5.8M Initial InP Laser Purchase Order from WT Microelectronics",
+"categories": [
+"ai_chips"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "U.S. military to provide planes, National Guard troops to support Trump's deportation efforts, Pentagon memos reveal",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Iran says all four killed in reported US drone strike in Iraq were Iranian",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "conflict"
+},
+{
+"split": "test",
+"title": "China warns of countermeasures if US proceeds with AI export controls passed by Congress",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "test",
+"title": "US stocks rise, stoking 'Santa Claus rally' hopes despite high inflation",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "How India is battling to reach missing coal miners",
+"categories": [
+"materials"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Stock Market Rises Amid Inflation Data, China Trade News; Anthropic, SpaceX In Focus: Weekly Review",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "GM's Idea For Screens On Wheels Makes Rolls-Royce's Floating Center Caps Look Cheap",
+"categories": [
+"defence"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "US House adopts bill to ban prediction market betting on war, terrorism",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "China copper smelters group does not set TC/RCs guidance for eighth quarter, sources say",
+"categories": [
+"materials"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "US, China extend Busan trade agreement by six months until July 2027 amid tensions over chip exports",
+"categories": [
+"ai_chips"
+],
+"direction": 1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "test",
+"title": "Iceland Inflation Eases To 6-month Low",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Islanders' electricity bills going up after Maritime Electric application approved",
+"categories": [
+"utilities"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Slain Iranian chemist helped develop chemicals for IRGC missiles, probe finds",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Today in History: December 24, World War I 'Christmas truce' begins | Today in History",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Democrats call Hegseth, Pentagon officials to testify about Iran war",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Trump will sign sweeping export controls bill despite reservations",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "test",
+"title": "Ukraine: Christmas holiday ceasefire goes into effect",
+"categories": [
+"world"
+],
+"direction": 1,
+"kind": "conflict"
+},
+{
+"split": "test",
+"title": "Copper Slips as Traders Weigh Uncertainty Over US Chip Curbs",
+"categories": [
+"materials"
+],
+"direction": null,
+"kind": null
+},
+{
+"split": "test",
+"title": "Gunnison Copper sets 2027 Arizona development targets",
+"categories": [
+"materials"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Russia unleashes deadly attack hours before Christmas ceasefire in Ukraine",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "conflict"
+},
+{
+"split": "test",
+"title": "Yes Bank shares jump nearly 7% as SMFG keeps door open to higher stake",
+"categories": [
+"banks"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Rare Earth Stocks Sink As Trump, Congress Head To Showdown Over China",
+"categories": [
+"materials"
+],
+"direction": null,
+"kind": null
+},
+{
+"split": "test",
+"title": "Sensex news today: Sensex falls 400 pts, Nifty below 25,400: US Fed rate hike concerns among key factors behind market decline",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Pakistan air strikes kill 12 in Afghanistan, most victims women and children, says Taliban",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "conflict"
+},
+{
+"split": "test",
+"title": "Greenland Wants Prosperity Payoff from US and Danish Military Buildup",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "8th Pay Commission may push Centre's salary and pension bill up 10-20%, costing up to 1% of GDP: Morgan Stanley",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Nirmala Sitharaman On Inflation: Nirmala Sitharaman Says Inflation Is Being Managed as India's Consumption Remains Healthy, ETRetail",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "U.S. Q3 GDP Growth Unrevised At 4.3%",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Bank of America resets SpaceX stock forecast",
+"categories": [
+"banks"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Income Required for a Mortgage: What Lenders Look For",
+"categories": [
+"banks"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Iran claims drone strike on Kuwait air base hosting US forces amid escalating regional conflict",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "conflict"
+},
+{
+"split": "test",
+"title": "Mortal Shell 2 Sales Top 1 Million Units",
+"categories": [
+"energy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Can Britain get ready for war?",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "'What did Korea war have to do with India's inflation?': PM Modi targets Nehru over rising prices, says Congress made excuses",
+"categories": [
+"economy",
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "The best legal dramas on TV right now – from War to Cupertino to Presumed Innocent",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Afghanistan strikes North Waziristan site in retaliation for Pakistan airstrikes",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "conflict"
+},
+{
+"split": "test",
+"title": "Allenwood pair charged in Lewisburg Walmart retail thefts | Crime Reports",
+"categories": [
+"consumer"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Trump signals growing willingness to veto AI chip export controls to China",
+"categories": [
+"ai_chips",
+"world"
+],
+"direction": 1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "test",
+"title": "Argentina approves tax breaks to attract AI data centre investment",
+"categories": [
+"ai_chips"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Data centres, nuclear projects drive nearly half of India's capex pipeline, raise concentration risks: UBI",
+"categories": [
+"ai_chips"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "PJM Capacity Auction Underscores Urgent Need for New Electricity Supply",
+"categories": [
+"utilities"
+],
+"direction": null,
+"kind": null
+},
+{
+"split": "test",
+"title": "6 major revelations from Apple TV's Justin Timberlake docuseries",
+"categories": [
+"ai_chips"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Pentagon to assist ICE deportation flights with military planes despite scrutiny",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Trump to sign AI chip curbs on China; Beijing threatens retaliation",
+"categories": [
+"ai_chips"
+],
+"direction": -1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "test",
+"title": "Ukraine's FP-7 ballistic missile hits Russian target, Zelenskyy says",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "conflict"
+},
+{
+"split": "test",
+"title": "House Passes Chip Export Control Bill by Unanimous Vote",
+"categories": [
+"ai_chips",
+"world"
+],
+"direction": -1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "test",
+"title": "Christmas ceasefire between Russia and Ukraine marred by accusations of violations",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "conflict"
+},
+{
+"split": "test",
+"title": "PS5 stock updates — the best retailers to follow and links to check over the Christmas period",
+"categories": [
+"consumer"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Thermal power plants' coal stock rise nearly 49% from seasonal low",
+"categories": [
+"utilities"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Govt urges balance between e-commerce boom and consumer protection",
+"categories": [
+"consumer"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Germany Import Price Inflation Moderates",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Trump says Rubio speaks to Cuba 'a lot' as US weighs military action",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Cabinet Manufacturers: \"Industry is on the Brink of Collapse\" Without Promised 50% Section 232 Tariff on Imported Cabinets",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "South Korean shipbuilders HD Hyundai, Hanwha chase US military deals",
+"categories": [
+"world"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Woodside Ships First LNG From $12.5 Billion Scarborough Project",
+"categories": [
+"energy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "ICRC 'strongly condemns' drone strike on Kyiv HQ",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "conflict"
+},
+{
+"split": "test",
+"title": "Fuel retailers face Rs 1.4 lakh crore funding needs in FY27 as crude volatility, capex push debt higher",
+"categories": [
+"consumer",
+"energy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Who is Anil Soni? NTPC veteran takes charge of Group Company as CEO of Ayana Renewable Power",
+"categories": [
+"utilities"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Shares advance on US-China trade truce extension and oil prices fall",
+"categories": [
+"energy"
+],
+"direction": 1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "test",
+"title": "US data centre industry shifts strategy to win over communities amid AI boom",
+"categories": [
+"ai_chips"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Crude Oil Dips Amid Easing Supply Concerns, U.S. Inventory Increase",
+"categories": [
+"energy"
+],
+"direction": -1,
+"kind": "energy"
+},
+{
+"split": "test",
+"title": "China calls new US chip export restrictions 'egregious'",
+"categories": [
+"ai_chips"
+],
+"direction": -1,
+"kind": "sanctions_tariffs"
+},
+{
+"split": "test",
+"title": "Inflation hits the humble Christmas tamale. But lines remain long despite higher prices",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "South Korea announces plans to move central bank outside Seoul",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Bangladesh signs $2.3 billion deal to buy 20 Chinese J-10CE fighter jets amid deepening defence ties",
+"categories": [
+"defence"
+],
+"direction": null,
+"kind": null
+},
+{
+"split": "test",
+"title": "Four Ways Data Centers Can Build Infrastructure Benefiting Everyone",
+"categories": [
+"ai_chips"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Serbian students nominate ex-central bank governor Soskic to become new PM",
+"categories": [
+"economy"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "Pluribus Season 2: Apple TV Posts BTS Look at Filming for The Holidays",
+"categories": [
+"ai_chips"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "New smelter to copper foil: Hindalco's next big copper push in Gujarat",
+"categories": [
+"materials"
+],
+"direction": 0,
+"kind": null
+},
+{
+"split": "test",
+"title": "US-China truce extension leaves China's January 10 rare earth deadline in place",
+"categories": [
+"materials"
+],
+"direction": null,
+"kind": null
+},
+{
+"split": "test",
+"title": "New US chip bill threatens to widen tech war pain to suppliers, allies",
+"categories": [
+"world"
+],
+"direction": -1,
+"kind": "sanctions_tariffs"
+}
+]
+}
