@@ -104,3 +104,41 @@ GET /api/log.csv, /api/record, /api/portfolio, /api/alerts. POST /api/portfolio/
 - SEC: the feed of new filings once a minute, then only the companies in it, and every company each 15 minutes (`settings.edgar_sweep`).
 - GDELT: a file is asked for from 10 minutes before the time in its name, because that is when they appear.
 - `overview.live` gains `reader` and `fast_us`.
+
+## Claude through the user's own subscription (30 December 2026)
+The app runs the user's own installed, signed-in Claude Code (`claude -p`). It never reads, stores or logs the sign-in, and never uses an API key. The rules (`reader.py`)
+still read every story at once and the official forecast is unchanged. Claude adds two direction methods, saved and scored beside the others:
+`claude` = Claude's own view of a share; `claude_news` = the app's formula with Claude's reading of a story in place of the rules' wherever Claude has read it.
+Claude never gives a price or a probability. It picks words, tables turn words into scores, and the app's formula does the maths.
+
+**`stocker/claude/runner.py`** (no database)
+- `ClaudeError(msg)`; `NotReady(ClaudeError)` with `.state` in `missing|signed_out|api_key`; `LimitReached(ClaudeError)` with `.resets_at: datetime|None`, `.paid: bool`.
+- `find(env) -> Path|None`: `STOCKER_CLAUDE` in .env, else `shutil.which`, else the usual native install folders. `sign_in(exe) -> {"plan","version"}` or raises NotReady, from `claude auth status` (any email is dropped at once), falling back to "unknown" when that command is not there.
+- `ask(exe, model, system, data, *, timeout=90, stop=None) -> Reply(text, model, seconds, input_tokens, output_tokens, limit)`; `limit = {"status","kind","used": 0..1|None,"resets_at": datetime|None,"paid": bool}|None`.
+- Command: `-p --output-format stream-json --verbose --tools "" --strict-mcp-config --disable-slash-commands --no-session-persistence --setting-sources "" --model M --system-prompt S`; data on stdin as UTF-8; `MAX_THINKING_TOKENS=0`; an empty working folder; no window on Windows. S is one line of plain ASCII without quotes, `%`, `^`, `&`, `|`, `<`, `>`, `!`, because npm installs a `.cmd` file on Windows. Never a shell.
+- Removed from the child's environment: anything that would bill an API account or send traffic elsewhere (ANTHROPIC_API_KEY, ANTHROPIC_AUTH_TOKEN, ANTHROPIC_BASE_URL, CLAUDE_CODE_USE_*, AWS_*, GOOGLE_*, and so on), and the app's own keys. If the `init` line's `apiKeySource` is present and not `none`, stop: NotReady("api_key"). If `isUsingOverage` is true, raise LimitReached(paid=True), because that is paid extra usage. Kill the whole process tree on timeout or stop.
+
+**`stocker/claude/prompts.py`** (pure) `VERSION="c1"`
+- `READ_SYSTEM`, `read_data(items, names, categories) -> str`, `parse_read(text, items, known, categories) -> {id: label dict | Rejected}`. Item: `{"id","title","tickers":[..]}`. Label dict has the same keys as `labeller.validate` returns, using labeller's word tables. Answer: `{"r":[[n,[tickers],effect,size,directness,freshness,event_type,category,driver,"reason, under 12 words"],...]}`.
+- `VIEW_SYSTEM`, `view_data(briefs, world) -> str`, `parse_views(text, briefs) -> {ticker: {"views":{h:word},"why","against","story_ids"} | Rejected}`. Brief: `{"ticker","name","sector","scores":{trend,reversal,economy,quality: z|None},"news":[{"id","title","hours"}]}`; `world`: list of the same news items. Answer: `{"v":[[ticker,d,w,m,"why","against",[line numbers]],...]}`.
+- `VIEW = {"strong_up":2.0,"up":1.0,"none":0.0,"down":-1.0,"strong_down":-2.0}`. `VIEW_WORDS` for the screen.
+- One bad row rejects that row only. Nothing is repaired, except that a code fence round the JSON is allowed. A number in `why` or `against` that is not in the data given rejects the row, and so does a link or markup.
+
+**`stocker/claude/budget.py`** Tables `claude_calls(id, at, kind 'read'|'view', model, items, seconds, input_tokens, output_tokens, status 'running'|'ok'|'limit'|'failed', error)`.
+- `begin(conn, now, kind, model, items, cap, share=1.0) -> call_id | None` (atomic: None when the calls in the last 5 hours have reached the cap, or reading has reached `share` of it), `finish(conn, call_id, reply|None, status, error)`, `usage(conn, now, cap) -> {...}` as in `use` below.
+
+**`stocker/claude/desk.py`** `Desk(service)`, two workers, `read_step` and `view_step`, so a new story does not wait for a view.
+- Tables: `claude_labels` (the columns of `labels`, plus `model`), `claude_views(id, ticker, made_at, model, prompt, views JSON, why, against, story_ids JSON)` never edited, `claude_used(forecast_id, view_id)`.
+- Only stories that pass `labeller._may_send` at the moment of sending, headline only, never one that `labeller.addresses_ai`. No price, no Alpaca text, nothing about the portfolio. Scores are the app's own, to one decimal.
+- Settings key `claude`: `{"on":true,"auto":true,"model":"fast"|"strong","per_5h":40}`. fast = `claude-haiku-5-5`, strong = `claude-sonnet-5-6`. Reading may use 60% of the cap.
+- A view counts while it was made during or after the last finished session. A share is due when it has a sendable headline from the last 5 trading days and either no view that counts or a newer headline, at most every 15 minutes a share. Shares without news are not asked about, and the method shows nothing for them.
+- `_ready` waits for a due share's view only inside its existing 15 minutes after a start, and never while Claude is off, missing, paused or at its cap.
+
+**HTTP**
+- `GET /api/claude` -> `{status:{state:"off|starting|missing|signed_out|api_key|limit|cap|error|ready", words, plan, version, resets_at, busy:{kind,items}|null}, settings, models:[{key,name,id,line}],
+  use:{calls, cap, frees_at, plan_used:0..1|null, plan_kind, today:{calls,stories,shares,input_tokens,output_tokens}, seconds:{read,view}}, queue:{stories,shares},
+  reads:[{id,title,url,source,tickers,at,claude:{direction,size,reason}|null,reject_reason,rules:{direction,reason}|null,same:bool|null}] (30 newest), agreement:{both,same},
+  views:[{ticker,name,made_at,model,views:{h:{word,words,p_up|null}},why,against}] (newest 60), record:{claude|claude_news:{h:{n,days,brier,app_brier,gap,t|null}}}}`. `gap` below 0 means Claude did better than the app on the same forecasts. `size` is none|small|medium|large.
+- `GET /api/claude/share/{ticker}` -> `{state, words, view:(as above)|null, why_none:str|null, stories:[(as reads)], can_ask:bool}`
+- `POST /api/claude/settings` (any of the four; per_5h 1 to 500) -> `{ok}`; 422 otherwise. `POST /api/claude/ask {ticker?}` -> `{ok, asked:int}`; 409 with a reason. No ticker means the most useful batch now. An ask skips the 15 minutes, never the cap.
+- `methods.live` keeps counting forecasts that all ten earlier methods made. The two Claude methods never shrink it. `study` is `{}` for them: Claude may remember past prices, so it has no past test.
