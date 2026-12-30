@@ -123,7 +123,7 @@ _NOT_WITH = {"BP": r"(?i)blood pressure|hypertension|mmhg", "AMD": r"(?i)macular
              # Other countries also call their power network the national grid.
              "National Grid": r"(?i)nigeria|kenya|ghana|uganda|zambia|zimbabwe|tanzania|malawi|bangladesh|sri lanka|pakistan|\bindia|nepal|philippines|vietnam|cuba|lebanon|iraq|jamaica|guyana|ethiopia|cameroon|south africa|eskom|\bTCN\b|\bKPLC\b|\bNGCP\b|ukrain|malaysia|indonesia|australia|spain|disco?s\b",
              # Supermarkets are also where things happen that have nothing to do with the company.
-             "Walmart": _LOCAL, "Tesco": _LOCAL,
+             "Walmart": _LOCAL, "Home Depot": _LOCAL, "Costco": _LOCAL,
              "SSE": r"(?i)shanghai|shenzhen|composite|\bSSE \d|china|chinese|beijing|server-sent|colombo"}
 
 # A bank giving its opinion on another company is not news about the bank.

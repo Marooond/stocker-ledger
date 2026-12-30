@@ -20,7 +20,7 @@ def fill(conn, cfg, now=NOW, days=420):
     c = cfg["shares"]
     items = [(s["id"], s["market"], "pence" if s["market"] == "UK" else "dollars") for s in c["shares"]]
     items += [(b["id"], m, "pence" if m == "UK" else "dollars") for m, b in c["benchmarks"].items()]
-    items += [(m["id"], "US", "index") for m in (*c["macro"].values(), *c["currencies"].values())]
+    items += [(m["id"], "US", "index") for m in c["macro"].values()]
     for s in c["shares"]:
         for item in ("operating_profit", "net_profit", "total_assets", "equity", "debt", "cash", "shares"):
             conn.execute("INSERT INTO accounts VALUES(?,?,?,?,?,?,?)", (s["id"], item, "balance", (now - timedelta(days=60)).date().isoformat(), rnd.uniform(1e9, 5e9), "USD", db.to_iso(now)))
@@ -28,8 +28,8 @@ def fill(conn, cfg, now=NOW, days=420):
         last, p, cur = calendars.last_finished_session(market, now), 100.0, "GBP" if unit == "pence" else "USD"
         for d in calendars.sessions_between(market, last - timedelta(days=int(days * 1.45)), last):
             p *= math.exp(rnd.gauss(0.0002, 0.015))
-            conn.execute("INSERT INTO prices_daily VALUES(?,?,?,?,?,?,?,?,?)", (sym, d.isoformat(), p, p, 1, cur, unit, "yahoo", db.to_iso(now)))
-        conn.execute("INSERT INTO quotes VALUES(?,?,?,?,?,?,?,?,?)", (sym, p, p / 1.01, cur, unit, db.to_iso(calendars.session_close_utc(market, last)), db.to_iso(now), "yahoo", "End of day"))
+            conn.execute("INSERT INTO prices_daily VALUES(?,?,?,?,?,?,?,?,?)", (sym, d.isoformat(), p, p, 1, cur, unit, "alpaca", db.to_iso(now)))
+        conn.execute("INSERT INTO quotes VALUES(?,?,?,?,?,?,?,?,?)", (sym, p, p / 1.01, cur, unit, db.to_iso(calendars.session_close_utc(market, last)), db.to_iso(now), "alpaca", "End of day"))
     conn.commit()
 
 
@@ -49,7 +49,7 @@ def story(conn, sid, ticker, published, seen=None, *, label=None, source="gdelt"
 
 
 def sources_ok(conn, now=NOW, error=None):
-    for s in ("gdelt", "edgar", "labeller", "yahoo"):
+    for s in ("gdelt", "edgar", "labeller", "alpaca"):
         conn.execute("INSERT OR REPLACE INTO source_status VALUES(?,?,?,?,900,1,0,NULL)", (s, db.to_iso(now), db.to_iso(now), error if s == "labeller" else None))
     conn.commit()
 
@@ -169,7 +169,7 @@ def test_news_that_cannot_be_read_gives_no_view_and_says_why(svc, break_it, word
     svc.conn.execute("UPDATE source_status SET last_ok_at=?, last_error='down' WHERE source=?", (db.to_iso(NOW - timedelta(hours=9)), break_it))
     svc.conn.commit()
     svc.rebuild(svc.conn)
-    s = svc.pages["AZN"]["share"]
+    s = svc.pages["PFE"]["share"]
     assert s["suggestion"]["label"] == "No view" and words in s["suggestion"]["reason"] and s["price"]
 
 
@@ -189,11 +189,11 @@ def test_forecasts_are_saved_once_a_day_and_never_changed(svc):
         svc.clock = NOW + timedelta(minutes=m)
         svc.rebuild(svc.conn)
     assert svc.conn.execute("SELECT COUNT(*), COUNT(DISTINCT ticker||horizon) FROM forecasts").fetchone()[:] == (3 * len(svc.shares),) * 2
-    assert svc.conn.execute("SELECT DISTINCT target_date FROM forecasts WHERE ticker='AZN' AND horizon='1d'").fetchone()[0] == "2026-12-17"
+    assert svc.conn.execute("SELECT DISTINCT target_date FROM forecasts WHERE ticker='PFE' AND horizon='1d'").fetchone()[0] == "2026-12-17"
     for sql in ("UPDATE forecasts SET base_price=1", "DELETE FROM forecasts"):
         with pytest.raises(sqlite3.DatabaseError):
             svc.conn.execute(sql)
-    assert svc.pages["AZN"]["changed_since"] == []
+    assert svc.pages["PFE"]["changed_since"] == []
 
 
 def test_days_with_the_app_closed_are_listed_and_not_filled_in(svc):
@@ -205,7 +205,7 @@ def test_days_with_the_app_closed_are_listed_and_not_filled_in(svc):
     svc.clock = NOW + timedelta(days=2, hours=1)
     svc.rebuild(svc.conn)
     log = svc.log_page(svc.conn, None)
-    assert {"date": "2026-12-17", "reason": "UK: App closed"} in log["gaps"] and {"date": "2026-12-17", "reason": "US: App closed"} in log["gaps"]
+    assert {"date": "2026-12-17", "reason": "US: App closed"} in log["gaps"]
     assert {r["made_at"][:10] for r in log["rows"]} == {"2026-12-16"}
 
 
@@ -216,7 +216,7 @@ def test_nothing_is_saved_while_the_market_is_open(svc):
     svc.conn.execute("UPDATE quotes SET price_time=?", (db.to_iso(svc.clock),))
     svc.conn.commit()
     svc.rebuild(svc.conn)
-    assert not svc.pages["AZN"]["share"]["stale"]
+    assert not svc.pages["PFE"]["share"]["stale"]
     assert svc.conn.execute("SELECT COUNT(*) FROM forecasts").fetchone()[0] == 0
 
 
@@ -232,9 +232,9 @@ def test_after_a_start_the_official_forecast_waits_for_the_models_and_the_news(s
     assert saved() == 0
     svc.tried = {"news", "ranges"}
     svc.conn.execute("DELETE FROM labels")
-    story(svc.conn, "w", "AZN", NOW - timedelta(hours=1), title="AstraZeneca cuts its profit forecast")
+    story(svc.conn, "w", "PFE", NOW - timedelta(hours=1), title="Pfizer cuts its profit forecast")
     everyone = 3 * len(svc.shares)
-    assert saved() == everyone - 3  # AstraZeneca's only story has not been read yet
+    assert saved() == everyone - 3  # Pfizer's only story has not been read yet
     svc.clock = NOW + timedelta(minutes=16)
     assert saved() == everyone
 
@@ -253,43 +253,43 @@ def test_the_better_range_model_is_used_when_it_can_be_trained(svc):
     sources_ok(svc.conn)
     svc.conn.executescript(ranges.SCHEMA)
     rnd = random.Random(2)
-    for sym, _, market in ranges._symbols(svc.cfg["shares"]):
-        p = 20.0 if sym == "VIX" else 100.0
-        last = calendars.last_finished_session(market, NOW)
-        for d in calendars.sessions_between(market, "2024-06-03", last):
-            o, p = p, p * math.exp(rnd.gauss(0, 0.015)) if sym != "VIX" else rnd.uniform(14, 26)
+    for sym in svc.shares:
+        p, last = 100.0, calendars.last_finished_session("US", NOW)
+        for d in calendars.sessions_between("US", "2024-06-03", last):
+            o, p = p, p * math.exp(rnd.gauss(0, 0.015))
             svc.conn.execute("INSERT INTO bars VALUES(?,?,?,?,?,?)", (sym, d.isoformat(), o, max(o, p) * 1.003, min(o, p) * 0.997, p))
     svc.conn.commit()
+    ranges.save_market(svc.conn, svc.cfg["shares"])
     svc.range_model = ranges.RangeModel(svc.conn, svc.cfg["shares"])
     svc.rebuild(svc.conn)
-    f = svc.pages["AZN"]["forecasts"][1]
-    assert f["range_model"]["name"].startswith("Average") and f["model_version"].endswith("ranges-2")
+    f = svc.pages["PFE"]["forecasts"][1]
+    assert f["range_model"]["name"].startswith("Average") and f["model_version"].endswith("ranges-3")
     assert 0.010 < f["sigma_d"] < 0.022  # the made-up prices move 1.5% a day
     assert all(f["by_method"].values()) and set(f["by_method"]) == set(methods.METHODS)
-    by = svc.pages["AZN"]["share"]["by_method"]
+    by = svc.pages["PFE"]["share"]["by_method"]
     assert "ledger" not in by and by["har"]["1w"]["range80"] == f["by_method"]["har"]["ranges"]["80"]
-    saved = {r["method"]: r["p_up"] for r in svc.conn.execute("SELECT m.* FROM method_forecasts m JOIN forecasts f ON f.id=m.forecast_id WHERE f.ticker='AZN' AND f.horizon='1w'")}
+    saved = {r["method"]: r["p_up"] for r in svc.conn.execute("SELECT m.* FROM method_forecasts m JOIN forecasts f ON f.id=m.forecast_id WHERE f.ticker='PFE' AND f.horizon='1w'")}
     assert saved == {k: v["p_up"] for k, v in f["by_method"].items()}
     # The replay learns only from the time before it starts, and its answers match the real later price.
     svc.replays = ranges.replay(svc.conn, svc.cfg["shares"], 0.0002, svc._shape)
-    past = svc.past_page(svc.conn, "AZN")
-    close = {r["date"]: r["close"] for r in svc.conn.execute("SELECT date, close FROM bars WHERE symbol='AZN'")}
+    past = svc.past_page(svc.conn, "PFE")
+    close = {r["date"]: r["close"] for r in svc.conn.execute("SELECT date, close FROM bars WHERE symbol='PFE'")}
     assert set(past["replay"]["1w"]) == set(ranges.REPLAYED) and len(past["replay"]["1m"]["har"]) > 40
     for made, due, price, low, high, end in past["replay"]["1w"]["ledger"]:
         assert low < price < high and close[made] == price and close[due] == end and made < due
     assert len(past["saved"]) == 3 and set(past["saved"][0]["by"]) == set(methods.METHODS) and past["saved"][0]["status"] is None
     # One share a week behind must fall back, not use old inputs.
-    day, x = svc.range_model.last["GSK"]
-    svc.range_model.last["GSK"] = ("2026-12-01", x)
+    day, x = svc.range_model.last["MRK"]
+    svc.range_model.last["MRK"] = ("2026-12-01", x)
     svc.rebuild(svc.conn)
-    assert svc.pages["GSK"]["forecasts"][1]["range_model"]["name"].startswith("Exponentially")
+    assert svc.pages["MRK"]["forecasts"][1]["range_model"]["name"].startswith("Exponentially")
 
 
 def test_api_answers_this_computer_only(svc):
     fill(svc.conn, svc.cfg)
     svc.rebuild(svc.conn)
     c = TestClient(create_app(svc, background=False), base_url="http://127.0.0.1:8765")
-    for path in ("/api/overview", "/api/news", "/api/news?category=banks", "/api/share/AZN", "/api/log", "/api/log?ticker=AZN", "/api/sources", "/api/methods", "/api/past/AZN", "/"):
+    for path in ("/api/overview", "/api/news", "/api/news?category=banks", "/api/share/PFE", "/api/log", "/api/log?ticker=PFE", "/api/sources", "/api/methods", "/api/past/PFE", "/"):
         assert c.get(path).status_code == 200, path
     assert c.get("/api/share/NOPE").status_code == 404 and c.get("/api/past/NOPE").status_code == 404
     assert c.get("/api/overview", headers={"host": "evil.example"}).status_code == 403
@@ -300,16 +300,16 @@ def test_methods_are_scored_side_by_side_after_the_target_day(svc):
     fill(svc.conn, svc.cfg)
     sources_ok(svc.conn)
     svc.rebuild(svc.conn)
-    by = svc.pages["AZN"]["forecasts"][0]["by_method"]
+    by = svc.pages["PFE"]["forecasts"][0]["by_method"]
     assert by["riskmetrics"] and by["drift"] and by["trend"] and by["har"] is None  # no long price history in this test
     assert methods.live(svc.conn) == {k: {} for k in methods.METHODS}
-    f = svc.conn.execute("SELECT id FROM forecasts WHERE ticker='AZN' AND horizon='1d'").fetchone()[0]
+    f = svc.conn.execute("SELECT id FROM forecasts WHERE ticker='PFE' AND horizon='1d'").fetchone()[0]
     spare = svc.conn.execute("SELECT low80, high80, low95, high95 FROM method_forecasts WHERE forecast_id=? AND method='ledger'", (f,)).fetchone()
     for k in methods.METHODS:  # give every method a forecast, one of them far off
         low, high = (1.0, 2.0) if k == "garch" else spare[:2]
         svc.conn.execute("INSERT OR REPLACE INTO method_forecasts VALUES(?,?,?,?,?,?,?)", (f, k, 0.6, low, high, spare[2], spare[3]))
     svc.conn.execute("INSERT INTO results(forecast_id, scored_at, status, final_price, ret, in50, in80, in95) VALUES(?,?,'scored',?,0.001,1,1,1)",
-                     (f, db.to_iso(NOW), svc.pages["AZN"]["share"]["price"]))
+                     (f, db.to_iso(NOW), svc.pages["PFE"]["share"]["price"]))
     got = methods.live(svc.conn)
     assert got["har"]["1d"]["n"] == 1 and got["har"]["1d"]["in80"] == 1 and got["garch"]["1d"]["in80"] == 0
     assert got["har"]["1d"]["brier"] == pytest.approx(0.16) and got["garch"]["1d"]["score"] > got["har"]["1d"]["score"]
@@ -323,11 +323,11 @@ def test_the_front_page_says_what_changed_since_the_last_visit(svc):
     assert svc.front["since"] is None  # the first visit has nothing to compare with
     svc.clock = NOW + timedelta(hours=20)
     svc._remember(svc.conn, svc.clock)
-    svc.conn.execute("UPDATE quotes SET price = price * 1.1 WHERE symbol='AZN'")
-    story(svc.conn, "n", "AZN", svc.clock)
+    svc.conn.execute("UPDATE quotes SET price = price * 1.1 WHERE symbol='PFE'")
+    story(svc.conn, "n", "PFE", svc.clock)
     svc.rebuild(svc.conn)
     s = svc.front["since"]
-    assert s["at"] == db.to_iso(NOW) and s["stories"] == 1 and s["shares"][0]["ticker"] == "AZN"
+    assert s["at"] == db.to_iso(NOW) and s["stories"] == 1 and s["shares"][0]["ticker"] == "PFE"
     assert s["shares"][0]["change_pct"] == pytest.approx(10) and s["shares"][0]["price_then"] < s["shares"][0]["price_now"]
     # Closing and opening again within minutes keeps the same starting point.
     svc.clock += timedelta(minutes=5)
@@ -340,12 +340,12 @@ def test_one_slow_ai_answer_does_not_blank_the_news(svc):
     svc.rules = False
     fill(svc.conn, svc.cfg)
     sources_ok(svc.conn, error="timed out")
-    assert svc._news_status(svc.conn, "UK", NOW + timedelta(minutes=10)) == "ok"
-    assert svc._news_status(svc.conn, "UK", NOW + timedelta(minutes=20)) == "not_labelled"
+    assert svc._news_status(svc.conn, "US", NOW + timedelta(minutes=10)) == "ok"
+    assert svc._news_status(svc.conn, "US", NOW + timedelta(minutes=20)) == "not_labelled"
 
 
 def test_every_start_and_the_button_ask_all_sources_at_once(svc):
-    assert set(svc.wakes) == {"prices", *svc.sources} and {"gdelt", "edgar", "alpaca", "fed", "boe"} <= set(svc.sources) and "yahoo" not in svc.sources
+    assert set(svc.wakes) == {"prices", *svc.sources} and {"gdelt", "edgar", "alpaca", "fed", "boe"} <= set(svc.sources) and "treasury" not in svc.sources
     assert all(svc._cfg(k).get("force") for k in svc.wakes) and not svc._cfg("gdelt").get("force")
     svc.clock = NOW
     assert svc.ask_now() and all(svc._cfg(k).get("force") and e.is_set() for k, e in svc.wakes.items())
@@ -356,12 +356,12 @@ def test_every_start_and_the_button_ask_all_sources_at_once(svc):
 
 def test_an_update_applies_new_name_rules_to_stored_news(svc):
     shares = svc.cfg["shares"]["shares"]
-    story(svc.conn, "a", None, NOW, title="Barclays to close 40 branches", category="banks", label={})
+    story(svc.conn, "a", None, NOW, title="Wells Fargo to close 40 branches", category="banks", label={})
     story(svc.conn, "b", "INTC", NOW, title="INVESTOR ALERT: Pomerantz Law Firm Reminds Investors in Intel", category="ai_chips", label={})
     story(svc.conn, "c", "NVDA", NOW, title="Nvidia opens a plant", category="ai_chips", label={})
     svc.conn.execute("INSERT INTO gdelt_files VALUES('20261216220000','x','read',3)")
     assert refresh.relink_stories(svc.conn, shares) == 2
-    assert {tuple(r) for r in svc.conn.execute("SELECT * FROM story_tickers")} == {("a", "BARC"), ("c", "NVDA")}
+    assert {tuple(r) for r in svc.conn.execute("SELECT * FROM story_tickers")} == {("a", "WFC"), ("c", "NVDA")}
     assert [r[0] for r in svc.conn.execute("SELECT cluster_id FROM labels")] == ["c"]  # the other two are read again
     assert not svc.conn.execute("SELECT 1 FROM gdelt_files").fetchone()  # so new shares get the last day's news
     assert {s["id"] for s in svc._stories(svc.conn, NOW)} == {"a", "c"}
@@ -374,7 +374,7 @@ def test_unread_small_stories_never_push_out_the_shortlist(svc):
     sources_ok(svc.conn)
     for i in range(260):
         story(svc.conn, f"n{i}", "NVDA", NOW - timedelta(minutes=10 + i))
-    story(svc.conn, "old", "HSBA", NOW - timedelta(days=2))
+    story(svc.conn, "old", "JPM", NOW - timedelta(days=2))
     svc.rebuild(svc.conn)
     got = TestClient(create_app(svc, background=False), base_url="http://127.0.0.1:8765").get("/api/news").json()["stories"]
     assert len([x for x in got if x["minor"]]) == 200 and [x["id"] for x in got if not x["minor"]][-1] == "old"
@@ -392,13 +392,13 @@ def test_no_probability_is_extreme(svc):
 def test_a_story_that_names_a_share_but_affects_another_says_so(svc):
     fill(svc.conn, svc.cfg)
     sources_ok(svc.conn)
-    story(svc.conn, "both", "AZN", NOW - timedelta(hours=3), label={"tickers": ["AZN"], "category": "pharma", "direction": -1.0})
-    svc.conn.execute("INSERT INTO story_tickers VALUES('both','PFE')")
+    story(svc.conn, "both", "PFE", NOW - timedelta(hours=3), label={"tickers": ["PFE"], "category": "pharma", "direction": -1.0})
+    svc.conn.execute("INSERT INTO story_tickers VALUES('both','MRK')")
     svc.conn.commit()
     svc.rebuild(svc.conn)
-    got = {t: next(s for s in svc.pages[t]["stories"] if s["id"] == "both") for t in ("AZN", "PFE")}
-    assert (got["AZN"]["direction"], got["PFE"]["direction"]) == (-1.0, None)
-    assert "not judged to be about this share" in got["PFE"]["unscored_reason"]
+    got = {t: next(s for s in svc.pages[t]["stories"] if s["id"] == "both") for t in ("PFE", "MRK")}
+    assert (got["PFE"]["direction"], got["MRK"]["direction"]) == (-1.0, None)
+    assert "not judged to be about this share" in got["MRK"]["unscored_reason"]
 
 
 def set_price(svc, ticker, price, at):
@@ -456,7 +456,7 @@ def test_a_slow_news_source_holds_nothing_up(svc, monkeypatch):
         if only == "gdelt_search":
             stuck.wait(20)
         if only == "gdelt" and not conn.execute("SELECT 1 FROM stories WHERE id='live'").fetchone():
-            story(conn, "live", "AZN", svc.now(), title="AstraZeneca wins FDA approval for lung cancer drug", category="pharma")
+            story(conn, "live", "PFE", svc.now(), title="Pfizer wins FDA approval for lung cancer drug", category="pharma")
             conn.commit()
             return {"ok": True, "new": 1, "sources": {}}
         return {"ok": True, "new": 0, "sources": {}}
@@ -472,7 +472,7 @@ def test_a_slow_news_source_holds_nothing_up(svc, monkeypatch):
     try:
         began, got = clock.monotonic(), None
         while clock.monotonic() - began < 12 and not (got and got["scored"]):
-            got = next((s for s in svc.pages.get("AZN", {}).get("stories") or [] if s["id"] == "live"), None)
+            got = next((s for s in svc.pages.get("PFE", {}).get("stories") or [] if s["id"] == "live"), None)
             clock.sleep(0.05)
         assert got and got["scored"] and got["direction"] > 0
     finally:
@@ -484,11 +484,11 @@ def test_figures_from_daily_closes_are_kept_until_a_close_changes(svc):
     fill(svc.conn, svc.cfg)
     sources_ok(svc.conn)
     svc.rebuild(svc.conn)
-    kept, page = svc.daily_cache, svc.pages["AZN"]
-    set_price(svc, "AZN", svc.pages["AZN"]["share"]["price"] * 1.01, NOW)
+    kept, page = svc.daily_cache, svc.pages["PFE"]
+    set_price(svc, "PFE", svc.pages["PFE"]["share"]["price"] * 1.01, NOW)
     svc.rebuild(svc.conn)
-    assert svc.daily_cache is kept and svc.pages["AZN"]["share"]["price"] != page["share"]["price"]
-    svc.conn.execute("UPDATE prices_daily SET adj_close=adj_close*1.02 WHERE symbol='AZN' AND date=(SELECT MAX(date) FROM prices_daily WHERE symbol='AZN')")
+    assert svc.daily_cache is kept and svc.pages["PFE"]["share"]["price"] != page["share"]["price"]
+    svc.conn.execute("UPDATE prices_daily SET adj_close=adj_close*1.02 WHERE symbol='PFE' AND date=(SELECT MAX(date) FROM prices_daily WHERE symbol='PFE')")
     svc.conn.commit()
     svc.rebuild(svc.conn)
     assert svc.daily_cache is not kept
@@ -496,7 +496,7 @@ def test_figures_from_daily_closes_are_kept_until_a_close_changes(svc):
     again = Service(svc.path, cfg=svc.cfg, now=lambda: NOW)
     again.conn = again.connect()
     again.rebuild(again.conn)
-    assert again.pages["AZN"]["forecasts"] == svc.pages["AZN"]["forecasts"]
+    assert again.pages["PFE"]["forecasts"] == svc.pages["PFE"]["forecasts"]
     again.conn.close()
 
 
@@ -506,12 +506,12 @@ def test_the_rules_read_news_without_an_ai_model_and_leave_saved_forecasts_alone
     svc.rebuild(svc.conn)
     saved = [tuple(r) for r in svc.conn.execute("SELECT * FROM forecasts ORDER BY id")]
     svc.conn.execute("DELETE FROM source_status WHERE source='labeller'")
-    story(svc.conn, "yes", "AZN", NOW - timedelta(hours=2), title="AstraZeneca wins FDA approval for lung cancer drug", category="pharma")
-    story(svc.conn, "bbc", "AZN", NOW - timedelta(hours=2), title="AstraZeneca wins approval for a new drug", source="bbc", may=0, category="pharma")
+    story(svc.conn, "yes", "PFE", NOW - timedelta(hours=2), title="Pfizer wins FDA approval for lung cancer drug", category="pharma")
+    story(svc.conn, "bbc", "PFE", NOW - timedelta(hours=2), title="Pfizer wins approval for a new drug", source="bbc", may=0, category="pharma")
     svc.conn.commit()
     refresh.read_by_rules(svc.conn, svc.cfg | {"now": lambda: NOW})
     svc.rebuild(svc.conn)
-    got = {s["id"]: s for s in svc.pages["AZN"]["stories"]}
+    got = {s["id"]: s for s in svc.pages["PFE"]["stories"]}
     assert got["yes"]["scored"] and not got["bbc"]["scored"] and "not score them" in got["bbc"]["unscored_reason"]
-    assert svc.pages["AZN"]["plan"]["1w"]["label"] and "rules-1" in svc.pages["AZN"]["model_version"]
+    assert svc.pages["PFE"]["plan"]["1w"]["label"] and "rules-1" in svc.pages["PFE"]["model_version"]
     assert [tuple(r) for r in svc.conn.execute("SELECT * FROM forecasts ORDER BY id")][:len(saved)] == saved

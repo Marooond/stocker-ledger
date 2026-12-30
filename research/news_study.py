@@ -4,7 +4,7 @@ Compares scoring nothing, the app's written rules, a finance word list, the FinB
 
     python research/news_study.py --finbert --ollama qwen2.5:3b qwen2.5:7b --words --public
 
-Needs, for some readers only: pip install onnxruntime tokenizers pysentiment2 (use a separate environment, not the app's).
+Needs, for some readers only: pip install onnxruntime "tokenizers<1" pysentiment2 (use a separate environment, not the app's).
 Files are downloaded from Hugging Face into data/study, which is not committed. FinBERT's weights and the word list are for non-commercial use.
 BBC, Guardian and RNS headlines are not in the test, because their text must not go to an AI model."""
 from __future__ import annotations

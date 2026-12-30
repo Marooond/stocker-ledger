@@ -91,7 +91,7 @@ function Growth({ rows }: { rows: PortfolioData['history'] }) {
           {yt !== null && <text x={W - R + 12} y={yt} className="end">The market<tspan x={W - R + 12} dy="16">{pounds(last.tracker!)}</tspan></text>}
         </svg>
       </div>
-      <p className="quiet">Solid black: your pretend portfolio. Dashed blue: the same £10,000 split equally between an S&P 500 tracker and the FTSE 100 index on the day of the first trade, with buying costs. In pounds, at daily closing prices. Dividends are left out of both. The scale does not start at zero.</p>
+      <p className="quiet">Solid black: your pretend portfolio. Dashed blue: the same £10,000 put into an S&P 500 tracker on the day of the first trade, with buying costs. In pounds, at daily closing prices. Dividends are left out of both. The scale does not start at zero.</p>
       <details><summary>View chart as a table</summary><div className="scroll" tabIndex={0} role="region" aria-label="Portfolio value table"><table className="data"><thead><tr><th scope="col">Day</th><th scope="col">Portfolio</th><th scope="col">The market</th></tr></thead>
         <tbody>{[...rows].reverse().map(x => <tr key={x.date}><th scope="row">{day(x.date)}</th><td>{pounds(x.portfolio)}</td><td>{isNum(x.tracker) ? pounds(x.tracker) : 'Not available'}</td></tr>)}</tbody></table></div></details>
     </figure>
@@ -100,18 +100,17 @@ function Growth({ rows }: { rows: PortfolioData['history'] }) {
 
 function Settings({ p, reload }: { p: PortfolioData; reload: () => void }) {
   const show = (v: number) => String(Number((v * 100).toFixed(4)));
-  const [uk, setUk] = useState(show(p.costs.UK)), [us, setUs] = useState(show(p.costs.US)), { busy, run, note } = useSend(reload);
+  const [us, setUs] = useState(show(p.costs.US)), { busy, run, note } = useSend(reload);
   const ok = (s: string) => s.trim() !== '' && Number(s) >= 0 && Number(s) <= 5;
   return (
     <>
       <p><label className="tick"><input type="checkbox" checked={p.auto_buy} disabled={busy} onChange={e => run('/api/settings', { auto_buy: e.target.checked }, 'Saved.')} /> Let the app place a pretend order when a share earns a full "Buy" label</label></p>
       <p className="quiet">This only uses pretend money. "Buy" is rare by design, because the expected gain must be larger than the costs.</p>
-      <form onSubmit={e => { e.preventDefault(); if (ok(uk) && ok(us)) run('/api/settings', { cost_UK: Number(uk) / 100, cost_US: Number(us) / 100 }, 'Saved. New suggestions and orders use these costs.'); }}>
-        <div className="fields"><label>UK buy and sell cost, %<input inputMode="decimal" value={uk} aria-invalid={!ok(uk)} onChange={e => setUk(e.target.value)} /></label>
-          <label>US buy and sell cost, %<input inputMode="decimal" value={us} aria-invalid={!ok(us)} onChange={e => setUs(e.target.value)} /></label>
-          <button className="btn" disabled={busy || !ok(uk) || !ok(us)}>Save costs</button></div>
+      <form onSubmit={e => { e.preventDefault(); if (ok(us)) run('/api/settings', { cost_US: Number(us) / 100 }, 'Saved. New suggestions and orders use this cost.'); }}>
+        <div className="fields"><label>Buy and sell cost, %<input inputMode="decimal" value={us} aria-invalid={!ok(us)} onChange={e => setUs(e.target.value)} /></label>
+          <button className="btn" disabled={busy || !ok(us)}>Save cost</button></div>
       </form>
-      <p className="quiet">Starting values: {show(p.cost_defaults.UK)}% for UK shares, including 0.5% stamp duty, and {show(p.cost_defaults.US)}% for US shares.</p>
+      <p className="quiet">Starting value: {show(p.cost_defaults.US)}%, for the spread and for changing pounds into dollars.</p>
       {note}
     </>
   );
@@ -136,12 +135,12 @@ export function PortfolioPage({ version, cats }: { version: number; cats: Map<st
             {!p.holdings.length ? <p>Nothing yet. Open a share and place a pretend order to start. <a href="#/">See all shares</a></p> : (
               <Table label="Shares held" heads={['Share', 'Worth', 'Result', 'Bought at', 'Price now', 'Sells at', 'Ends', '']}>
                 {p.holdings.map(x => <tr role="row" key={x.ticker}>
-                  <th role="rowheader" scope="row"><a href={go({ page: 'share', ticker: x.ticker })}>{x.name}</a><small>{HORIZON_LABEL[x.horizon]} trade, chosen by {who(x.placed_by).toLowerCase()}</small></th>
+                  <th role="rowheader" scope="row">{x.followed === false ? x.name : <a href={go({ page: 'share', ticker: x.ticker })}>{x.name}</a>}<small>{HORIZON_LABEL[x.horizon]} trade, chosen by {who(x.placed_by).toLowerCase()}</small></th>
                   <Cell l="Worth">{pounds(x.value)}<span className="meta">{chance(x.weight)} of the portfolio</span></Cell><Cell l="Result"><Gain v={x.gain} /></Cell>
                   <Cell l="Bought at">{money(x.bought_at, x.unit)}<span className="meta">{stamp(x.bought_on)}</span></Cell>
                   <Cell l="Price now">{money(x.price, x.unit)}{x.stale && <span className="stale">Out of date</span>}</Cell>
                   <Cell l="Sells at">{money(x.lower, x.unit)} or {money(x.upper, x.unit)}</Cell><Cell l="Ends">{day(x.exit_by)}</Cell>
-                  <td role="cell">{x.selling ? 'Sale waiting' : <button type="button" className="btn" disabled={busy} onClick={() => run('/api/portfolio/sell', { ticker: x.ticker }, 'Sale placed. It fills at the next price.')}>Sell<span className="sr"> {x.name}</span></button>}</td></tr>)}
+                  <td role="cell">{x.followed === false ? 'No longer followed' : x.selling ? 'Sale waiting' : <button type="button" className="btn" disabled={busy} onClick={() => run('/api/portfolio/sell', { ticker: x.ticker }, 'Sale placed. It fills at the next price.')}>Sell<span className="sr"> {x.name}</span></button>}</td></tr>)}
               </Table>
             )}
             {p.orders.length > 0 && <><h3 className="gap">Waiting for the next price</h3>
@@ -158,7 +157,7 @@ export function PortfolioPage({ version, cats }: { version: number; cats: Map<st
               </ul>
               {Object.keys(p.categories).length > 0 && <table className="data"><caption>In each category now</caption><tbody>{Object.entries(p.categories).map(([k, v]) => <tr key={k}><th scope="row">{cats.get(k) ?? k}</th><td>{chance(v)} of {chance(p.limits.category)}</td></tr>)}</tbody></table>}
             </Block>
-            <Block title="Settings"><Settings key={`${p.costs.UK}/${p.costs.US}`} p={p} reload={q.reload} /></Block>
+            <Block title="Settings"><Settings key={p.costs.US} p={p} reload={q.reload} /></Block>
           </div>
           <Block title="Finished trades">
             {!p.closed.length ? <p>None yet. Gains and losses will both be listed here, and none can be removed.</p> : (

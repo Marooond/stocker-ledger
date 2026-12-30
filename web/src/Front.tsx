@@ -12,7 +12,7 @@ export function PriceNote({ s }: { s: ShareRow }) {
   if (!isNum(s.price)) return null;
   return s.stale
     ? <span className="stale">Stale price, {stamp(s.price_time) ?? 'time not given'}</span>
-    : <span className="meta num">{s.delay_label === 'Delayed' && s.market === 'UK' ? 'Delayed 15 to 20 minutes' : s.delay_label ?? 'Delay not given'}, {(s.delay_label?.startsWith('Live') ? toSecond(s.price_time) : stamp(s.price_time)) ?? 'time not given'}</span>;
+    : <span className="meta num">{s.delay_label ?? 'Delay not given'}, {(s.delay_label?.startsWith('Live') ? toSecond(s.price_time) : stamp(s.price_time)) ?? 'time not given'}</span>;
 }
 
 function Mini({ f, s }: { f: MiniForecast | null | undefined; s: ShareRow }) {
@@ -30,10 +30,12 @@ function LiveLine({ o }: { o: Overview }) {
   const l = o.live;
   if (!l) return null;
   return (
+    <>
+    {l.price_key === false && <p className="notice amber"><strong>No new prices are arriving.</strong> Share prices come from Alpaca, which needs a free key. Make a <a href="https://docs.alpaca.markets/us/docs/paper-trading" target="_blank" rel="noopener noreferrer">paper only account</a>, which needs only an email address. Then paste the two parts of its key into the file called .env in the app's folder and restart the app.</p>}
     <p className="live-line num"><strong>Up to date?</strong> Latest price {stamp(l.prices_at) ?? 'not received yet'}. News last checked {stamp(l.news_at) ?? 'not yet'}.{' '}
       {l.unread ? `${l.unread} ${l.unread === 1 ? 'story is' : 'stories are'} waiting to be read.` : 'Every story on the list has been read.'}{' '}
-      {l.models ? 'Forecast models trained.' : `The better forecast models are not ready because ${l.models_why ?? 'they are still training'}.`}{' '}
-      {l.fast_us === false && <>US prices are asked for about once a minute. <a href={go({ page: 'sources' })}>A free Alpaca key</a> makes that every 3 seconds.</>}</p>
+      {l.models ? 'Forecast models trained.' : `The better forecast models are not ready because ${l.models_why ?? 'they are still training'}.`}</p>
+    </>
   );
 }
 
@@ -157,7 +159,7 @@ export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Rou
                 </p>
                 {rows.length > 0 && rows.every(s => s.suggestion?.label === 'No view') && <p className="notice amber">There are no suggestions right now. {rows[0].suggestion?.reason} <a href={go({ page: 'sources' })}>See what is missing</a></p>}
                 {rows.length > 1 && <label className="sort">Show first<select value={sort} onChange={e => setSort(e.target.value)}>
-                  <option value="group">{cat ? 'UK and US together' : 'By sector'}</option><option value="signal">Furthest from 50%</option><option value="move">Biggest move today</option></select></label>}
+                  <option value="group">{cat ? 'Usual order' : 'By sector'}</option><option value="signal">Furthest from 50%</option><option value="move">Biggest move today</option></select></label>}
                 {rows.length === 0 ? <p className="quiet">No shares in this category.</p> : (
                   <table className="shares cards" role="table">
                     <thead role="rowgroup"><tr role="row">

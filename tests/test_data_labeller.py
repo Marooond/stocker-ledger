@@ -205,10 +205,10 @@ def test_rejected_labels_are_retried_only_by_a_new_model(conn, stub):
 
 
 def test_evidence_is_a_line_of_the_story_and_story_words_stay_out_of_the_answer_format():
-    text = 'AstraZeneca halts trials of "wonder" drug\nThe drug failed. Shares fell 4% after the news! No.'
+    text = 'Pfizer halts trials of "wonder" drug\nThe drug failed. Shares fell 4% after the news! No.'
     lines = labeller._lines(text)
-    assert lines == ['AstraZeneca halts trials of "wonder" drug', "The drug failed.", "Shares fell 4% after the news!"]
-    schema = labeller._schema(["pharma"], ["AZN"], len(lines))
+    assert lines == ['Pfizer halts trials of "wonder" drug', "The drug failed.", "Shares fell 4% after the news!"]
+    schema = labeller._schema(["pharma"], ["PFE"], len(lines))
     assert schema["properties"]["evidence"]["enum"] == ["1", "2", "3"] and "wonder" not in json.dumps(schema)
-    got = labeller.validate(json.dumps({**GOOD, "tickers": ["AZN"], "evidence": "3"}), text, known={"AZN"}, candidates={"AZN"}, categories={"ai_chips"})
+    got = labeller.validate(json.dumps({**GOOD, "tickers": ["PFE"], "evidence": "3"}), text, known={"PFE"}, candidates={"PFE"}, categories={"ai_chips"})
     assert got["evidence_quote"] == "Shares fell 4% after the news!"

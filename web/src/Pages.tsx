@@ -122,15 +122,16 @@ export function AboutPage() {
           <p>Most forecasts sit close to 50%. That is on purpose. Even with the strongest signals this model allows, the chance of rising only reaches about 58% to 59%. If you ever see 80% or 90% here, it is a fault.</p>
         </section>
         <section className="block"><h2>How the price range was chosen</h2>
-          <p>The app averages four models: Log-HAR, boosted trees, GARCH and a small neural network. They were compared with three other methods on all 51 shares. The choice used 2018 to 2023, and a separate test used January 2024 to December 2026. The average had the best score in both periods at all three timeframes, by a small margin. In the separate test its 80% range held the real price 80.1% of the time at 1 day, 77.3% at 1 week and 78.0% at 1 month. <a href={go({ page: 'lab' })}>See every method and its results</a></p>
+          <p>The app averages four models: Log-HAR, boosted trees, GARCH and a small neural network. They were compared with three other methods on the 51 shares followed at the time, 20 of them from the UK. The choice used 2018 to 2023, and a separate test used January 2024 to December 2026. The average had the best score in both periods at all three timeframes, by a small margin. In the separate test its 80% range held the real price 80.1% of the time at 1 day, 77.3% at 1 week and 78.0% at 1 month. <a href={go({ page: 'lab' })}>See every method and its results</a></p>
           <ul className="plain">
+            <li>Until 30 December 2026 the models also used the VIX, a measure of expected market moves. Its owner does not allow it to be stored without consent, so it was replaced by how rough the followed shares have been. On 114,000 past forecasts the ranges were about as good: the differences were small enough to be luck.</li>
             <li>The 1-week and 1-month ranges are still a little too narrow.</li>
             <li>This improves how well the app judges the size of a move. It does not improve its guess about up or down.</li>
             <li>The shares were picked today, so companies that failed are missing from the test. Real results may be worse.</li>
           </ul>
         </section>
         <section className="block"><h2>Can any method guess up or down?</h2>
-          <p>Ten methods were tested on 12 years of prices for all 51 shares, for each timeframe. To pass, a method had to rank the shares well in 2018 to 2023 and again in 2024 to 2026. One of the 30 tests passed: this app's own price factors, at 1 day.</p>
+          <p>Ten methods were tested on 12 years of prices for the 51 shares followed at the time, for each timeframe. To pass, a method had to rank the shares well in 2018 to 2023 and again in 2024 to 2026. One of the 30 tests passed: this app's own price factors, at 1 day.</p>
           <div className="scroll" tabIndex={0} role="region" aria-label="Direction test"><table className="data weights"><caption>Ranking skill in 2024 to 2026, with its strength in brackets. Zero is pure luck, and a strength below 2 could easily be luck</caption>
             <thead><tr><th scope="col">Method</th><th scope="col">1 day</th><th scope="col">1 week</th><th scope="col">1 month</th></tr></thead>
             <tbody>{DIRECTION_TEST.map(w => <tr key={w[0]}><th scope="row">{w[0]}</th><td>{w[1]}</td><td>{w[2]}</td><td>{w[3]}</td></tr>)}</tbody></table></div>
@@ -143,7 +144,7 @@ export function AboutPage() {
         </section>
         <section className="block"><h2>Does "good and cheap" work?</h2>
           <p>Each company is ranked against its sector on profitability, debt and price. Published studies found that profitable, cheaper companies did better, but over months and years, and the advantage of cheap shares was much smaller after 1991, although the figures jump about too much to be sure it has gone. Evidence: strong for profitability over long periods, mixed for cheapness, weak for a month or less.</p>
-          <p><strong>Our own test did not support it.</strong> A simpler version was tested on the 31 US shares over 12 years, using only accounts already filed on each day. Shares with better scores did slightly worse in the next month: the ranking skill was -0.044, with a strength of -2.3. A likely reason is that these shares were picked today, so the list is full of companies that looked expensive on the way up. The test cannot show whether that is the whole story.</p>
+          <p><strong>Our own test did not support it.</strong> A simpler version was tested on 31 US shares over 12 years, using only accounts already filed on each day. Shares with better scores did slightly worse in the next month: the ranking skill was -0.044, with a strength of -2.3. A likely reason is that these shares were picked today, so the list is full of companies that looked expensive on the way up. The test cannot show whether that is the whole story.</p>
           <p>The factor keeps the weight set in the original brief: nothing at 1 day, 5% at 1 week and 20% at 1 month. Turning it round because of one weak, biased test would be guessing. If the saved forecasts show that it hurts, it should be cut.</p>
           <ul className="plain">
             <li><Ext url="https://link.springer.com/10.1007/s11142-018-9470-2">Asness, Frazzini and Pedersen, Quality minus junk</Ext>: high-quality shares had better risk-adjusted returns in the US and 24 other countries.</li>
@@ -159,7 +160,7 @@ export function AboutPage() {
             <tbody>{READER_TEST.map(w => <tr key={w[0]}><th scope="row">{w[0]}</th>{w.slice(1).map((v, i) => <td key={i}>{v}</td>)}</tr>)}</tbody></table></div>
           <ul className="plain">
             <li>The rules&rsquo; author marked these headlines, so the result probably flatters the rules. Evidence: weak.</li>
-            <li>In a separate test of 57 stories on one home PC, the small AI model used before (qwen2.5:3b) got 36 right. Scoring nothing at all got 48, and a larger model (qwen2.5:7b) got 52. The models took 1.1 and 2.4 seconds a story. The rules take less than a thousandth of a second.</li>
+            <li>On 57 stories marked by someone else, the rules got 51 right, scoring nothing 48, and a local AI model (qwen2.5:7b) 52. The rules caught 4 of the 9 important stories and the AI model 7, so the rules miss some news that matters.</li>
             <li>Reading a headline correctly is not the same as predicting a price. No test here shows that news predicts prices.</li>
           </ul>
           <p>The AI model is still there as an option, off unless it is asked for in the settings file. Several headlines about one event count once.</p>
@@ -181,7 +182,7 @@ export function AboutPage() {
             <li><strong>Skill (IC).</strong> Starts at 0.03 and can never go above 0.05.</li>
             <li><strong>Market drift.</strong> 0.02% a day for every share.</li>
             <li><strong>Suggestion thresholds.</strong> A combined <Term k="score">score</Term> of 0.5 or more is needed for "Buy" or "Lean buy", and -0.5 or less for "Lean sell".</li>
-            <li><strong>Costs.</strong> 0.6% to buy and sell a UK share, including stamp duty, and 0.4% for a US share.</li>
+            <li><strong>Costs.</strong> 0.4% to buy and later sell a share, for the spread and for changing pounds into dollars.</li>
           </ul>
           <p className="quiet">These are the values the model starts with. The settings file can change them. "Show the maths" on each share page has the numbers used in that forecast.</p>
         </section>
@@ -190,6 +191,7 @@ export function AboutPage() {
             <li>It cannot tell whether a story caused a price move, only that they happened at the same time.</li>
             <li>It only updates while the app is open on your computer.</li>
             <li>It uses free data, which can be late, incomplete or wrong.</li>
+            <li>It follows US shares only. No free official source of UK prices was found.</li>
             <li>It has no free source for the date of a company's next results, so it cannot widen the range for them.</li>
             <li>It places no orders and has no link to a real-money account.</li>
           </ul>

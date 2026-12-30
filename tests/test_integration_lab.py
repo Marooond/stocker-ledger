@@ -124,7 +124,7 @@ def test_a_trial_is_saved_beside_the_forecast_and_changes_nothing(app):
     assert shown() == before
     app.clock = datetime(2026, 12, 17, 22, 30, tzinfo=NOW.tzinfo)
     with app.conn:  # the next day's prices arrive
-        for m in ("UK", "US"):
+        for m in ("US",):
             ids = [t for t, s in app.shares.items() if s["market"] == m] + [app.bench[m]["id"]]
             app.conn.executemany("UPDATE quotes SET price_time=?, price=price*1.001 WHERE symbol=?", [(db.to_iso(calendars.session_close_utc(m, "2026-12-17")), t) for t in ids])
     sources_ok(app.conn, app.clock)
@@ -258,12 +258,12 @@ def test_switching_and_going_back_with_one_press_keeps_old_forecasts(app, monkey
 
 def test_a_share_without_a_price_is_left_alone(app, monkeypatch):
     with app.conn:
-        app.conn.execute("DELETE FROM quotes WHERE symbol='SHEL'")
+        app.conn.execute("DELETE FROM quotes WHERE symbol='CVX'")
     bring(app, monkeypatch)
     app.rebuild(app.conn)
-    assert app.pages["SHEL"]["forecasts"] is None and app.pages["SHEL"]["share"]["price_reason"] and status(app) == "active"
+    assert app.pages["CVX"]["forecasts"] is None and app.pages["CVX"]["share"]["price_reason"] and status(app) == "active"
     with pytest.raises(NotAvailable):
-        app.inputs(app.conn, "SHEL", NOW, [])
+        app.inputs(app.conn, "CVX", NOW, [])
 
 
 def test_without_long_history_the_app_uses_its_own_version(app, monkeypatch):

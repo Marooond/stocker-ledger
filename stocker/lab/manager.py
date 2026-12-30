@@ -278,8 +278,8 @@ class Lab:
                               "json_extract(f.payload,'$.ranges.80') rng, x.S, x.p_up, x.low80, x.high80, r.ret, r.index_ret, r.final_price FROM lab_forecasts x "
                               "JOIN forecasts f ON f.id=x.forecast_id JOIN results r ON r.forecast_id=f.id AND r.status='scored' WHERE x.name=? AND x.version=? AND f.made_at>=?",
                               (a.name, a.version, row["shadow_from"])):
-            if r["ticker"] in self.svc.shares:
-                got.setdefault(r["horizon"], []).append(dict(r) | {"day": results.base_day(r, self.svc.shares[r["ticker"]]["market"])})
+            if r["ticker"] in self.svc.known:
+                got.setdefault(r["horizon"], []).append(dict(r) | {"day": results.base_day(r, self.svc.known[r["ticker"]]["market"])})
         out = {}
         for h, rows in got.items():
             day, lags = np.array([r["day"] for r in rows]), H[h] - 1
@@ -299,10 +299,10 @@ class Lab:
         closes: dict[str, dict] = {}
         for r in conn.execute("SELECT f.*, json_extract(f.payload,'$.ranges.80') rng, x.day FROM forecasts f JOIN results r ON r.forecast_id=f.id AND r.status='scored' "
                               "LEFT JOIN lab_exits x ON x.forecast_id=f.id AND x.name=? AND x.version=? WHERE f.official=1 AND f.made_at>=?", (a.name, a.version, row["shadow_from"])):
-            if r["ticker"] not in self.svc.shares or r["horizon"] not in a.timeframes:
+            if r["ticker"] not in self.svc.known or r["horizon"] not in a.timeframes:
                 continue
             c = closes.setdefault(r["ticker"], results._closes(conn, r["ticker"]))
-            start = results.base_day(r, self.svc.shares[r["ticker"]]["market"])
+            start = results.base_day(r, self.svc.known[r["ticker"]]["market"])
             if start not in c or r["target_date"] not in c:
                 continue
             path = [(d, p / c[start]) for d, p in c.items() if start < d <= r["target_date"]]

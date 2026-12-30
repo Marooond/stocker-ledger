@@ -50,19 +50,17 @@ export function AccountsBlock({ d, sector }: { d: ShareDetail; sector: string })
             <td><Dots m={m} me={d.share.ticker} peers={a.peers} /></td></tr>))}</tbody>
       </table>
       <p className="quiet">The blue dot is {name}. This is about the business, not about next week: it has no weight in the 1-day forecast, 5% at 1 week and 20% at 1 month. In our own test on the US shares it did not work. <a href={go({ page: 'about' })}>See the test</a></p>
-      <details className="maths"><summary>See the figures, every company compared, and the check against official filings</summary>
+      <details className="maths"><summary>See the figures, every company compared, and the filing each figure came from</summary>
         <div className="scroll" tabIndex={0} role="region" aria-label="Every company compared"><table className="data"><caption>Every company in the group</caption>
           <thead><tr><th scope="col">Company</th>{a.measures.map(m => <th scope="col" key={m.key}>{m.name}</th>)}</tr></thead>
           <tbody>{a.peers.map(p => <tr key={p.ticker}><th scope="row">{p.ticker === d.share.ticker ? <strong>{p.name}</strong> : <a href={go({ page: 'share', ticker: p.ticker })}>{p.name}</a>}</th>
             {a.measures.map(m => <td key={m.key} className="num">{isNum(p.values[m.key]) ? chance(p.values[m.key]!) : 'Not available'}</td>)}</tr>)}</tbody></table></div>
         <table className="data"><caption>Figures from the latest accounts. Profit and sales cover twelve months.</caption>
-          <thead><tr><th scope="col">Figure</th><th scope="col">Amount</th><th scope="col">Up to</th></tr></thead>
-          <tbody>{a.figures.map(x => <tr key={x.key}><th scope="row">{NAMES[x.key] ?? x.key}</th><td className="num">{big(x.value, x.currency)}</td><td className="num">{day(x.as_of)}</td></tr>)}
-            {isNum(a.market_value) && <tr><th scope="row">Market value now<small>Price multiplied by the number of shares</small></th><td className="num">{big(a.market_value, a.market_value_currency)}</td><td>Now</td></tr>}</tbody></table>
-        <h3>Check against official filings</h3>
-        {a.checks.length ? <ul className="plain">{a.checks.map(c => <li key={c.item}><strong>{c.ok ? 'Matches.' : 'Does not match, so it is not used.'}</strong> {NAMES[c.item]} to {day(c.as_of)}: {big(c.ours, c.currency)} here, {big(c.official, c.currency)} in the <a href={c.url} target="_blank" rel="noopener noreferrer">{c.form} filed on {day(c.filed)}</a>.</li>)}</ul>
-          : <p>Not checked. {a.files_in_us ? 'The US regulator has no matching figure from the last 15 months.' : 'This company does not file its accounts with the US regulator, which is the only free official source the app can read.'}</p>}
-        <p className="quiet">The figures come from Yahoo Finance, which is not an official source{a.fetched_at ? `, and were fetched on ${day(a.fetched_at.slice(0, 10))}` : ''}. Only yearly profit, shareholders' money and total assets can be checked. Companies follow different accounting rules in the UK and the US, so small gaps between them mean little.</p>
+          <thead><tr><th scope="col">Figure</th><th scope="col">Amount</th><th scope="col">Up to</th><th scope="col">Filing</th></tr></thead>
+          <tbody>{a.figures.map(x => <tr key={x.key}><th scope="row">{NAMES[x.key] ?? x.key}</th><td className="num">{big(x.value, x.currency)}</td><td className="num">{day(x.as_of)}</td><td>{x.filing ? <><a href={x.filing.url} target="_blank" rel="noopener noreferrer">{x.filing.form}, {day(x.filing.filed)}</a><small>{x.filing.how}</small></> : 'Not available'}</td></tr>)}
+            {isNum(a.market_value) && <tr><th scope="row">Market value now<small>Price multiplied by the number of shares</small></th><td className="num">{big(a.market_value, a.market_value_currency)}</td><td>Now</td><td>Worked out here</td></tr>}</tbody></table>
+        <p className="quiet">{a.from_filings ? <>Every figure comes from the accounts {name} filed with the US regulator (the SEC){a.fetched_at ? `, read on ${day(a.fetched_at.slice(0, 10))}` : ''}. Companies label their figures in slightly different ways, so small gaps between them mean little.</>
+          : 'These are older figures from Yahoo Finance, which the app no longer uses. The ones from the company\'s own filings have not arrived yet.'}</p>
       </details>
     </>
   );

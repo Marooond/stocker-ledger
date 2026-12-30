@@ -60,14 +60,14 @@ for (const w of [1440, 820, 390]) {
   check(await p.locator('.shares tbody tr').count() === 2 && await p.locator('.story').count() === 1, 'category filters shares and news');
   await p.goto('about:blank'); await p.goto(base + '?demo=1#/share/DEMOC'); await p.waitForTimeout(900);
   await p.locator('section:has(#cost-h) .fields input').nth(0).fill('2000'); await p.locator('section:has(#cost-h) .fields input').nth(2).fill('5');
-  check((await p.locator('.sums').innerText()).includes('£22.00'), 'cost sum: 0.6% of 2000 + 2 x 5 = 22');
+  check((await p.locator('.sums').innerText()).includes('£18.00'), 'cost sum: 0.4% of 2000 + 2 x 5 = 18');
   await p.locator('section:has(#cost-h) .fields input').nth(0).fill('abc'); check(await p.getByText('Enter an amount above 0').isVisible(), 'bad amount explained');
   await p.locator('.chart-box').focus(); await p.keyboard.press('ArrowLeft'); check(/20\d\d/.test(await p.locator('.chart .readout').innerText()), 'chart reads by keyboard');
   await p.locator('.plabel button').first().focus(); check(await p.locator('.tip.open').isVisible(), 'tooltip opens on focus'); await p.keyboard.press('Escape'); check(await p.locator('.tip.open').count() === 0, 'Escape closes tooltip');
   await p.getByRole('tab', { name: 'Day' }).focus(); await p.keyboard.press('ArrowRight'); check(await p.getByRole('tab', { name: 'Week' }).getAttribute('aria-selected') === 'true', 'tabs work by arrow keys');
   await p.goto('about:blank'); await p.goto(base + '?demo=1#/share/DEMOA'); await p.waitForTimeout(900);
   const t = await text(p); check(t.includes('at the same time as') && !/caused by/i.test(t), 'no causal wording'); check(!t.includes('\u2014'), 'no em dashes');
-  check(t.includes('stronger than most of') && t.includes('1st of 6') && t.includes('22.2%'), 'quality block ranks the company'); await p.getByText('See the figures, every company').click(); check((await text(p)).includes('Matches. Total assets') && (await text(p)).includes('$20.0 billion'), 'official check is shown');
+  check(t.includes('stronger than most of') && t.includes('1st of 6') && t.includes('22.2%'), 'quality block ranks the company'); await p.getByText('See the figures, every company').click(); check((await text(p)).includes('10-Q') && await p.locator('a[href="https://example.com/demo/filing"]').count() > 0, 'each figure links to its filing');
   await p.goto('about:blank'); await p.goto(base + '?demo=1#/'); await p.waitForTimeout(700); const heads = await p.locator('.shares .group').count(); await p.getByLabel('Show first').selectOption('move');
   check(heads === 7 && await p.locator('.shares .group').count() === 0 && (await p.locator('.shares .pick').first().innerText()) === 'Dummy Medicines', 'shares can be sorted by today\'s move');
   check(t.includes('Practice tool. Forecasts are often wrong. Not financial advice.'), 'footer');
@@ -123,7 +123,7 @@ for (const w of [1440, 820, 390]) {
   const at = s => `2026-10-29T15:00:${s}Z`; let calls = 0, price = 105;
   const row = (t, unit) => ({ ticker: t, name: `Pretend ${t}`, market: 'US', category: 'x', price, currency: 'USD', unit, change_pct: 1.5, price_time: at('00'), delay_label: 'Live (IEX only)', stale: false, grade: 'B', forecasts: { '1d': null, '1w': null, '1m': null }, suggestion: { label: 'No clear edge', horizon: '1w', reason: 'x' } });
   const p = await page(1440, path => { calls++; return path === '/api/overview' ? { app_name: 'The Stocker Ledger', now: at('00'), categories: [{ key: 'x', label: 'Pretend' }], lead_ticker: 'AAA', offline_gap: null, unseen_alerts: 0, indices: [{ id: 'IX', name: 'Pretend tracker', price: 500, change_pct: 0.1, price_time: at('00'), delay_label: 'Live (IEX only)', stale: false }],
-    live: { prices_at: at('00'), news_at: at('00'), unread: 0, models: true, models_why: null, reader: 'rules', fast_us: true }, shares: [row('AAA', 'dollars'), row('BBB', 'dollars')] }
+    live: { prices_at: at('00'), news_at: at('00'), unread: 0, models: true, models_why: null, reader: 'rules', price_key: true }, shares: [row('AAA', 'dollars'), row('BBB', 'dollars')] }
     : path === '/api/news' ? { stories: [] } : path === '/api/share/AAA' ? { share: row('AAA', 'dollars'), prices: days, forecasts: [], stories: [], moves: null, sentence: { '1w': 'A pretend sentence.' }, plan: null, cases: null } : undefined; });
   await p.goto(base + '#/'); await p.waitForTimeout(900); const before = calls, cell = () => p.locator('.shares tbody tr', { hasText: 'Pretend AAA' }).first().innerText();
   const send = o => p.ws.send(JSON.stringify(o)), t0 = Date.now();

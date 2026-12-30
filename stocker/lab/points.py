@@ -31,7 +31,7 @@ class Panel:
     def __init__(self, conn, shares: dict):
         conn.executescript(ranges.SCHEMA)
         self.shares, self.data = {s["id"]: s for s in shares["shares"]}, {}
-        for sym in (*self.shares, ranges.VIX):
+        for sym in (*self.shares, ranges.MARKET):
             rows = conn.execute("SELECT date, open, high, low, close FROM bars WHERE symbol=? ORDER BY date", (sym,)).fetchall()
             if len(rows) >= 300:
                 cols = {k: [r[k] for r in rows] for k in ("date", *COLUMNS)}
@@ -67,9 +67,9 @@ def snapshot(a: Algorithm, panel: Panel, until: dict[str, np.datetime64], extra:
         dates = got.pop("date")
         shares[t] = {"market": s["market"], "sector": s["category"], **({"dates": dates} if "dates" in a.inputs else {}), **got, **(extra or {}).get(t, {})}
     out = {"as_of": str(max(until.values())), "horizon_days": dict(H), "shares": shares, **(more or {})}
-    if "vix" in a.inputs:  # New York closes after London, so everyone gets the VIX of an earlier day
-        got = panel.history(ranges.VIX, min(until.values()) - np.timedelta64(1, "D"), a.history_days, ("close",))
-        out["vix"] = got["close"] if got else []
+    if "market_volatility" in a.inputs:  # New York closes after London, so everyone gets the US market of an earlier day
+        got = panel.history(ranges.MARKET, min(until.values()) - np.timedelta64(1, "D"), a.history_days, ("close",))
+        out["market_volatility"] = got["close"] if got else []
     return out
 
 
