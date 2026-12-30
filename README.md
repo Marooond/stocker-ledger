@@ -1,6 +1,6 @@
 # The Stocker Ledger
 
-A private practice app that shows sourced news beside 51 UK and US shares, explains past price moves, and gives fully worked
+A private practice app that shows sourced news beside 50 US shares, explains past price moves, and gives fully worked
 1-day, 1-week and 1-month forecasts. A pretend £10,000 portfolio follows the suggestions, and a track record checks every
 forecast against what happened. Ten forecasting methods can be compared side by side, and the Algorithm Lab
 lets you add, test and switch to algorithms of your own. It uses pretend money only.
@@ -22,23 +22,28 @@ http://127.0.0.1:8765/?demo=1.
 
 | What | How old it is when you see it |
 |---|---|
-| US prices with a free Alpaca key | About 3 seconds. One exchange only (IEX) |
-| US prices without it | About a minute, from Yahoo |
-| UK prices | 15 to 20 minutes. The London exchange charges for anything faster |
+| Share prices | About 3 seconds, from one exchange (IEX). Needs a free Alpaca key |
+| Daily closing prices | About 20 minutes after New York closes, from every US exchange |
+| Interest and exchange rates | Once each working day |
 | US company filings, central banks, UK statistics | About a minute after the feed shows them |
 | World press through GDELT | Usually 1 to 4 hours after publication. That is GDELT's delay, and the app cannot shorten it |
-| US company news with a free Alpaca key | Asked for every 15 seconds |
+| Company news from Alpaca | Asked for every 15 seconds |
 
 A new price is on the page within a quarter of a second of reaching the app. A new story is scored and in the forecasts about two seconds
 after it arrives. Every source has its own worker, so a slow one holds nothing up.
 
-**To add the Alpaca key:** make a free [paper only account](https://docs.alpaca.markets/us/docs/paper-trading), which needs an email address and
+**The Alpaca key is needed for prices.** Without it the app shows news and the last prices it stored, marks them as out of date, and saves no forecasts.
+To add it, make a free [paper only account](https://docs.alpaca.markets/us/docs/paper-trading), which needs an email address and
 no money. Create a key there, open the file `.env` in the app's folder, paste the two parts after `ALPACA_KEY_ID=` and
 `ALPACA_SECRET_KEY=`, save, and restart the app. Never paste them into a chat. The app only reads prices and news with them.
 
-**Yahoo.** Its [terms](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html) do not allow data to be collected automatically without
-permission. The app still uses it for UK prices, past prices and company accounts, because no free official source was found for them.
-Switch it off with `"enabled": false` in `config/sources.json`, but then the app has no UK prices or past prices.
+**Where figures come from.** Share prices: Alpaca. Company accounts: each company's own filings with the SEC. Interest rates: the US Treasury.
+Exchange rates: the European Central Bank (Source: ECB statistics). Oil, copper and gold: funds traded in the US that follow them (BNO, CPER and GLD).
+
+**Yahoo and UK shares.** Both were dropped on 30 December 2026. Yahoo's [terms](https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html) do not allow
+data to be collected automatically without permission, and no free official source of UK prices was found. Nineteen US companies took the
+places of the 20 UK ones, because a share needs at least five others in its sector to be compared with. Saved UK forecasts stay in the log. One whose
+timeframe had not ended is marked as having no closing price, and does not count in the track record.
 
 **The news reader.** Written rules read each headline. An AI model is optional: install [Ollama](https://ollama.com/download), run
 `ollama pull qwen2.5:7b`, and set `STOCKER_NEWS_READER=ai` and `STOCKER_MODEL=qwen2.5:7b` in `.env`. It takes seconds a story.
@@ -72,7 +77,7 @@ other programs. It could still have a fault nobody has found, so read the code f
 | `stocker/methods.py`, `quant/methods.py` | The ten forecasting methods, saved and scored beside each other |
 | `research/volatility_study.py`, `methods_study.py` | The tests that chose the price-range model, and their results |
 | `research/direction_study.py` | The test of ten ways to guess up or down, and its results |
-| `stocker/accounts.py`, `quant/quality.py` | Company accounts, the check against official US filings, and the quality and value score |
+| `stocker/filings.py`, `accounts.py`, `quant/quality.py` | Company accounts read from SEC filings, and the quality and value score |
 | `research/quality_study.py` | The test of "good and cheap" companies, and its results |
 | `stocker/shortlist.py` | Which stories count first, and when a news factor is ready to use |
 | `stocker/portfolio.py`, `quant/sizing.py` | Pretend orders, limits, costs and automatic exits |
@@ -108,9 +113,8 @@ smaller numbers to use less.
 - Dividends are left out of the pretend portfolio and of the market line it is compared with.
 
 - The weights, half-lives, thresholds and skill setting are judgements. Nobody has shown that they predict share prices.
-- Yahoo prices are unofficial and for personal use only. They can stop without notice.
-- Company accounts come from Yahoo, which is not an official source. Yearly profit, equity and total assets are checked against US filings
-  where the company makes them. Rolls-Royce, BAE Systems, Tesco, Glencore, Antofagasta, SSE and Centrica do not, so theirs are unchecked.
+- Current prices come from one exchange (IEX), which handles a small part of US trading. They can differ slightly from the full market.
+- Companies label figures in their filings differently. The app tries a short list of labels and shows which one it used. What it cannot find stays missing.
 - "Good and cheap" companies did slightly worse, not better, in our own test. See the About page.
 - Next results dates are not available from the free sources.
 - The Lab's past tests cover only companies that still trade today, and have no past news. An AI that writes an algorithm may also remember

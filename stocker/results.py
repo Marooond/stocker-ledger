@@ -26,7 +26,7 @@ def base_day(row, market: str) -> str:
     return db.from_iso(row["base_price_time"]).astimezone(calendars.ZONES[market]).date().isoformat()
 
 
-def settle_due(conn, shares: dict, bench: dict, now: datetime) -> int:
+def settle_due(conn, shares: dict, bench: dict, now: datetime, followed: set[str] | None = None) -> int:
     """Record the result of every official forecast whose timeframe has ended. A result is written once and never changed."""
     rows = conn.execute("SELECT f.* FROM forecasts f LEFT JOIN results r ON r.forecast_id = f.id WHERE f.official=1 AND r.forecast_id IS NULL "
                         "AND f.target_date <= ? ORDER BY f.id", (now.date().isoformat(),)).fetchall()
@@ -47,7 +47,11 @@ def settle_due(conn, shares: dict, bench: dict, now: datetime) -> int:
                 continue
             own, start = closes(f["ticker"]), base_day(f, market)
             if target not in own or start not in own:
-                if calendars.add_sessions(market, target, GIVE_UP) < now.date():
+                if followed is not None and f["ticker"] not in followed:
+                    conn.execute("INSERT INTO results(forecast_id,status,reason,scored_at) VALUES(?,'no_price',?,?)",
+                                 (f["id"], "The app stopped following this share before the timeframe ended, so there is no closing price", db.to_iso(now)))
+                    done += 1
+                elif calendars.add_sessions(market, target, GIVE_UP) < now.date():
                     conn.execute("INSERT INTO results(forecast_id,status,reason,scored_at) VALUES(?,'no_price',?,?)",
                                  (f["id"], "The free data has no closing price for this day", db.to_iso(now)))
                     done += 1

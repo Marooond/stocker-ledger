@@ -36,7 +36,7 @@ def close_day(svc, day, prices=None):
     rows = svc.conn.execute("SELECT q.symbol, q.price, q.currency, q.unit FROM quotes q").fetchall()
     for r in rows:
         p = (prices or {}).get(r["symbol"], r["price"])
-        svc.conn.execute("INSERT OR IGNORE INTO prices_daily VALUES(?,?,?,?,?,?,?,?,?)", (r["symbol"], day, p, p, 1, r["currency"], r["unit"], "yahoo", db.to_iso(svc.clock)))
+        svc.conn.execute("INSERT OR IGNORE INTO prices_daily VALUES(?,?,?,?,?,?,?,?,?)", (r["symbol"], day, p, p, 1, r["currency"], r["unit"], "alpaca", db.to_iso(svc.clock)))
     svc.conn.commit()
 
 
@@ -79,16 +79,16 @@ def test_an_order_is_filled_at_the_next_price_not_the_one_that_prompted_it(ready
     assert ready.portfolio_page(ready.conn)["equity"] == pytest.approx(10000 - 0.4)
 
 
-def test_uk_shares_are_in_pence_and_pay_stamp_duty_only_on_buying(ready):
-    p = buy(ready, "BP", amount=300)
-    assert p["cost"] == pytest.approx(300 * 0.0055) and p["shares"] == pytest.approx((300 - 1.65) / (p["price"] / 100))
+def test_costs_are_paid_on_buying_and_on_selling(ready):
+    p = buy(ready, "CVX", amount=300)
+    assert p["cost"] == pytest.approx(300 * 0.002) and p["shares"] == pytest.approx((300 - 0.6) / (p["price"] / 1.25))
     everything_fresh(ready, ready.clock)
-    ready.order(ready.conn, "sell", "BP")
+    ready.order(ready.conn, "sell", "CVX")
     ready.clock += timedelta(minutes=5)
     everything_fresh(ready, ready.clock - timedelta(minutes=1))
     ready.rebuild(ready.conn)
     page = ready.portfolio_page(ready.conn)
-    assert page["holdings"] == [] and page["closed"][0]["gain"] == pytest.approx(-1.65 - 298.35 * 0.0005)
+    assert page["holdings"] == [] and page["closed"][0]["gain"] == pytest.approx(-0.6 - 299.4 * 0.002)
     assert page["cash"] == page["equity"] == pytest.approx(10000 + page["closed"][0]["gain"])
 
 
@@ -214,7 +214,7 @@ def test_finished_orders_and_results_cannot_be_changed(ready):
 
 def test_the_app_buys_only_on_a_buy_label_and_only_if_switched_on(ready, monkeypatch):
     real = ready._plan
-    monkeypatch.setattr(ready, "_plan", lambda share, f, *a: real(share, f, *a) | ({"label": "Buy", "buy": None} if share["id"] == "AZN" and f["horizon"] == "1m" else {}))
+    monkeypatch.setattr(ready, "_plan", lambda share, f, *a: real(share, f, *a) | ({"label": "Buy", "buy": None} if share["id"] == "PFE" and f["horizon"] == "1m" else {}))
     ready.save_settings(ready.conn, {"auto_buy": False})
     ready.rebuild(ready.conn)
     assert portfolio.pending(ready.conn) == {}
@@ -222,7 +222,7 @@ def test_the_app_buys_only_on_a_buy_label_and_only_if_switched_on(ready, monkeyp
     ready.rebuild(ready.conn)
     ready.rebuild(ready.conn)
     got = portfolio.pending(ready.conn)
-    assert set(got) == {"AZN"} and got["AZN"]["placed_by"] == "app" and got["AZN"]["horizon"] == "1m"
+    assert set(got) == {"PFE"} and got["PFE"]["placed_by"] == "app" and got["PFE"]["horizon"] == "1m"
 
 
 # ---------- results ----------
@@ -239,9 +239,9 @@ def run_days(svc, n=8, start="2026-12-16"):
         close_day(svc, day.isoformat())
         sources_ok(svc.conn, svc.clock)
         svc.rebuild(svc.conn)
-        day = calendars.add_sessions("UK", day, 1)
+        day = calendars.add_sessions("US", day, 1)
         while not calendars.is_session("US", day):
-            day = calendars.add_sessions("UK", day, 1)
+            day = calendars.add_sessions("US", day, 1)
 
 
 def test_results_are_filled_in_once_and_scores_come_from_the_log_alone(svc):  # noqa: F811
@@ -277,14 +277,14 @@ def test_no_result_before_the_close_and_a_missing_price_is_reported(svc):  # noq
     svc.rebuild(svc.conn)
     target = "2026-12-17"
     close_day(svc, target)
-    before = calendars.session_close_utc("UK", target) + timedelta(minutes=30)
+    before = calendars.session_close_utc("US", target) + timedelta(minutes=30)
     assert results.settle_due(svc.conn, svc.shares, svc.bench, before) == 0
-    svc.conn.execute("DELETE FROM prices_daily WHERE symbol='BP' AND date=?", (target,))
+    svc.conn.execute("DELETE FROM prices_daily WHERE symbol='CVX' AND date=?", (target,))
     results.settle_due(svc.conn, svc.shares, svc.bench, before + timedelta(hours=10))
     got = {r["ticker"]: r["status"] for r in results.log_rows(svc.conn, svc.shares) if r["horizon"] == "1d"}
-    assert got.pop("BP") == "waiting" and set(got.values()) == {"scored"}
+    assert got.pop("CVX") == "waiting" and set(got.values()) == {"scored"}
     results.settle_due(svc.conn, svc.shares, svc.bench, before + timedelta(days=30))
-    bp = next(r for r in results.log_rows(svc.conn, svc.shares) if r["ticker"] == "BP" and r["horizon"] == "1d")
+    bp = next(r for r in results.log_rows(svc.conn, svc.shares) if r["ticker"] == "CVX" and r["horizon"] == "1d")
     assert bp["status"] == "no_price" and svc.record_page(svc.conn)["horizons"]["1d"]["no_price"] == 1
 
 
@@ -355,8 +355,41 @@ def test_the_portfolio_chart_values_each_day_and_the_tracker(ready):
     p = buy(ready, amount=400)
     close_day(ready, "2026-12-17")
     ready.clock = datetime(2026, 12, 18, 22, 30, tzinfo=UTC)
-    spy, ftse = now_price(ready, "SPY"), now_price(ready, "UKX")
-    close_day(ready, "2026-12-18", {"NVDA": p["price"] * 1.1, "SPY": spy * 1.02, "UKX": ftse})
+    spy = now_price(ready, "SPY")
+    close_day(ready, "2026-12-18", {"NVDA": p["price"] * 1.1, "SPY": spy * 1.02})
     first, second = ready.portfolio_page(ready.conn)["history"]
     assert first["portfolio"] == pytest.approx(10000 - p["cost"]) and second["portfolio"] == pytest.approx(10000 - 400 + (400 - p["cost"]) * 1.1)
-    assert first["tracker"] == pytest.approx(5000 * 0.9945 + 5000 * 0.998) and second["tracker"] == pytest.approx(5000 * 0.9945 + 5000 * 0.998 * 1.02)
+    assert first["tracker"] == pytest.approx(10000 * 0.998) and second["tracker"] == pytest.approx(10000 * 0.998 * 1.02)
+
+
+def test_a_share_no_longer_followed_keeps_its_record_and_gets_nothing_new(ready):
+    """What happened to the UK shares on 30 December 2026."""
+    conn, old = ready.conn, "AZN"
+    ready.clock = NOW
+    everything_fresh(ready, calendars.session_close_utc("US", "2026-12-16"))
+    ready.rebuild(conn)
+    # Forecasts, a holding and a waiting order made while it was followed.
+    for h, target in (("1d", "2026-12-17"), ("1w", "2026-12-23")):
+        p = conn.execute("SELECT * FROM forecasts WHERE ticker='NVDA' AND horizon=?", (h,)).fetchone()
+        conn.execute("INSERT INTO forecasts(ticker,horizon,made_at,official,base_price,base_price_time,target_date,model_version,payload) VALUES(?,?,?,1,100,'2026-12-16T16:30:00Z',?,?,?)",
+                     (old, h, p["made_at"], target, p["model_version"], json.dumps(json.loads(p["payload"]) | {"unit": "pence"})))
+    for d, c in (("2026-12-16", 100), ("2026-12-17", 102)):
+        conn.execute("INSERT INTO prices_daily VALUES(?,?,?,?,1,'GBP','pence','yahoo','2026-12-17T20:00:00Z')", (old, d, c, c))
+    conn.execute("INSERT INTO quotes VALUES(?,102,100,'GBP','pence','2026-12-17T16:30:00Z','2026-12-17T20:00:00Z','yahoo','End of day')", (old,))
+    order = "INSERT INTO orders(created_at,ticker,side,horizon,placed_by,reason,amount,limit_price,valid_until,lower,upper,exit_by,snapshot) VALUES('2026-12-16T12:00:00Z',?,'buy','1w','you','x',200,200,?,90,110,'2026-12-23','{}')"
+    conn.execute(order, (old, "2026-12-17"))
+    conn.execute("UPDATE orders SET status='filled', filled_at='2026-12-16T12:05:00Z', price=100, unit='pence', shares=200, cost=1, cash=-201, base_day='2026-12-16' WHERE ticker=?", (old,))
+    conn.execute(order, ("GSK", "2026-12-29"))
+    conn.commit()
+    close_day(ready, "2026-12-17")
+    ready.clock = datetime(2026, 12, 24, 22, 30, tzinfo=UTC)
+    ready.rebuild(conn)
+    got = {r["horizon"]: (r["status"], r["reason"]) for r in results.log_rows(conn, ready.known) if r["ticker"] == old}
+    assert got["1d"][0] == "scored" and got["1w"][0] == "no_price" and "stopped following" in got["1w"][1]
+    page = ready.portfolio_page(conn)
+    h = next(x for x in page["holdings"] if x["ticker"] == old)
+    assert h["name"] == "AstraZeneca" and h["value"] == pytest.approx(204) and h["stale"] and h["followed"] is False and not h["selling"]
+    assert page["orders"] == [] and page["cancelled"][0]["ticker"] == "GSK" and "no longer follows" in page["cancelled"][0]["note"]
+    with pytest.raises(Refused, match="no longer follows"):
+        ready.order(conn, "sell", old)
+    assert old not in ready.pages and old in results.to_csv(results.log_rows(conn, ready.known))

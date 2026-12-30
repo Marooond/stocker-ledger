@@ -11,7 +11,12 @@ from stocker.adapters import edgar, gdelt, gdelt_search
 from stocker.adapters.base import PACER, forget
 from stocker.adapters.text import clean_text, credibility, headline_tokens, match_categories, match_tickers, safe_url, same_event
 
-S = SHARES["shares"]
+# Names that are hard to match. They were followed until 30 December 2026, and the matching rules must still cope with names like them.
+HARD = [{"id": i, "category": c, "aliases": a} for i, c, a in (
+    ("BP", "energy", ["BP"]), ("SHEL", "energy", ["Shell plc", "Shell"]), ("HSBA", "banks", ["HSBC"]), ("BARC", "banks", ["Barclays"]), ("LLOY", "banks", ["Lloyds Bank", "Lloyds"]),
+    ("BA", "defence", ["BAE Systems"]), ("RR", "defence", ["Rolls-Royce"]), ("TSCO", "consumer", ["Tesco"]), ("NG", "utilities", ["National Grid"]), ("SSE", "utilities", ["SSE"]),
+    ("ANTO", "materials", ["Antofagasta plc"]))]
+S = SHARES["shares"] + HARD
 
 
 @pytest.fixture
@@ -89,7 +94,7 @@ def same(a, b):
 def test_grouping_of_headlines():
     assert same("Nvidia beats forecasts as data centre sales double - Reuters", "Nvidia beats forecasts as data centre sales double")
     assert same("AstraZeneca wins US approval for breast cancer drug", "AstraZeneca wins approval in US for breast cancer drug | Sky News")
-    assert not same("BP raises full year profit forecast after strong oil trading", "BP cuts full year profit forecast after strong oil trading")
+    assert not same("Chevron raises full year profit forecast after strong oil trading", "Chevron cuts full year profit forecast after strong oil trading")
     assert not same("Pfizer to cut 500 jobs at its Kent research site", "Pfizer to cut 900 jobs at its Kent research site")
     assert not same("Shell denies it is in talks to buy rival BP", "Shell is in talks to buy rival BP")
     assert not same("Shell shares fall", "Shell shares rise")
@@ -99,7 +104,7 @@ def test_grouping_of_headlines():
 
 def test_permissions_default_to_no(tmp_path, monkeypatch):
     assert permissions.allowed("edgar", "send_to_ai", "www.sec.gov") and permissions.allowed("edgar", "may_send_to_ai", "www.sec.gov")
-    for source in ("bbc", "guardian", "alpaca", "yahoo", "x", "rns", "fed", "nobody", None):
+    for source in ("bbc", "guardian", "alpaca", "treasury", "x", "rns", "fed", "nobody", None):
         assert not permissions.allowed(source, "send_to_ai", "reuters.com")
     assert not permissions.allowed("edgar", "sell") and not permissions.allowed("edgar", None)
     write_sources(tmp_path, monkeypatch, lambda d: d["sources"]["edgar"]["permissions"].update(may_send_to_ai="yes", may_store=1))
@@ -196,23 +201,23 @@ def test_file_stories_are_filtered_tagged_and_dated(conn):
         page("Singer announces a new world tour today", "https://www.reuters.com/b"),
         page("US widens sanctions on oil tankers", "https://someblog.net/c"),
         page("US widens sanctions on more oil tankers", "https://localpaper.net/c", author="Matthew Brown;Associated Press"),
-        page("BP cuts jobs in the North Sea region", "https://www.bbc.co.uk/news/1"),
+        page("Pfizer cuts jobs in the North East region", "https://www.bbc.co.uk/news/1"),
         page("Pfizer vaccine trial begins in Leeds", "https://localpaper.net/p", author="Jane Doe, BBC News"),
-        page("HSBC to open ten new branches in Wales", "https://mirror.example.org/h", domain="theguardian.com"),
-        page("Shell to sell its solar business", "https://www.standard.co.uk/2026/04/02/shell-solar"),
+        page("JPMorgan to open ten new branches in Wales", "https://mirror.example.org/h", domain="theguardian.com"),
+        page("Exxon to sell its solar business", "https://www.standard.co.uk/2026/04/02/exxon-solar"),
         page("Nvidia dated in the future by its site", "https://www.reuters.com/f", published="20270101000000"),
         page("Nvidia link is unsafe here", "javascript:alert(1)//x"), "too\tshort")
     out = refresh.refresh_news(conn, client(lambda r: httpx.Response(200, content=body)), files_cfg())
     got = {s["title"]: s for s in stories(conn)}
     assert out["ok"] and out["errors"] == []
-    assert set(got) == {"Nvidia's sales rise 5%, beating forecasts", "US widens sanctions on more oil tankers", "BP cuts jobs in the North Sea region",
-                        "Pfizer vaccine trial begins in Leeds", "HSBC to open ten new branches in Wales", "Nvidia dated in the future by its site"}
+    assert set(got) == {"Nvidia's sales rise 5%, beating forecasts", "US widens sanctions on more oil tankers", "Pfizer cuts jobs in the North East region",
+                        "Pfizer vaccine trial begins in Leeds", "JPMorgan to open ten new branches in Wales", "Nvidia dated in the future by its site"}
     n = got["Nvidia's sales rise 5%, beating forecasts"]
     assert n["published_at"] == "2026-12-21T18:00:00Z" and n["seen_at"] == "2026-12-21T22:00:00Z" and n["url"] == "https://www.reuters.com/a"
     assert got["Nvidia dated in the future by its site"]["published_at"] == "2026-12-21T21:45:00Z"
     assert got["US widens sanctions on more oil tankers"]["credibility"] == 0.6 and n["credibility"] == 0.9
     assert {t for t, s in got.items() if not s["may_send_to_ai"]} == {
-        "BP cuts jobs in the North Sea region", "Pfizer vaccine trial begins in Leeds", "HSBC to open ten new branches in Wales"}
+        "Pfizer cuts jobs in the North East region", "Pfizer vaccine trial begins in Leeds", "JPMorgan to open ten new branches in Wales"}
     assert conn.execute("SELECT DISTINCT tone FROM story_tone").fetchall()[0][0] == -2.5
 
 
@@ -283,7 +288,7 @@ def test_search_queries_fit_and_name_every_share():
     qs = gdelt_search.queries(ctx)
     assert max(map(len, qs)) <= gdelt_search.MAX_QUERY and len(qs) <= 8
     assert '"BP"' not in " ".join(qs)  # GDELT refuses two-letter words
-    for s in S:
+    for s in SHARES["shares"]:
         assert any(f'"{t}"'.replace("-", " ") in q for q in qs for t in SOURCES["sources"]["gdelt_search"]["search_terms"].get(s["id"], s["aliases"]))
 
 
@@ -291,12 +296,12 @@ def test_search_stories_are_filtered_tagged_and_paced(conn):
     reply = {"articles": [art("Nvidia ' s sales rise 5 % , beating forecasts", "https://www.reuters.com/a?utm_source=x"),
                           art("Singer announces a new world tour today", "https://www.reuters.com/b"),
                           art("US widens sanctions on oil tankers", "https://www.reuters.com/c"), art("US widens sanctions on oil tankers again", "https://someblog.net/c"),
-                          art("BP cuts jobs in the North Sea region", "https://www.bbc.co.uk/news/1", domain="bbc.co.uk"), art("Nvidia link is unsafe here", "javascript:alert(1)")]}
+                          art("Pfizer cuts jobs in the North East region", "https://www.bbc.co.uk/news/1", domain="bbc.co.uk"), art("Nvidia link is unsafe here", "javascript:alert(1)")]}
     cfg = make_cfg(only=["gdelt_search"])
     out = refresh.refresh_news(conn, client(lambda r: reply), cfg)
     got = {s["title"]: s for s in stories(conn)}
-    assert out["ok"] and set(got) == {"Nvidia's sales rise 5%, beating forecasts", "US widens sanctions on oil tankers", "BP cuts jobs in the North Sea region"}
-    assert got["BP cuts jobs in the North Sea region"]["may_send_to_ai"] == 0 and got["US widens sanctions on oil tankers"]["may_send_to_ai"] == 1
+    assert out["ok"] and set(got) == {"Nvidia's sales rise 5%, beating forecasts", "US widens sanctions on oil tankers", "Pfizer cuts jobs in the North East region"}
+    assert got["Pfizer cuts jobs in the North East region"]["may_send_to_ai"] == 0 and got["US widens sanctions on oil tankers"]["may_send_to_ai"] == 1
     assert len(cfg["t"]["slept"]) >= 4 and min(cfg["t"]["slept"]) >= 5
 
 
@@ -376,7 +381,7 @@ def test_every_source_can_be_off_and_the_round_carries_on(conn):
     c = client(lambda r: httpx.Response(500))
     out = refresh.refresh_news(conn, c, make_cfg(only=[]))
     assert out["ok"] and c.calls == []
-    keys = set(SOURCES["sources"]) - {"yahoo"}
+    keys = set(SOURCES["sources"]) - {"treasury", "ecb"}
     assert {r["source"] for r in conn.execute("SELECT source FROM source_status WHERE enabled=0 AND last_error LIKE 'Switched off%'")} == keys
 
 
@@ -509,8 +514,8 @@ def test_duplicates_are_grouped_and_seen_time_is_never_moved(conn):
 
 
 def test_contradictory_headlines_stay_separate(conn):
-    reply = {"articles": [art("BP raises full year profit forecast after strong oil trading", "https://www.reuters.com/1"),
-                          art("BP cuts full year profit forecast after strong oil trading", "https://www.ft.com/2")]}
+    reply = {"articles": [art("Chevron raises full year profit forecast after strong oil trading", "https://www.reuters.com/1"),
+                          art("Chevron cuts full year profit forecast after strong oil trading", "https://www.ft.com/2")]}
     refresh.refresh_news(conn, client(lambda r: reply), make_cfg(only=["gdelt_search"]))
     assert len({s["cluster_id"] for s in stories(conn)}) == 2
 
@@ -548,7 +553,7 @@ def test_env_file(tmp_path, monkeypatch):
     ("Meta-analysis finds statins work", set()), ("Meta fined by the EU", {"META"}), ("RTX 5090 prices rise", set()), ("RTX wins Patriot order", {"RTX"}),
     ("Rolls-Royce Cullinan owner sues", set()), ("Rolls-Royce lifts profit forecast", {"RR"}), ("Nigeria's National Grid collapses again", set()), ("National Grid raises dividend", {"NG"}),
     ("SSE Composite falls 1%", set()), ("SSE agrees stake sale", {"SSE"}), ("Barclays Center concert tonight", set()), ("Barclays cuts Tesco price target", {"TSCO"}),
-    ("Merck KGaA buys rival", set()), ("Lloyd's of London losses grow", set()), ("Lloyds shares rise", {"LLOY"}), ("Tesco opening times for Christmas", set()),
+    ("Merck KGaA buys rival", set()), ("Lloyd's of London losses grow", set()), ("Lloyds shares rise", {"LLOY"}), ("Costco opening times for Christmas", set()), ("Two arrested after theft at Home Depot", set()), ("Home Depot cuts its profit forecast", {"HD"}),
     ("Police: man shot at Walmart", set()), ("Walmart shares crash after warning", {"WMT"}), ("Goldman Sachs raises Nvidia price target", {"NVDA"}), ("Antofagasta region hit by quake", set()),
     ("INVESTOR ALERT: Pomerantz Law Firm Reminds Investors with Losses in Intel", set()), ("Levi & Korsinsky Notifies Intel Corporation Shareholders of", set()),
     ("For Sale (30 Pieces) New Apple iPhone 18 Pro", set()), ("Best Amazon deal: Meta Ray-Ban down 25%", set()), ("Judge approves class action against Amazon", {"AMZN"}),

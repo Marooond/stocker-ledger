@@ -79,7 +79,7 @@ for (const w of [1440, 820, 390]) {
 { // the share page
   const p = await page(1440), open = opener(p);
   await open('share/DEMOC'); await p.getByText('What a trade would cost').click(); const box = p.locator('details.costs .fields input');
-  await box.nth(0).fill('2000'); await box.nth(1).fill('0.6'); await box.nth(2).fill('5'); check((await p.locator('.sums').innerText()).includes('£22.00'), 'cost sum: 0.6% of 2000 + 2 x 5 = 22');
+  await box.nth(0).fill('2000'); await box.nth(2).fill('5'); check((await p.locator('.sums').innerText()).includes('£18.00'), 'cost sum: 0.4% of 2000 + 2 x 5 = 18');
   await box.nth(0).fill('abc'); check(await p.getByText('Enter an amount above 0').isVisible(), 'bad amount explained');
   await p.locator('.chart-box').focus(); await p.keyboard.press('ArrowLeft'); check(/20\d\d/.test(await p.locator('.chart .readout').innerText()), 'chart reads by keyboard');
   await p.locator('.answer .fl button').first().focus(); check(await p.locator('.tip.open').isVisible(), 'tooltip opens on focus'); await p.keyboard.press('Escape'); check(await p.locator('.tip.open').count() === 0, 'Escape closes tooltip');
@@ -88,7 +88,7 @@ for (const w of [1440, 820, 390]) {
   let seen = ''; for (const tab of ['', '/news', '/why', '/past']) { await open('share/DEMOA' + tab); seen += await text(p); }
   check(seen.includes('at the same time as') && !/caused by/i.test(seen) && clean(seen), 'no causal wording, no em dashes, no broken numbers'); check(!/\bLean (buy|sell)\b/.test(seen), 'the share page uses the plain signal words');
   await open('share/DEMOA/why'); const t = await text(p);
-  check(t.includes('stronger than most of') && t.includes('1st of 6') && t.includes('22.2%'), 'quality block ranks the company'); await p.getByText('See the figures, every company').click(); check((await text(p)).includes('Matches. Total assets') && (await text(p)).includes('$20.0 billion'), 'official check is shown');
+  check(t.includes('stronger than most of') && t.includes('1st of 6') && t.includes('22.2%'), 'quality block ranks the company'); await p.getByText('See the figures, every company').click(); check((await text(p)).includes('10-Q') && await p.locator('a[href="https://example.com/demo/filing"]').count() > 0, 'each figure links to its filing');
 }
 { // forecasting methods and past forecasts
   const p = await page(1440), open = opener(p), ans = () => p.locator('.answer .ans').first().innerText(), sig = () => p.locator('.ticket h2').innerText();
@@ -148,9 +148,9 @@ for (const w of [1440, 820, 390]) {
   const at = s => `2026-10-29T15:00:${s}Z`; let calls = 0, price = 105;
   const row = (t, unit) => ({ ticker: t, name: `Pretend ${t}`, market: 'US', category: 'x', price, currency: 'USD', unit, change_pct: 1.5, price_time: at('00'), delay_label: 'Live (IEX only)', stale: false, grade: 'B', forecasts: { '1d': null, '1w': null, '1m': null }, suggestion: { label: 'No clear edge', horizon: '1w', reason: 'x' } });
   const p = await page(1440, path => { calls++; return path === '/api/overview' ? { app_name: 'The Stocker Ledger', now: at('00'), categories: [{ key: 'x', label: 'Pretend' }], lead_ticker: 'AAA', offline_gap: null, unseen_alerts: 0, indices: [{ id: 'IX', name: 'Pretend tracker', price: 500, change_pct: 0.1, price_time: at('00'), delay_label: 'Live (IEX only)', stale: false }],
-    live: { prices_at: at('00'), news_at: at('00'), unread: 0, models: true, models_why: null, reader: 'rules', fast_us: true }, shares: [row('AAA', 'dollars'), row('BBB', 'dollars')] }
+    live: { prices_at: at('00'), news_at: at('00'), unread: 0, models: true, models_why: null, reader: 'rules', price_key: false }, shares: [row('AAA', 'dollars'), row('BBB', 'dollars')] }
     : path === '/api/news' ? { stories: [] } : path === '/api/share/AAA' ? { share: row('AAA', 'dollars'), prices: days, forecasts: [], stories: [], moves: null, sentence: { '1w': 'A pretend sentence.' }, plan: null, cases: null } : undefined; });
-  await p.goto(base + '#/'); await p.waitForTimeout(900); const before = calls, cell = () => p.locator('main').innerText();
+  await p.goto(base + '#/'); await p.waitForTimeout(900); check((await text(p)).includes('No new prices are arriving'), 'a missing price key is explained'); const before = calls, cell = () => p.locator('main').innerText();
   const send = o => p.ws.send(JSON.stringify(o)), t0 = Date.now();
   send({ type: 'prices', quotes: { AAA: { price: 107.25, change_pct: 3.67, price_time: at('03') }, IX: { price: 501.5, change_pct: 0.4, price_time: at('03') } } });
   await p.waitForFunction(() => document.body.innerText.includes('107.25')); const took = Date.now() - t0;

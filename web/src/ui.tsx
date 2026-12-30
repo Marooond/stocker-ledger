@@ -31,7 +31,7 @@ const TERMS: Record<string, string> = {
   own: 'What is left after taking out the market part.',
   z: 'How unusual a move was for this share. Above 2 or below -2 is unusual.',
   edge: 'The gain the model expects from its signals, before costs. It leaves out the usual market drift.',
-  roundtrip: 'The cost of buying and later selling, as a share of the amount. For UK shares it includes 0.5% stamp duty.',
+  roundtrip: 'The cost of buying and later selling, as a share of the amount. For US shares it covers the spread and changing pounds into dollars.',
   drift: 'A small daily rise the model assumes for all shares. It is a judgement, not a measured value.',
   weight: 'How much each factor counts in the model.',
   score: 'A scale from -3 to +3. 0 is neutral.',

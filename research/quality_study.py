@@ -61,7 +61,10 @@ def load(folder: Path) -> dict:
     with httpx.Client() as client:
         for s in (s for s in cfg["shares"] if s["market"] == "US"):
             t = s["id"]
-            c = cached(client, folder, f"{t}_px", f"https://query1.finance.yahoo.com/v8/finance/chart/{t}", {"range": "12y", "interval": "1d", "events": "split,div"}, "Mozilla/5.0")["chart"]["result"][0]
+            saved = folder / f"{t}_px.json"
+            if not saved.exists():
+                raise SystemExit("This study used prices downloaded from Yahoo in December 2026. The app no longer uses Yahoo, so they cannot be downloaded again.")
+            c = json.loads(saved.read_text(encoding="utf-8"))["chart"]["result"][0]
             days = [datetime.fromtimestamp(x, UTC).date() for x in c["timestamp"]]
             q = {"days": days, "close": c["indicators"]["quote"][0]["close"], "adj": c["indicators"]["adjclose"][0]["adjclose"], "category": s["category"],
                  "splits": sorted((datetime.fromtimestamp(v["date"], UTC).date(), v["numerator"] / v["denominator"]) for v in (c.get("events", {}).get("splits") or {}).values())}

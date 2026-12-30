@@ -107,7 +107,7 @@ def create_app(service: Service | None = None, background: bool = True) -> FastA
 
     @app.get("/api/log.csv")
     def log_csv():
-        text = with_conn(lambda c: results.to_csv(results.log_rows(c, svc.shares)))
+        text = with_conn(lambda c: results.to_csv(results.log_rows(c, svc.known)))
         return Response(text, media_type="text/csv", headers={"Content-Disposition": 'attachment; filename="stocker-forecast-log.csv"'})
 
     @app.get("/api/record")

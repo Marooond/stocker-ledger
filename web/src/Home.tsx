@@ -75,7 +75,8 @@ export function Home({ ov, version, search }: { ov: Loaded<Overview>; version: n
     <>
       <h1 className="sr">Home</h1>
       {o.since && <SinceLast s={o.since} gap={o.offline_gap?.hours} />}
-      {blocked && <p className="notice amber">There are no signals right now. {blocked} <a href={go({ page: 'sources' })}>See what is missing</a></p>}
+      {o.live?.price_key === false && <p className="notice amber"><strong>No new prices are arriving.</strong> Share prices come from Alpaca, which needs a free key. Make a <a href="https://docs.alpaca.markets/us/docs/paper-trading" target="_blank" rel="noopener noreferrer">paper only account</a>, which needs only an email address. Then paste the two parts of its key into the file called .env in the app's folder and restart the app.</p>}
+      {blocked && o.live?.price_key !== false && <p className="notice amber">There are no signals right now. {blocked} <a href={go({ page: 'sources' })}>See what is missing</a></p>}
       <div className="home">
         <div className="home-main">
           <Money version={version} />

@@ -15,6 +15,7 @@ START = 10_000.0
 PENCE = {"pence": 0.01, "pounds": 1.0, "dollars": 1.0}
 WORDS = {"1d": "1 day", "1w": "1 week", "1m": "1 month"}
 BUYABLE = ("Buy", "Lean buy", "No clear edge")
+NOT_FOLLOWED = "The app no longer follows this share, so there are no new prices for it"
 EXIT_LEAD = timedelta(minutes=30)  # a timeframe that ends today is closed near today's close
 
 
@@ -67,9 +68,11 @@ def in_pounds(price: float, unit: str, fx: float | None) -> float:
 
 
 class Book:
-    """The portfolio at one moment. `quotes` is ticker -> {price, unit, price_time, stale}; `fx` is dollars per pound."""
+    """The portfolio at one moment. `quotes` is ticker -> {price, unit, price_time, stale}; `fx` is dollars per pound.
+    `shares` also names shares no longer followed, which can be shown but not traded; `followed` leaves them out."""
 
-    def __init__(self, conn, shares: dict, quotes: dict, fx: float | None, costs: dict[str, float], now: datetime):
+    def __init__(self, conn, shares: dict, quotes: dict, fx: float | None, costs: dict[str, float], now: datetime, followed: set[str] | None = None):
+        self.followed = set(shares) if followed is None else followed
         self.conn, self.shares, self.quotes, self.fx, self.costs, self.now = conn, shares, quotes, fx, costs, now
         self._load()
 
@@ -104,6 +107,8 @@ class Book:
 
     def buy(self, ticker: str, horizon: str, forecast: dict, plan: dict, amount: float | None = None, by: str = "you") -> int:
         q, name = self.quotes.get(ticker), self.shares[ticker]["name"]
+        if ticker not in self.followed:
+            raise Refused(NOT_FOLLOWED)
         if not q or q["stale"]:
             raise Refused("The price is out of date, so no order can be placed")
         if plan["label"] not in BUYABLE:
@@ -137,6 +142,8 @@ class Book:
         p = self.held.get(ticker)
         if not p:
             raise Refused("This share is not held")
+        if ticker not in self.followed:
+            raise Refused(NOT_FOLLOWED)
         if ticker in self.pending:
             raise Refused("A sale is already waiting for the next price")
         with self.conn:
@@ -172,6 +179,10 @@ class Book:
         done = 0
         for t, o in list(self.pending.items()):
             q, s, name = self.quotes.get(t), self.shares[t], self.shares[t]["name"]
+            if t not in self.followed:
+                self._cancel(o, NOT_FOLLOWED, f"Your pretend order for {name} was cancelled because the app no longer follows this share.")
+                done += 1
+                continue
             if o["side"] == "buy" and self.now > calendars.session_close_utc(s["market"], o["valid_until"]) + timedelta(hours=1):
                 note = "Not filled: no price at or below the limit arrived before the order ran out"
                 self._cancel(o, note, f"Your pretend order to buy {name} ran out without being filled.")
@@ -232,7 +243,7 @@ class Book:
             rows.append({"ticker": t, "name": self.shares[t]["name"], "category": self.shares[t]["category"], "horizon": p["horizon"], "placed_by": p["placed_by"],
                          "shares": p["shares"], "unit": p["unit"], "bought_at": p["price"], "bought_on": p["filled_at"], "price": q["price"],
                          "price_time": q.get("price_time"), "stale": bool(q.get("stale", True)), "value": v, "weight": v / equity, "gain": v + p["cash"],
-                         "lower": p["lower"], "upper": p["upper"], "exit_by": p["exit_by"], "selling": t in self.pending})
+                         "lower": p["lower"], "upper": p["upper"], "exit_by": p["exit_by"], "selling": t in self.pending, "followed": t in self.followed})
         cats: dict[str, float] = {}
         for r in rows:
             cats[r["category"]] = cats.get(r["category"], 0) + r["weight"]
@@ -253,7 +264,7 @@ class Book:
 
 
 def history(conn, shares: dict, bench: dict, fx_symbol: str, costs: dict[str, float], now: datetime) -> list[dict]:
-    """The portfolio at each finished day since the first purchase, beside the same £10,000 split between an S&P 500 tracker and the FTSE 100 index."""
+    """The portfolio at each finished day since the first purchase, beside the same £10,000 in an S&P 500 tracker."""
     fills = [dict(r) for r in conn.execute("SELECT * FROM orders WHERE status='filled' ORDER BY filled_at, id")]
     if not fills:
         return []

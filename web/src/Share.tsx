@@ -33,9 +33,11 @@ function Strip({ f, lo, hi }: { f: Forecast; lo: number; hi: number }) {
 function Dots({ f, d }: { f: Forecast; d: ShareDetail }) {
   const ends = useMemo(() => outcomes(f), [f]), phone = useMedia('(max-width: 700px)');
   if (!ends) return null;
-  const n = 11, lo = Math.min(ends[0], f.price), hi = Math.max(ends[19], f.price), step = (hi - lo) / n, W = phone ? 358 : 660, R = phone ? 11 : 13, pad = phone ? 4 : 24;
-  const stack: number[] = Array(n).fill(0), at = ends.map(v => { const i = Math.min(n - 1, Math.floor((v - lo) / step)); return { v, i, j: stack[i]++ }; });
-  const tall = Math.max(...stack), H = tall * R * 2 + 44, X = (v: number) => pad + ((v - lo) / (hi - lo)) * (W - 2 * pad), up = ends.filter(v => v > f.price).length, u = d.share.unit;
+  // Columns start at today's price, so no column mixes endings above and below it.
+  const lo = Math.min(ends[0], f.price), hi = Math.max(ends[19], f.price), step = (hi - lo) / 10, left = Math.ceil((f.price - lo) / step), n = left + Math.ceil((hi - f.price) / step), from = f.price - left * step, to = from + n * step;
+  const W = phone ? 358 : 660, R = phone ? 11 : 13, pad = phone ? 4 : 24;
+  const stack: number[] = Array(n).fill(0), at = ends.map(v => { const i = Math.max(0, Math.min(n - 1, v > f.price ? left + Math.ceil((v - f.price) / step) - 1 : left - 1 - Math.floor((f.price - v) / step))); return { v, i, j: stack[i]++ }; });
+  const tall = Math.max(...stack), H = tall * R * 2 + 44, X = (v: number) => pad + ((v - from) / (to - from)) * (W - 2 * pad), up = ends.filter(v => v > f.price).length, u = d.share.unit;
   return (
     <figure className="dotplot">
       <p><strong>Picture 20 possible endings, all equally likely.</strong> In {up} the price ends higher than now, and in {20 - up} it ends lower.</p>

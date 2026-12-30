@@ -12,10 +12,12 @@ export interface Plan {
 export interface ShareRow {
   ticker: string; name: string; market: string; category: string;
   price: number | null; currency: string | null; unit: Unit; change_pct: number | null;
-  price_time: string | null; delay_label: string | null; stale: boolean; grade: string | null; moved?: boolean; spark?: number[];
+  price_time: string | null; delay_label: string | null; stale: boolean; grade: string | null; moved?: boolean;
   forecasts: Record<Horizon, MiniForecast | null> | null;
   suggestion: Suggestion | null;
   by_method?: Record<string, Partial<Record<Horizon, MiniForecast>>>;
+  /** Up to 30 recent daily closes, oldest first. */
+  spark?: number[];
   /** Optional: not in the contract yet. */
   price_reason?: string | null; forecast_reason?: string | null; source?: string | null;
 }
@@ -28,7 +30,7 @@ export interface IndexRow {
 export interface Overview {
   app_name: string; now: string; categories: { key: string; label: string }[]; indices: IndexRow[];
   lead_ticker: string | null; offline_gap: { hours: number } | null; shares: ShareRow[]; unseen_alerts?: number; record_warnings?: Horizon[];
-  since?: Since | null; live?: { prices_at: string | null; news_at: string | null; unread: number; models: boolean; models_why: string | null; reader?: 'rules' | 'ai'; fast_us?: boolean } | null;
+  since?: Since | null; live?: { prices_at: string | null; news_at: string | null; unread: number; models: boolean; models_why: string | null; reader?: 'rules' | 'ai'; price_key?: boolean } | null;
 }
 /** What changed between the end of the last visit and now. */
 export interface Since {
@@ -90,11 +92,10 @@ export interface ShareDetail {
 }
 
 export interface Accounts {
-  bank: boolean; z: number | null; reason: string | null; fetched_at: string | null; market_value: number | null; market_value_currency: string | null; files_in_us: boolean;
+  bank: boolean; z: number | null; reason: string | null; fetched_at: string | null; market_value: number | null; market_value_currency: string | null; from_filings: boolean;
   measures: { key: string; name: string; title: string; value: number | null; z: number | null; rank: number | null; of: number | null; reason: string | null; higher_is_better: boolean }[];
-  figures: { key: string; value: number; as_of: string; currency: string | null }[];
+  figures: { key: string; value: number; as_of: string; currency: string | null; filing: { form: string; filed: string; how: string; url: string } | null }[];
   peers: { ticker: string; name: string; values: Record<string, number | null> }[];
-  checks: { item: string; as_of: string; ours: number; official: number; currency: string; form: string; filed: string; ok: boolean; url: string }[];
 }
 
 export interface LogRow {
@@ -120,7 +121,7 @@ export interface PortfolioData {
   start: number; cash: number; equity: number; gain: number; gain_pct: number; costs_paid: number; auto_buy: boolean;
   costs: Record<'UK' | 'US', number>; cost_defaults: Record<'UK' | 'US', number>; limits: { share: number; category: number; loss: number }; categories: Record<string, number>;
   holdings: { ticker: string; name: string; category: string; horizon: Horizon; placed_by: string; shares: number; unit: Unit; bought_at: number; bought_on: string; price: number; price_time: string | null;
-    stale: boolean; value: number; weight: number; gain: number; lower: number; upper: number; exit_by: string; selling: boolean }[];
+    stale: boolean; value: number; weight: number; gain: number; lower: number; upper: number; exit_by: string; selling: boolean; followed?: boolean }[];
   orders: { id: number; ticker: string; name: string; side: 'buy' | 'sell'; horizon: Horizon; placed_by: string; created_at: string; amount: number | null; limit_price: number | null; valid_until: string | null; reason: string; unit: Unit }[];
   closed: { ticker: string; name: string; horizon: Horizon; placed_by: string; unit: Unit; bought_at: number; bought_on: string; sold_at: number; sold_on: string; why_bought: string; why_sold: string; costs: number; gain: number; gain_pct: number }[];
   cancelled: { id: number; ticker: string; name: string; side: string; created_at: string; note: string | null }[];

@@ -1,8 +1,10 @@
-"""US quotes (IEX exchange only) and US company news from Alpaca. Off until both keys are in .env."""
+"""US prices, price history and company news from Alpaca. Off until both keys are in .env.
+
+Live prices come from one exchange (IEX). The history covers every US exchange, which the free plan allows once it is 15 minutes old."""
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 from stocker import calendars, db
 from stocker.adapters.base import Ctx, SourceError, Story, fetch, json_of
@@ -10,7 +12,13 @@ from stocker.adapters.text import clean_text, match_categories, safe_url
 
 KEY = "alpaca"
 SNAPSHOTS = "https://data.alpaca.markets/v2/stocks/snapshots"
+BARS = "https://data.alpaca.markets/v2/stocks/bars"
 NEWS = "https://data.alpaca.markets/v1beta1/news"
+
+
+SETTLE = timedelta(minutes=20)  # when a day's closing prices are complete and allowed
+DELAY = timedelta(minutes=16)  # the free plan refuses anything newer from the full market
+MAX_PAGES = 60
 
 
 @dataclass
@@ -24,6 +32,48 @@ class Quote:
 def _headers(ctx: Ctx) -> dict:
     env = ctx.cfg["env"]
     return {"APCA-API-KEY-ID": env.get("ALPACA_KEY_ID", ""), "APCA-API-SECRET-KEY": env.get("ALPACA_SECRET_KEY", "")}
+
+
+def _open_day(day: date) -> bool:
+    """The app's own calendar starts in 2024. Before that only weekends can be ruled out, and the exchange sends no bar for a holiday."""
+    return calendars.is_session("US", day) if day.year >= calendars.FIRST_YEAR else day.weekday() < 5
+
+
+def get_bars(ctx: Ctx, symbols: list[str], start: date, adjustment: str) -> dict[str, dict[str, tuple[float, float, float, float, float]]]:
+    """{symbol: {day: (open, high, low, close, volume)}} for finished trading days. `adjustment` is raw, split or all (splits, dividends and spin-offs)."""
+    last = calendars.last_finished_session("US", ctx.now(), SETTLE).isoformat()
+    params = {"symbols": ",".join(symbols), "timeframe": "1Day", "start": start.isoformat(), "end": db.to_iso(ctx.now() - DELAY),
+              "adjustment": adjustment, "feed": "sip", "limit": "10000"}
+    out: dict[str, dict] = {s: {} for s in symbols}
+    for _ in range(MAX_PAGES):
+        data = json_of(fetch(ctx, KEY, BARS, params=params, headers=_headers(ctx)))
+        if not isinstance(data, dict) or "bars" not in data or not isinstance(data["bars"] or {}, dict):
+            raise SourceError("The price history was not in the expected format")
+        for sym, rows in (data.get("bars") or {}).items():
+            for b in rows if sym in out else ():
+                try:
+                    day = db.from_iso(b["t"]).astimezone(calendars.ZONES["US"]).date()
+                    v = tuple(float(b[k]) for k in "ohlcv")
+                except (KeyError, TypeError, ValueError):
+                    continue
+                if day.isoformat() <= last and _open_day(day) and all(0 < x < 1e9 for x in v[:4]) and v[1] >= v[2]:
+                    out[sym][day.isoformat()] = v
+        if not data.get("next_page_token"):
+            return out
+        params = {**params, "page_token": data["next_page_token"]}
+    raise SourceError("The price history had more pages than expected")
+
+
+def splits_in(raw: dict[str, tuple], adjusted: dict[str, tuple]) -> list[tuple[str, str]]:
+    """[(first day after the split, "10:1")], found where the gap between raw and split-adjusted closes changes."""
+    out, before = [], None
+    for day in sorted(raw.keys() & adjusted.keys()):
+        now = raw[day][3] / adjusted[day][3]
+        if before and abs(before / now - 1) > 0.02:
+            r = before / now
+            out.append((day, f"{r:.4g}:1" if r > 1 else f"1:{1 / r:.4g}"))
+        before = now
+    return out
 
 
 def _symbols(ctx: Ctx, benchmark: bool) -> dict[str, str]:

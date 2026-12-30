@@ -85,10 +85,11 @@ kbd { font: 600 12px/1 var(--sans); border: 1px solid var(--line); padding: 4px 
 
 @media (max-width: 1180px) { .find { width: 170px; } .find kbd { display: none; } .home { grid-template-columns: minmax(0, 1fr) 300px; gap: 0 28px; } .home-news { padding-left: 24px; } .home .c-spark { display: none; } .desk { grid-template-columns: minmax(0, 1fr) 310px; gap: 0 28px; } .stories.grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 @media (max-width: 980px) {
-  .home, .desk { grid-template-columns: 1fr; } .home-news { border: 0; padding: 0; margin-top: 36px; border-top: 1px solid var(--ink); padding-top: 12px; } .home .c-spark { display: table-cell; } .desk-main, .desk-side { display: contents; } .desk > div > * { order: 5; min-width: 0; } .desk > div > :first-child { order: 1; } .desk .block:has(#fc-h) { order: 2; } .desk > .desk-side > .ticket { order: 3; margin-top: 28px; } .on-front { display: block; } .bar-in .date { display: none; } .name { min-width: 0; }
+  .home, .desk { grid-template-columns: 1fr; } .home-news { border: 0; padding: 0; margin-top: 36px; border-top: 1px solid var(--ink); padding-top: 12px; } .home .c-spark { display: table-cell; } .desk-main, .desk-side { display: contents; } .desk > div > * { order: 5; min-width: 0; } .desk > div > :first-child { order: 1; } .desk .block:has(#fc-h) { order: 2; } .desk > .desk-side > .ticket { order: 3; margin-top: 28px; } .name, .bar-in .date { min-width: 0; }
   .c-chance, .rc-p { display: none; } .name { font-size: 20px; } .bar-in { gap: 14px; } .nav a { padding: 0 9px; }
 }
 @media (max-width: 700px) {
+  .on-front { display: block; } .bar-in .date { display: none; }
   :root { --bar: 54px; } body { padding-bottom: calc(66px + env(safe-area-inset-bottom)); } main { padding-top: 16px; }
   .nav { position: fixed; z-index: 12; left: 0; right: 0; bottom: 0; background: #fff; border-top: 1px solid var(--ink); display: grid; grid-template-columns: repeat(5, 1fr); gap: 0; padding-bottom: env(safe-area-inset-bottom); }
   .nav a { flex-direction: column; justify-content: center; gap: 2px; padding: 0; font-size: 12px; height: 60px; border-bottom: 0; } .nav a[aria-current] { border-top-color: var(--ink); } .nav svg { display: block; width: 23px; height: 23px; }
