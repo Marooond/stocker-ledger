@@ -104,7 +104,7 @@ for (const w of [1440, 820, 390]) {
 { // five hundred shares
   const D = [0.01, 0.02, 0.05], fc = i => Object.fromEntries(['1d', '1w', '1m'].map((h, k) => [h, { p_up: 0.5 + (i % 9) / 200, mid: 100 + i, range80: [(100 + i) * (1 - D[k]), (100 + i) * (1 + D[k])] }]));
   const rows = Array.from({ length: 500 }, (_, i) => ({ ticker: `T${i}`, name: `Pretend company ${i}`, market: 'US', category: 'x', price: 100 + i, currency: 'USD', unit: 'dollars', change_pct: (i % 11) - 5, price_time: '2026-10-29T15:00:00Z', delay_label: 'Live (IEX only)', stale: false, grade: 'B', spark: Array.from({ length: 30 }, (_, j) => 100 + Math.sin(i + j)), forecasts: fc(i), suggestion: { label: i === 7 ? 'Buy' : 'No clear edge', horizon: '1w', reason: 'x' } }));
-  rows[499] = { ...rows[499], ticker: 'BA.US', name: 'Pretend planes' };
+  rows[300] = { ...rows[300], ticker: 'BA.US', name: 'Pretend planes' };
   for (const w of [1440, 390]) {
     const p = await page(w, path => path === '/api/overview' ? { app_name: 'x', now: '2026-10-29T15:00:00Z', categories: [{ key: 'x', label: 'Pretend' }], lead_ticker: null, offline_gap: null, unseen_alerts: 0, indices: [], shares: rows } : path === '/api/news' ? { stories: [] } : undefined);
     await shot(p, `many-${w}`, '#/shares'); check(await p.locator('table.list tbody tr').count() === 50 && (await text(p)).includes('500 shares'), `${w}: 500 shares show 50 at a time`);
