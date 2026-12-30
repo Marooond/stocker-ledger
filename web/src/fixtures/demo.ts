@@ -3,7 +3,8 @@
  * and prices use repeated digits so they cannot be mistaken for real ones.
  */
 import { METHODS, OWN } from '../catalogue';
-import type { Accounts, AlertsData, Forecast, Horizon, LabData, LabDetail, LabRow, LabScore, LogData, MethodsData, Move, Overview, PastData, PortfolioData, RecordData, RecordRow, ShareDetail, ShareRow, SourcesData, Story } from '../types';
+import { isNum } from '../format';
+import type { Accounts, AlertsData, ClaudeData, ClaudeOpinion, ClaudeRead, ClaudeShare, Forecast, Horizon, LabData, LabDetail, LabRow, LabScore, LogData, MethodsData, Move, Overview, PastData, PortfolioData, RecordData, RecordRow, ShareDetail, ShareRow, SourcesData, Story, ViewWord } from '../types';
 
 const now = Date.now(), iso = (hoursAgo: number) => new Date(now - hoursAgo * 3600e3).toISOString();
 const dayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -41,6 +42,16 @@ const STORIES: Story[] = [
   story('s9', 24 * 46, 'Acorn Pretend Chips files its fictional annual report', 'The filing lists no real figures.', ['DEMOA'], 'ai_chips', 0.3, { kind: 'filing' }),
 ];
 
+// Claude's invented views, a word for each timeframe. Shares that are not here have none.
+const VIEW_VALUE: Record<ViewWord, number> = { strong_up: 2, up: 1, none: 0, down: -1, strong_down: -2 };
+const VIEW_TEXT: Record<ViewWord, string> = { strong_up: 'Strongly up', up: 'Up', none: 'No clear view', down: 'Down', strong_down: 'Strongly down' };
+const VIEWS: Record<string, [number, ViewWord, ViewWord, ViewWord, string, string]> = {
+  DEMOA: [0.4, 'up', 'strong_up', 'none', 'The invented orders are new and touch the main pretend product.', 'The share has already risen, so the made-up news may be in the price.'],
+  DEMOD: [2.8, 'strong_down', 'down', 'down', 'A failed pretend trial removes the reason many made-up buyers had.', 'The fall today is large, and large falls sometimes reverse.'],
+  DEMOG: [4.6, 'up', 'none', 'none', 'Longer pretend routes could lift imaginary energy prices for a while.', 'The strait could reopen at any time.'],
+  DEMOE: [8.7, 'none', 'none', 'none', 'An unchanged pretend dividend tells nobody anything new.', 'Rising made-up metal prices could still help.'],
+};
+
 // Student-t with 5 degrees of freedom.
 const T = { '50': 0.7266868, '80': 1.4758840, '95': 2.5705818 } as const;
 const cdf5 = (t: number) => { const a = Math.atan(t / Math.sqrt(5)), c = Math.cos(a), s = Math.sin(a); return 0.5 + (a + s * (c + (2 / 3) * c ** 3)) / Math.PI; };
@@ -55,13 +66,13 @@ function forecast(r: Row, horizon: Horizon, h: number): Forecast {
   const n = (v: number) => v.toFixed(4);
   // The other methods, by the same rule as the real app: a range method changes the width and a direction method changes the signal.
   const other = (key: string, i: number) => {
-    const m = METHODS.find(x => x.key === key)!, w2 = sh * (m.kind === 'range' ? [0.94, 1.03, 0.97, 1.08, 1.16, 1.01][i - 1] : 1), S2 = m.kind === 'direction' ? ({ trend: z[5] ?? 0, snapback: -0.8, drift: 0 }[key] ?? 0) : S, mu2 = drift + ic * w2 * S2;
-    const r = (t: number): [number, number] => [P * Math.exp(mu2 - w2 * k * t), P * Math.exp(mu2 + w2 * k * t)];
-    return { p_up: cdf5(mu2 / (w2 * k)), mid: P * Math.exp(mu2), ranges: { '50': r(T['50']), '80': r(T['80']), '95': r(T['95']) } };
+    const m = METHODS.find(x => x.key === key)!, w2 = sh * (m.kind === 'range' ? [0.94, 1.03, 0.97, 1.08, 1.16, 1.01][i - 1] : 1), S2 = m.kind === 'direction' ? ({ trend: z[5] ?? 0, snapback: -0.8, drift: 0, claude: VIEWS[r[0]] ? VIEW_VALUE[VIEWS[r[0]][horizon === '1d' ? 1 : horizon === '1w' ? 2 : 3]] : 0, claude_news: S + 0.2 }[key] ?? 0) : S, mu2 = drift + ic * w2 * S2;
+    const span = (t: number): [number, number] => [P * Math.exp(mu2 - w2 * k * t), P * Math.exp(mu2 + w2 * k * t)];
+    return { p_up: cdf5(mu2 / (w2 * k)), mid: P * Math.exp(mu2), ranges: { '50': span(T['50']), '80': span(T['80']), '95': span(T['95']) } };
   };
   return {
     horizon, h, p_up: cdf5(mu / (sh * k)), mid: P * Math.exp(mu), ranges: { '50': q(T['50']), '80': q(T['80']), '95': q(T['95']) },
-    by_method: Object.fromEntries(METHODS.map((m, i) => [m.key, m.key === OWN ? null : m.key === 'snapback' && r[0] === 'DEMOB' ? null : other(m.key, i)])),
+    by_method: Object.fromEntries(METHODS.map((m, i) => [m.key, m.key === OWN ? null : (m.key === 'snapback' && r[0] === 'DEMOB') || (m.untestable && !VIEWS[r[0]]) ? null : other(m.key, i)])),
     mu, alpha, S, sigma_d: sd, sigma_h: sh, attention: att, ic, price: P, drift,
     factors: F.map(([key, label], i) => ({
       key, label, weight: w[i], z: z[i] ?? null, contribution: ic * sh * w[i] * (z[i] ?? 0), available: z[i] !== null, reason: z[i] !== null ? null : i === 6 ? 'The company accounts have not arrived yet.' : 'The labeller has not finished reading this company\'s stories.',
@@ -179,8 +190,34 @@ const ALERTS: AlertsData = { unseen: 2, alerts: [
   { id: 2, created_at: iso(26), kind: 'bought', ticker: 'DEMOA', text: 'Pretend purchase: £444.44 of Acorn Pretend Chips, to hold for 1 week.', seen: true }, { id: 1, created_at: iso(30), kind: 'scored', ticker: null, text: '11 saved forecasts have been checked against what happened.', seen: true }] };
 
 const METHOD_TESTS: MethodsData = { default: OWN, methods: METHODS.map((m, i) => ({
-  key: m.key, changes: m.kind === 'own' ? null : m.kind, study: m.key === 'drift' ? {} : Object.fromEntries(HS.map(([h]) => [h, m.kind === 'direction' ? { ic: 0.011 * (i - 8), t: 0.5, passes: false } : { in80: 0.777, in95: 0.944, gain: -0.11 * i, t: -1.1 }])),
-  live: { '1d': { n: 111, days: 11, in80: 0.777, brier: 0.25, score: 0.044 } } })) };
+  key: m.key, changes: m.kind === 'own' ? null : m.kind, study: m.key === 'drift' || m.untestable ? {} : Object.fromEntries(HS.map(([h]) => [h, m.kind === 'direction' ? { ic: 0.011 * (i - 8), t: 0.5, passes: false } : { in80: 0.777, in95: 0.944, gain: -0.11 * i, t: -1.1 }])),
+  live: m.untestable ? {} : { '1d': { n: 111, days: 11, in80: 0.777, brier: 0.25, score: 0.044 } } })) };
+
+const READS: ClaudeRead[] = STORIES.slice(0, 7).map((s, i) => {
+  const [dir, size, reason] = ([[1, 'large', 'Doubled pretend orders lift sales'], [-1, 'large', 'The main pretend trial failed'], [0.5, 'small', 'Longer routes help pretend energy sellers'], [0, 'none', 'Nothing changed'],
+    [0, 'none', 'A routine pretend appointment'], [0, 'none', 'Demand is only talked about'], null] as ([number, 'none' | 'small' | 'large', string] | null)[])[i] ?? [];
+  const rules = isNum(s.direction) ? { direction: s.direction, reason: ['Orders up', 'Trial halted', 'Supply route closed', 'Dividend unchanged', '', 'Demand up', 'Launch delayed'][i] } : null;
+  return { id: s.id, title: s.title, url: s.url, source: s.source, tickers: s.tickers, at: s.published_at, claude: size ? { direction: dir!, size, reason: reason! } : null, reject_reason: size ? null : 'It gave a figure that was not in the headline.',
+    rules, same: size && rules ? Math.sign(dir!) === Math.sign(rules.direction) : null };
+});
+const opinion = (ticker: string): ClaudeOpinion | null => {
+  const r = ROWS.find(x => x[0] === ticker), v = VIEWS[ticker];
+  return r && v ? { ticker, name: r[1], made_at: iso(v[0]), model: 'claude-haiku-5-5', why: v[4], against: v[5],
+    views: Object.fromEntries(HS.map(([h], i) => { const word = v[i + 1] as ViewWord; return [h, { word, words: VIEW_TEXT[word], p_up: forecasts(r)?.[i].by_method?.claude?.p_up ?? null }]; })) } : null;
+};
+const claudeData = (): ClaudeData => ({
+  status: { state: 'ready', words: 'Ready', plan: 'Pretend plan', version: '1.1.1', resets_at: null, busy: null }, settings: { on: true, auto: true, model: 'fast', per_5h: 40 },
+  models: [{ key: 'fast', name: 'Claude Haiku 5.5', id: 'claude-haiku-5-5', line: 'Quick, and uses little of your plan.' }, { key: 'strong', name: 'Claude Sonnet 5.6', id: 'claude-sonnet-5-6', line: 'More careful, slower, and uses more of your plan.' }],
+  use: { calls: 11, cap: 40, frees_at: iso(-2), plan_used: 0.22, plan_kind: 'five_hour', today: { calls: 22, stories: 111, shares: 44, input_tokens: 55555, output_tokens: 11111 }, seconds: { read: 3.3, view: 5.5 } },
+  queue: { stories: 2, shares: 1 }, reads: READS, agreement: { both: READS.filter(x => x.same !== null).length, same: READS.filter(x => x.same).length },
+  views: Object.keys(VIEWS).map(t => opinion(t)!),
+  record: { claude: { '1d': { n: 222, days: 22, brier: 0.2477, app_brier: 0.2499, gap: -0.0022, t: -2.2 }, '1w': { n: 111, days: 11, brier: 0.2511, app_brier: 0.25, gap: 0.0011, t: 2.5 } },
+    claude_news: { '1d': { n: 222, days: 22, brier: 0.25, app_brier: 0.2499, gap: 0.0001, t: 0.3 } } },
+});
+function claudeShare(ticker: string): ClaudeShare {
+  const view = opinion(ticker), stories = READS.filter(x => x.tickers.includes(ticker));
+  return { state: 'ready', words: 'Ready', view, why_none: view ? null : stories.length ? 'Claude has not been asked about this share yet.' : 'There is no recent news about this share, so Claude has not been asked.', stories, can_ask: true };
+}
 
 function past(r: Row): PastData {
   const hist = history(r), fs = forecasts(r) ?? [], replay = (len: number) => Object.fromEntries(METHODS.filter(m => m.kind !== 'direction').map((m, j) => [m.key,
@@ -202,7 +239,7 @@ const SOURCES: SourcesData = {
 
 export function respond(path: string, method = 'GET'): unknown {
   const u = new URL(path, 'http://demo.invalid'), q = u.searchParams;
-  if (method === 'POST') return { ok: true };
+  if (method === 'POST') return { ok: true, asked: 0 };
   if (u.pathname === '/api/overview') return {
     app_name: 'The Stocker Ledger', now: iso(0), categories: CATS.map(([key, label]) => ({ key, label })), lead_ticker: 'DEMOA', offline_gap: { hours: 14 }, unseen_alerts: 2, record_warnings: [], shares: ROWS.map(share),
     live: { prices_at: iso(0.3), news_at: iso(0.1), unread: 4, models: true, models_why: null, reader: 'rules', fast_us: false },
@@ -211,6 +248,8 @@ export function respond(path: string, method = 'GET'): unknown {
   } satisfies Overview;
   if (u.pathname === '/api/news') return { stories: STORIES.filter(s => (!q.get('category') || s.categories.includes(q.get('category')!)) && (!q.get('ticker') || s.tickers.includes(q.get('ticker')!))) };
   if (u.pathname.startsWith('/api/share/')) { const d = detail(decodeURIComponent(u.pathname.slice(11))); if (d) return d; throw new Error('The demo has no share with that name.'); }
+  if (u.pathname === '/api/claude') return claudeData();
+  if (u.pathname.startsWith('/api/claude/share/')) return claudeShare(decodeURIComponent(u.pathname.slice(18)));
   if (u.pathname === '/api/methods') return METHOD_TESTS;
   if (u.pathname.startsWith('/api/past/')) return past(ROWS.find(x => x[0] === decodeURIComponent(u.pathname.slice(10)))!);
   if (u.pathname === '/api/log') return log(q.get('ticker'));

@@ -7,13 +7,14 @@ import math
 import threading
 import time
 from datetime import date, datetime, timedelta
-from functools import partial
+from functools import lru_cache, partial
 from pathlib import Path
 
 import httpx
 from scipy.stats import t as student_t
 
 from stocker import accounts, calendars, db, labeller, methods, portfolio, ranges, reader, refresh, results, shortlist
+from stocker.claude.desk import Desk
 from stocker.lab.manager import Lab
 from stocker.quant import methods as maths
 from stocker.quant import FactorScore, NotAvailable, combine, events, factors, load_config, load_geo, moves, record, suggest, vol
@@ -25,6 +26,7 @@ TYPE = {"sanctions_tariffs": "sanctions or tariffs", "energy_supply": "energy su
 NAMES = {"company_news": "Company news", "sector_news": "Sector news", "geopolitics": "Geopolitics"}
 NEWS_DAYS = 45
 RANGE_MODEL_VERSION = "ranges-2"
+trading_age = lru_cache(1 << 16)(calendars.trading_age)  # the same story is scored for many shares, and again with Claude's labels
 RANK = {"Buy": 3, "Lean buy": 2, "Lean sell": 1}
 
 
@@ -61,6 +63,7 @@ class Service:
         self.snap: dict[str, float | None] = {}
         self.replays: dict[str, dict] = {}
         self.lab = Lab(self, algorithms)
+        self.claude = Desk(self)
         self.in_use: tuple[str, ...] = ()  # the added algorithms that made the current forecasts
         self.built: tuple | None = None    # what they were made from, for the shadow forecasts
         self.before: dict | None = None  # what the app showed when it was last closed
@@ -261,7 +264,7 @@ class Service:
             key = events.assign_factor(kind, json.loads(lab["tickers"] or "[]"), lab["category"], me, cat)
             if key:
                 buckets[key].append((events.Event(s["id"], lab["direction"], lab["relevance"], s["credibility"], lab["novelty"],
-                                                  lab["materiality"], calendars.trading_age(market, s["_when"], now)), kind))
+                                                  lab["materiality"], trading_age(market, s["_when"], now)), kind))
                 when[s["id"]] = s["_when"]
         try:
             b = self._once(("beta", me), lambda: factors.beta(*factors.aligned_returns(own, mkt, self.model)[1:]))
@@ -419,6 +422,7 @@ class Service:
         surprise = self.range_model.fitted.surprise.get((me, h)) if self.range_model else None
         scores = {"trend": z["trend"].z if hasattr(z["trend"], "z") else z["trend"], "snapback": self.snap.get(me)}
         f["by_method"] = {k: methods.variant(f, k, x["got"][h], x["simple"], surprise, scores.get(k), self.model["params"]["t_df"]["value"]) for k in methods.METHODS}
+        self.claude.add(f, me)
         f["target_date"] = calendars.add_sessions(market, _local(db.from_iso(x["quote"]["price_time"]), market), f["h"]).isoformat()
         f["model_version"] = self.model_version()
         return f
@@ -621,7 +625,7 @@ class Service:
         saved: dict[int, dict] = {}
         for r in conn.execute("SELECT f.id, f.horizon, f.made_at, f.base_price, f.target_date, f.payload, r.status, r.final_price, r.reason, m.method, m.p_up, m.low80, m.high80 "
                               "FROM forecasts f LEFT JOIN results r ON r.forecast_id=f.id LEFT JOIN method_forecasts m ON m.forecast_id=f.id "
-                              "WHERE f.ticker=? AND f.official=1 ORDER BY f.id DESC LIMIT 6000", (ticker,)):
+                              "WHERE f.ticker=? AND f.official=1 ORDER BY f.id DESC LIMIT 7200", (ticker,)):
             if r["id"] not in saved:
                 p = json.loads(r["payload"])
                 saved[r["id"]] = {**{k: r[k] for k in ("horizon", "made_at", "base_price", "target_date", "status", "final_price", "reason")},
@@ -660,6 +664,7 @@ class Service:
         made, chosen = self.lab.make(conn, found, stories, now)
         self.in_use = tuple(a.key for _, a in sorted(chosen.items()))
         self.built = (found, stories, chosen)
+        self.claude.take(conn, found, stories, now)
         self.lab.find_exits(conn, book)
         pages = {t: self.build_share(conn, t, now, stories, book, found.get(t), made.get(t), why.get(t)) for t in self.shares}
         self._act(conn, book, pages, stories, now)
@@ -762,7 +767,7 @@ class Service:
         """A saved forecast can never be corrected, so just after a start it waits for the models and this share's news, for up to 15 minutes."""
         if self.started is None or now - self.started > timedelta(minutes=15):
             return True
-        return {"news", "ranges"} <= self.tried and self.unread.get("share:" + ticker, 0) <= 0.3
+        return {"news", "ranges"} <= self.tried and self.unread.get("share:" + ticker, 0) <= 0.3 and not self.claude.expected(ticker)
 
     def _save(self, conn, pages: dict, now: datetime) -> set[str]:
         """One official forecast per share, timeframe and trading day: the first time the app is open between half an
@@ -793,6 +798,7 @@ class Service:
                                  "VALUES(?,?,?,1,?,?,?,?,?)", (t, f["horizon"], db.to_iso(now), f["price"], p["share"]["price_time"], f["target_date"],
                                                                f["model_version"], json.dumps(payload, allow_nan=False)))
                     methods.save(conn, cur.lastrowid, f["by_method"])
+                    self.claude.used(conn, cur.lastrowid, f)
                     self.lab.save_shadow(conn, cur.lastrowid, t, f["horizon"], shadows)
                 saved.add(t)
         return saved
@@ -863,6 +869,7 @@ class Service:
         jobs += [(partial(self._news_step, k), 15 if k == "alpaca" else 10, self.wakes[k], k) for k in self.sources]
         if not self.rules:
             jobs.append((self._label_step, 1, self.stop, "labels"))
+        jobs += self.claude.jobs()
         for step, seconds, wake, name in jobs:
             t = threading.Thread(target=self._loop, args=(step, seconds, wake), name=name, daemon=True)
             t.start()
@@ -872,6 +879,7 @@ class Service:
     def close(self) -> None:
         self.stop.set()
         self.lab.stop.set()
+        self.claude.close()
         for e in (self.fresh, *self.wakes.values()):
             e.set()
         for t in self.threads:

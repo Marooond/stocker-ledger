@@ -82,13 +82,17 @@ for (const w of [1440, 820, 390]) {
   check(await cell() !== a && await sug() === s && (await text(p)).includes('still use the app'), 'another method changes the forecasts, never the suggestion');
   await shot(p, 'front-method-1440', D); check(await p.getByLabel('Forecasting method').inputValue() === 'riskmetrics', 'the chosen method is remembered');
   await open('share/DEMOA'); t = await text(p);
-  check(t.includes('Three forecasts, using RiskMetrics') && await p.locator('.compare tbody tr').count() === 10, 'share page follows the method and lists all ten');
+  check(t.includes('Three forecasts, using RiskMetrics') && await p.locator('.compare tbody tr').count() === 12, 'share page follows the method and lists all twelve');
   const before = await p.locator('.pbig').nth(1).innerText(); await p.locator('.compare').getByRole('button', { name: 'Snap-back' }).click(); await p.waitForTimeout(300);
   check(await p.locator('.pbig').nth(1).innerText() !== before, 'a method can be picked from the list');
   check(t.includes('These were not saved at the time') && /inside the 80% range \d+ times out of 49/.test(t) && await p.locator('.past tbody tr').count() === 5, 'saved forecasts and the practice run are kept apart');
   await p.locator('.replay .scroll-x').focus(); const r0 = await p.locator('.replay .readout').innerText(); await p.keyboard.press('ArrowLeft'); check(await p.locator('.replay .readout').innerText() !== r0, 'the practice run reads by keyboard');
   await open('share/DEMOB'); check((await text(p)).includes('does not have enough price history'), 'a method with no answer says so');
-  await open('lab'); t = await text(p); check(t.includes('not the private models of any bank') && t.includes('J.P. Morgan gave the method away') && await p.locator('.method').count() === 10, 'methods page explains all ten');
+  await p.locator('.compare').getByRole('button', { name: "Claude's view" }).click(); await p.waitForTimeout(300); t = await text(p);
+  check(t.includes('Claude has no current view on this share') && !t.includes('does not have enough price history'), 'a share Claude has no view on gives its own reason');
+  const rows = p.locator('.compare tbody tr', { hasText: 'Claude' }); check(await rows.count() === 2 && (await rows.allInnerTexts()).every(x => x.includes('No past test') && !x.includes('Did not pass')), 'the Claude methods never claim a past test');
+  await open('lab'); t = await text(p); check(t.includes('not the private models of any bank') && t.includes('J.P. Morgan gave the method away') && await p.locator('.method').count() === 12, 'methods page explains all twelve');
+  check(await p.getByRole('region', { name: 'Direction methods test' }).locator('td', { hasText: 'No past test' }).count() === 6 && t.includes('Claude may remember what prices did') && !t.includes('Neither passed'), 'methods page says the Claude methods have no past test');
   check(!/NaN|undefined|Infinity/.test(t) && !t.includes('\u2014') && !p.errs.length, `methods page is clean ${p.errs}`);
 }
 { // the Algorithm Lab, in the demo
