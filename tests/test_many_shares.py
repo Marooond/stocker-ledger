@@ -106,6 +106,21 @@ def test_every_share_gets_one_saved_forecast_also_when_made_in_parts(built):
     assert built.conn.execute("SELECT COUNT(*) FROM forecasts").fetchone()[0] == 150
 
 
+def test_reopening_after_the_close_saves_nothing_until_the_models_and_news_are_ready(svc, monkeypatch):  # noqa: F811
+    fill(svc.conn, svc.cfg)
+    sources_ok(svc.conn)
+    monkeypatch.setattr(svc, "_loop", lambda *a: None)
+    svc.start()
+
+    def saved():
+        return svc.conn.execute("SELECT COUNT(*) FROM forecasts").fetchone()[0]
+    assert svc.pages["NVDA"]["forecasts"] and saved() == 0
+    svc.tried = {"news", "ranges"}
+    later(svc, 5)
+    svc.rebuild(svc.conn, full=False)
+    assert saved() == 150
+
+
 def test_reading_only_what_is_new_gives_the_same_stories(built):
     def add(i, minutes, **kw):
         story(built.conn, f"s{i}", ["NVDA", "XOM", "JPM"][i % 3], built.clock + timedelta(minutes=minutes), **kw)

@@ -805,9 +805,8 @@ class Service:
                 why[t] = str(e)
         made, chosen = self.lab.make(conn, found, stories, now)
         self.in_use = tuple(a.key for _, a in sorted(chosen.items()))
-        for t in todo:
-            self.inputs_now.pop(t, None)
-        self.inputs_now |= found
+        remade = set(todo)
+        self.inputs_now = {t: x for t, x in self.inputs_now.items() if t not in remade} | found  # a new one, because other workers may be reading the old one
         self.built = (self.inputs_now, stories, chosen)
         self.claude.take(conn, found, now)
         done = {t: self.build_share(conn, t, now, stories, book, found.get(t), made.get(t), why.get(t)) for t in todo}
@@ -1023,9 +1022,9 @@ class Service:
         if self.rules:
             refresh.read_by_rules(conn, self.cfg)
         self._remember(conn, now)
+        self.started = now  # before the first pages, so that no forecast is saved until the models and the news are ready
         self.rebuild(conn)
         conn.close()
-        self.started = now
         # Every source has its own worker, and so has the making of forecasts, so nothing waits for anything slower than itself.
         jobs = [(self._price_step, 3, self.wakes["prices"], "prices"), (self._build_step, 1, self.fresh, "forecasts"),
                 (self._range_step, 300, self.stop, "ranges"), (self._accounts_step, 600, self.stop, "accounts"), (self._alive_step, 30, self.stop, "alive")]
