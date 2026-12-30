@@ -10,8 +10,8 @@ from dataclasses import dataclass
 from functools import lru_cache
 
 VERSION = "rules-1"
-NO_RULE = "No rule for scored events fits this headline: shown but not scored"
-OPINION = "Opinion, advice or shopping: shown but not scored"
+NO_RULE = "No rule for scored events fits this headline"
+OPINION = "Opinion, advice or shopping, not a reported event"
 
 # How much a kind of event tends to matter. Judgements on the same scale as the AI labels: small 0.1, medium 0.35, large 0.8.
 SMALL, MEDIUM, LARGE = 0.1, 0.35, 0.8
@@ -156,6 +156,26 @@ def _label(rule: Rule, tickers: list[str], category: str | None, title: str, *, 
         size = MEDIUM  # a sum in billions is named
     return {"event_type": rule.event, "category": category or "none", "tickers": tickers, "direction": rule.direction, "relevance": 1.0,
             "novelty": 0.5 if _DENIAL.search(title) else 1.0, "materiality": size, "driver": rule.driver, "reason": reason, "evidence_quote": title}
+
+
+_FILINGS = (
+    _r("a warning that earlier accounts can no longer be relied on", "earnings", "risk", -1.0, LARGE, r"can no longer be relied on"),
+    _r("bankruptcy or receivership", "earnings", "risk", -1.0, LARGE, r"entered bankruptcy"),
+    _r("a possible loss of its stock exchange listing", "regulation_legal", "risk", -0.5, MEDIUM, r"may lose a stock exchange listing"),
+    _r("a serious cybersecurity incident", "product", "risk", -0.5, MEDIUM, r"serious cybersecurity incident"),
+    _r("a write-down of its assets", "earnings", "margin", -0.5, MEDIUM, r"wrote down the value of assets"),
+    _r("a debt falling due early", "funding_dividend", "risk", -0.5, MEDIUM, r"brings a debt repayment forward"),
+)
+FILING = "A filing notice does not say what is in the document"
+
+
+def filing(title: str, tickers: set[str], categories: set[str], shares: dict, names: dict[str, str]) -> tuple[dict | None, str | None]:
+    """A company filing, by the numbered items the company itself ticked. Most say that something happened, not whether it was good."""
+    rule = next((r for r in _FILINGS if r.pattern.search(title)), None)
+    if not rule or not tickers:
+        return None, FILING
+    who = " and ".join(names.get(t, t) for t in sorted(tickers))
+    return _label(rule, sorted(tickers), None, title, reason=f"The filing's item number reports {rule.name}, which is usually bad for {who}."), None
 
 
 def company(title: str, ticker: str, shares: dict[str, tuple[str, ...]]) -> Rule | None:

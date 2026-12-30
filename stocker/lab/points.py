@@ -15,7 +15,7 @@ RETURNS = {
     "volatility": "For each share and timeframe, the expected size of a normal day's move, as a fraction. 0.02 means 2%. From 0.001 to 0.3.",
     "combiner": "For each share and timeframe, the combined signal S from -3 to +3, which replaces the app's weighted sum of factors.",
     "probability": "For each share and timeframe, the chance that the price is higher at the end, from 0.01 to 0.99.",
-    "news_scorer": "For each story, a number from -1 (bad for the company) to +1 (good). It replaces the direction the news AI gave.",
+    "news_scorer": "For each story, a number from -1 (bad for the company) to +1 (good). It replaces the direction the app's news reader gave.",
     "exit_rule": "For each position to sell now, a short reason in words. Leave out the positions to keep. It can only make the app sell earlier, never later.",
 }
 BOUNDS = {"factor": (-3.0, 3.0), "volatility": (0.001, 0.3), "combiner": (-3.0, 3.0), "probability": (0.01, 0.99), "news_scorer": (-1.0, 1.0)}

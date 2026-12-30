@@ -63,9 +63,9 @@ export function SourcesPage({ version }: { version: number }) {
       <Outdated error={q.error} at={q.at} />
       {!q.data ? (q.error ? <ErrorBox what="Sources" message={q.error} retry={q.reload} /> : <Loading what="sources" />) : (
         <>
-          <section className="block"><h2>News labeller</h2>
-            {!L ? <NA block reason="The app sent no labeller status." /> : <p><strong className={L.ok ? 'up' : 'stale'}>{L.ok ? 'Working' : 'Not working'}</strong>. Model: {L.model ?? 'none set'}. {L.note}{!L.ok && ' Stories are still shown but not scored.'}</p>}
-            <p className="quiet">The labeller runs on this computer. It reads and labels stories. It never gives a price or a probability.</p>
+          <section className="block"><h2>News reader</h2>
+            {!L ? <NA block reason="The app sent no labeller status." /> : <p><strong className={L.ok ? 'up' : 'stale'}>{L.ok ? 'Working' : 'Not working'}</strong>. {L.reader === 'rules' ? 'Written rules read each headline as it arrives.' : `AI model: ${L.model ?? 'none set'}.`} {L.note}{!L.ok && ' Stories are still shown but not scored.'}</p>}
+            <p className="quiet">The reader runs on this computer. It reads and labels stories. It never gives a price or a probability. <a href={go({ page: 'about' })}>How well it reads news</a></p>
           </section>
           <section className="block"><h2>Data sources</h2>
             {!q.data.sources.length && <p>No sources are set up.</p>}
@@ -109,6 +109,8 @@ const DIRECTION_TEST = [
   ["Ridge regression on all of these", "+0.024 (2.6)", "+0.036 (2.0)", "+0.070 (2.0)"],
   ["Boosted trees on all of these", "+0.023 (2.8)", "+0.035 (2.3)", "+0.060 (2.3)"],
 ];
+// From research/news_results.json, "Company headlines, held out"
+const READER_TEST = [["Written rules", "205", "39", "2", "8"], ["Score nothing", "174", "0", "0", "0"], ["Finance word list (Loughran and McDonald)", "121", "13", "4", "66"]];
 
 export function AboutPage() {
   return (
@@ -116,7 +118,7 @@ export function AboutPage() {
       <Head title="About the model">The weights, half-lives, thresholds and starting IC are judgements, not proven values. Nobody has shown that this model can predict share prices.</Head>
       <div className="prose">
         <section className="block"><h2>What it does</h2>
-          <p>A small AI model on this computer reads each story and labels it: which shares it affects, whether it looks good or bad, and how much it matters. Ordinary code then turns those labels, past prices and economic data into a forecast. The AI never gives a price or a probability.</p>
+          <p>Written rules on this computer read each headline as it arrives and label it: which shares it affects, whether it looks good or bad, and how much it matters. Ordinary code then turns those labels, past prices and economic data into a forecast. No AI model is needed, and the reader never gives a price or a probability.</p>
           <p>Most forecasts sit close to 50%. That is on purpose. Even with the strongest signals this model allows, the chance of rising only reaches about 58% to 59%. If you ever see 80% or 90% here, it is a fault.</p>
         </section>
         <section className="block"><h2>How the price range was chosen</h2>
@@ -150,9 +152,17 @@ export function AboutPage() {
             <li><Ext url="https://ideas.repec.org/a/oup/rasset/v11y2021i1p105-121..html">Fama and French, 2021 (abstract read)</Ext>: the extra return from cheap shares was much lower in the second half of 1963 to 2019, but the difference is not certain.</li>
           </ul>
         </section>
-        <section className="block"><h2>How well the AI reads news</h2>
-          <p>The free AI model was tested on 16 real headlines it had not been tuned on, marked by hand beforehand. Of the 10 that mattered to a share or the market, it got the direction right on 6, missed 4 and got none backwards. Small changes to the wording of its instructions moved that between 6 and 8. It correctly gave little or no score to 5 of the 6 that did not matter. This is a small test, and the marks were made by the app&rsquo;s own author.</p>
-          <p>The most credible and recent stories are read first. A news factor counts once at least 70% of its shortlist, by importance, has been read. Until then the forecast page says how much is waiting. Several headlines about one event count once.</p>
+        <section className="block"><h2>How well the app reads news</h2>
+          <p>Each headline is checked against written rules for events such as approvals, lawsuits, bans, contracts and results. A headline that fits no rule is shown but not scored. The rules were fixed first, then tested once on headlines that were not used to write them.</p>
+          <div className="scroll" tabIndex={0} role="region" aria-label="News reading test"><table className="data weights"><caption>217 checks of whether a headline was good, bad or nothing for a company</caption>
+            <thead><tr><th scope="col">Reader</th><th scope="col">Right</th><th scope="col">Important ones right, of 43</th><th scope="col">Backwards</th><th scope="col">Unimportant ones scored, of 174</th></tr></thead>
+            <tbody>{READER_TEST.map(w => <tr key={w[0]}><th scope="row">{w[0]}</th>{w.slice(1).map((v, i) => <td key={i}>{v}</td>)}</tr>)}</tbody></table></div>
+          <ul className="plain">
+            <li>The rules&rsquo; author marked these headlines, so the result probably flatters the rules. Evidence: weak.</li>
+            <li>In a separate test of 57 stories on one home PC, the small AI model used before (qwen2.5:3b) got 36 right. Scoring nothing at all got 48, and a larger model (qwen2.5:7b) got 52. The models took 1.1 and 2.4 seconds a story. The rules take less than a thousandth of a second.</li>
+            <li>Reading a headline correctly is not the same as predicting a price. No test here shows that news predicts prices.</li>
+          </ul>
+          <p>The AI model is still there as an option, off unless it is asked for in the settings file. Several headlines about one event count once.</p>
         </section>
         <section className="block"><h2>Pretend trades</h2>
           <ul className="plain">

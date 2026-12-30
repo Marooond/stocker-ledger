@@ -4,6 +4,7 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import threading
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -12,15 +13,16 @@ import httpx
 from stocker import calendars, db, labeller, permissions
 from stocker.adapters import alpaca, edgar, feeds, gdelt, gdelt_search, x, yahoo
 from stocker.adapters import text as names
-from stocker.adapters.base import Ctx, SourceBusy, SourceError, SourceOff, Story, check_on, note_status
+from stocker.adapters.base import Ctx, SourceBusy, SourceError, SourceOff, Story, check_on, forget, note_status
 from stocker.adapters.text import credibility, headline_tokens, same_event
 
 ROOT = Path(__file__).resolve().parent.parent
-ENV_KEYS = ("SEC_CONTACT", "STOCKER_MODEL", "ALPACA_KEY_ID", "ALPACA_SECRET_KEY", "GUARDIAN_API_KEY")
+ENV_KEYS = ("SEC_CONTACT", "STOCKER_MODEL", "STOCKER_NEWS_READER", "ALPACA_KEY_ID", "ALPACA_SECRET_KEY", "GUARDIAN_API_KEY")
 NEWS = {"edgar": edgar.fetch_stories, "gdelt": gdelt.fetch_stories, "gdelt_search": gdelt_search.fetch_stories,
         "alpaca": alpaca.fetch_stories, "x": x.fetch_stories, **{k: (lambda ctx, k=k: feeds.fetch_stories(ctx, k)) for k in feeds.KEYS}}
 CLUSTER_WINDOW = timedelta(hours=48)
 KEEP_NEWS_DAYS = 45
+_STORING = threading.Lock()
 
 
 def read_env(path: Path) -> dict[str, str]:
@@ -257,17 +259,17 @@ def _news_due(ctx: Ctx, key: str) -> bool:
     if ctx.cfg.get("force"):
         return True
     row = ctx.conn.execute("SELECT last_ok_at, last_attempt_at, expected_interval_s FROM source_status WHERE source=?", (key,)).fetchone()
-    if key == alpaca.KEY:  # its status row is shared with prices, so go by the stories themselves
-        last = ctx.conn.execute("SELECT MAX(seen_at) FROM stories WHERE source=?", (key,)).fetchone()[0]
-        return not last or ctx.now() - db.from_iso(last) >= timedelta(seconds=120)
+    if key == alpaca.KEY:  # its status row is shared with prices, and the worker that asks for its news sets the pace
+        return True
     if not row or not row["last_attempt_at"]:
         return True
-    if key == gdelt.KEY and row["last_ok_at"] == row["last_attempt_at"] and gdelt.behind(ctx):
+    waited = (ctx.now() - db.from_iso(row["last_attempt_at"])).total_seconds()
+    if key == gdelt.KEY and row["last_ok_at"] == row["last_attempt_at"] and (n := len(gdelt.due_files(ctx))) and (n > 2 or waited >= 55):
         return True  # still catching up, and the last pass worked
     interval = float(ctx.source(key).get("expected_interval_s") or 900)
     if not row["last_ok_at"] or row["last_ok_at"] < row["last_attempt_at"]:
         interval = min(interval, 120)
-    return (ctx.now() - db.from_iso(row["last_attempt_at"])).total_seconds() >= interval * 0.9
+    return waited >= interval * 0.9
 
 
 def story_id(source: str, source_story_id: str) -> str:
@@ -303,7 +305,14 @@ class _Clusters:
 
 
 def store_stories(ctx: Ctx, stories: list[Story]) -> int:
-    """Save new stories. A story already stored keeps its first seen_at."""
+    """Save new stories. A story already stored keeps its first seen_at. One source at a time, so copies of a story still find each other."""
+    if not stories:
+        return 0
+    with _STORING:
+        return _store(ctx, stories)
+
+
+def _store(ctx: Ctx, stories: list[Story]) -> int:
     conn, new = ctx.conn, 0
     now = ctx.now()
     seen = db.to_iso(now, round_up=True)
@@ -367,14 +376,16 @@ def relink_stories(conn, shares: list[dict]) -> int:
     return changed
 
 
-def refresh_news(conn, client: httpx.Client, cfg: dict | None = None) -> dict:
-    """Ask every news source that is on and due. One failing source never stops the others."""
+def news_sources(cfg: dict) -> list[str]:
+    return [k for k in cfg["sources"].get("sources", {}) if k != yahoo.KEY]
+
+
+def refresh_news(conn, client: httpx.Client, cfg: dict | None = None, only: str | None = None) -> dict:
+    """Ask every news source that is on and due, or just one. One failing source never stops the others."""
     out = {"ok": True, "new": 0, "sources": {}, "errors": []}
     try:
         ctx = _ctx(conn, client, cfg)
-        for key in ctx.cfg["sources"].get("sources", {}):
-            if key == yahoo.KEY:
-                continue
+        for key in [only] if only else news_sources(ctx.cfg):
             fn = NEWS.get(key)
             try:
                 check_on(ctx, key)
@@ -397,6 +408,7 @@ def refresh_news(conn, client: httpx.Client, cfg: dict | None = None) -> dict:
                 out["sources"][key] = "limit reached" if limit else "off"
             except Exception as e:
                 conn.rollback()
+                forget(key)
                 text = str(e) if isinstance(e, SourceError) else f"Unexpected problem: {type(e).__name__}"
                 note_status(ctx, key, ok=False, error=text)
                 out["sources"][key] = "failed"
@@ -405,6 +417,14 @@ def refresh_news(conn, client: httpx.Client, cfg: dict | None = None) -> dict:
         return out
     except Exception as e:
         return _failed(conn, e)
+
+
+def read_by_rules(conn, cfg: dict | None = None) -> int:
+    """Score every story the written rules have not read yet. It takes a fraction of a millisecond each, so it runs as soon as stories arrive."""
+    ctx = _ctx(conn, None, cfg)
+    n = labeller.run_rules(conn, ctx.cfg, now=ctx.now)
+    note_status(ctx, labeller.KEY, ok=True)
+    return n
 
 
 def label_pending(conn, cfg: dict | None = None) -> dict:

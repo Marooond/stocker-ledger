@@ -260,3 +260,42 @@ Same author, same five roles, still not independent.
 |---|---|---|
 | Is 60 days enough at 1 month? | Statistician: no. Quant: the brief sets 60, and the past tests must pass too. | Keep 60 as the brief says, and treat an early pass at 1 month with care. |
 | Ship examples that fail? | Banker: it looks odd. Risk officer: they show the conditions working. | Ship them as drafts, and say on the README that they are not recommendations. |
+
+
+# Live updates and reading news without an AI model, 30 December 2026
+
+## Statistician
+- 217 company checks on headlines kept apart until the rules were fixed: rules 205 right, nothing 174, Loughran-McDonald word list 121. On 74 industry and world headlines: 72, 52, 51.
+- The person who wrote the rules also marked the headlines, before running any reader. That flatters the rules. Evidence: weak. A second set of 57 stories, marked by someone else, is still to be run through the rules.
+- On that second set, qwen2.5:3b got 36 right, qwen2.5:7b 52, and scoring nothing 48. The 7b's lead over scoring nothing is 4 stories, which could be luck.
+- Accuracy hides what matters, because most headlines deserve no score. The study also reports missed, backwards and wrongly scored headlines.
+
+## Investment banker
+- Faster is worth most for company news. For the forecasts here, which look 1 day to 1 month ahead, seconds change almost nothing. Speed helps the reader see what is happening. It does not add skill.
+
+## Quant researcher
+- The rules give the same answer every time, name the rule used and can be tested honestly on old headlines. An AI model cannot, because it may have seen what happened next.
+- No test here shows that news read by either method predicts returns. The track record decides that.
+- Forecasts saved from now on have `rules-1` in their version, so the two readers can be told apart. Forecasts saved before are unchanged. In a live trial, both sides use the same reader on the same day, so the comparison stays fair.
+
+## Risk officer
+- Publishers who bar computer analysis (the BBC, the Guardian, the London Stock Exchange) are not scored by rules either. This is a second permission, and it defaults to no.
+- Yahoo's terms were read for the first time. They do not allow automatic collection without permission. Nothing new uses Yahoo. The existing use is the owner's decision, and is stated in the README and on the Sources page.
+- More requests are made to official feeds, each at most once a minute and with a daily limit. Feeds that support it answer "not changed" and send nothing.
+
+## Computer scientist
+| Problem | Effect | Fix |
+|---|---|---|
+| All news sources were asked one after another | One slow source held up the rest: a round took 35 seconds on the owner's PC | One worker for each source |
+| The AI read five stories, then waited | A backlog of hundreds of stories took many minutes | Rules read 345 stories before the first page opened |
+| A new price waited for the forecasts to be made again | Up to 30 seconds | Prices go to the screen by themselves within 0.25 seconds |
+| Figures from daily closes were worked out for each new price | Each rebuild took about twice as long | Kept until a daily close changes |
+| GDELT files were asked for after the time in their name | About 20 minutes lost | Asked for from 10 minutes before it |
+| The chart was drawn again from nothing at each update | It flickered and lost its place | The chart is moved |
+
+## Disagreements
+
+| Question | Views | Recommendation |
+|---|---|---|
+| Use the 7b model in the background to check the rules? | Statistician: its lead is too small to know. Computer scientist: it doubles the parts that can fail. | Leave it off. Look again once the second set has been run through every reader. |
+| Rebuild forecasts for every price? | Banker: no use at these timeframes. | At most every few seconds. |

@@ -1,4 +1,5 @@
-"""Turns a stored story into a checked label, using a small AI model running on this computer (Ollama).
+"""Turns a stored story into a checked label. The written rules in reader.py do this unless .env asks for a small AI model
+running on this computer (Ollama), which is what most of this file is for.
 
 The model only reads and labels. Its answer is untrusted: anything malformed, out of range, about a share the
 story does not name, or quoting words that are not in the story is rejected and never scored."""
@@ -12,7 +13,7 @@ from urllib.parse import urlsplit
 
 import httpx
 
-from stocker import db, permissions, shortlist
+from stocker import db, permissions, reader, shortlist
 
 KEY = "labeller"
 OLLAMA_URL = "http://127.0.0.1:11434"
@@ -171,6 +172,46 @@ def _ask(client: httpx.Client, base: str, model: str, story: sqlite3.Row, candid
         raise LabellerDown("Ollama's reply was not in the expected format") from e
 
 
+def may_read(story: sqlite3.Row) -> bool:
+    """May the written rules read this story? They run on this computer and are not AI, but a publisher that bars computer analysis is still respected."""
+    from_ai_source = permissions.allowed(story["source"], "send_to_ai", story["domain"])
+    return ((bool(story["may_send_to_ai"]) or not from_ai_source)  # where the source allows AI, "no" on a story means its byline names a barred publisher
+            and permissions.allowed(story["source"], "score_by_rules", story["domain"])
+            and permissions.allowed(story["source"], "score_by_rules", story["url"])
+            and not permissions.blocked_text(story_text(story)))
+
+
+def uses_ai(cfg: dict) -> bool:
+    """The written rules read the news unless the AI model is asked for in .env."""
+    return cfg["env"].get("STOCKER_NEWS_READER", "rules").lower() == "ai"
+
+
+def run_rules(conn, cfg: dict, *, now=db.utcnow, days: int = 45) -> int:
+    """Read every group of stories the current rules have not read. Returns how many were read."""
+    shares = cfg["shares"]["shares"]
+    aliases, names = {s["id"]: tuple(s["aliases"]) for s in shares}, {s["id"]: s["name"] for s in shares}
+    since = db.to_iso(now() - timedelta(days=days))
+    groups: dict[str, list] = {}
+    for r in conn.execute("SELECT s.* FROM stories s LEFT JOIN labels l ON l.cluster_id = s.cluster_id WHERE COALESCE(s.published_at, s.seen_at) >= ? "
+                          "AND (l.cluster_id IS NULL OR l.labeller_version <> ?) ORDER BY s.credibility DESC, s.seen_at, s.id", (since, reader.VERSION)):
+        groups.setdefault(r["cluster_id"], []).append(r)
+    rows = []
+    for cluster, found in groups.items():
+        story = next((r for r in found if may_read(r)), None)
+        if story is None:
+            continue
+        tickers = {r[0] for r in conn.execute("SELECT ticker FROM story_tickers WHERE story_id=?", (story["id"],))}
+        categories = {r[0] for r in conn.execute("SELECT category FROM story_categories WHERE story_id=?", (story["id"],))}
+        label, why = (reader.filing if story["kind"] == "filing" else reader.read)(story["title"], tickers, categories, aliases, names)
+        if addresses_ai(story_text(story)):
+            label, why = None, "The story contains text addressed to an AI: shown but not scored"
+        rows.append((cluster, label, why))
+    with conn:
+        for cluster, label, why in rows:
+            _save(conn, cluster, reader.VERSION, now(), label, why, commit=False)
+    return len(rows)
+
+
 def check_model(client: httpx.Client, base: str, model: str | None) -> None:
     if urlsplit(base).hostname not in ("127.0.0.1", "localhost", "::1"):
         raise LabellerDown("The labeller may only run on this computer")
@@ -187,7 +228,7 @@ def check_model(client: httpx.Client, base: str, model: str | None) -> None:
         raise LabellerDown(f"The model {model} is not installed in Ollama")
 
 
-def _save(conn, cluster_id: str, version: str, now: datetime, label: dict | None, reason: str | None) -> None:
+def _save(conn, cluster_id: str, version: str, now: datetime, label: dict | None, reason: str | None, commit: bool = True) -> None:
     d = label or {}
     conn.execute(
         "INSERT INTO labels(cluster_id,event_type,category,tickers,direction,relevance,novelty,materiality,driver,reason,evidence_quote,"
@@ -198,7 +239,8 @@ def _save(conn, cluster_id: str, version: str, now: datetime, label: dict | None
         (cluster_id, d.get("event_type"), None if d.get("category") == "none" else d.get("category"), json.dumps(d.get("tickers", [])),
          d.get("direction"), d.get("relevance"), d.get("novelty"), d.get("materiality"), None if d.get("driver") == "none" else d.get("driver"),
          d.get("reason"), d.get("evidence_quote"), version, db.to_iso(now, round_up=True), "rejected" if reason else "ok", reason))
-    conn.commit()
+    if commit:
+        conn.commit()
 
 
 def pending(conn, version: str, now: datetime, days: int = 45) -> list[str]:
@@ -206,7 +248,7 @@ def pending(conn, version: str, now: datetime, days: int = 45) -> list[str]:
     since = db.to_iso(now - timedelta(days=days))
     rows = conn.execute(
         "SELECT s.cluster_id, MIN(COALESCE(s.published_at, s.seen_at)) t, MAX(s.credibility) c, MAX(s.kind = 'filing') filing, "
-        "MAX(l.cluster_id IS NULL OR (l.status = 'rejected' AND l.labeller_version <> ?)) todo, "
+        "MAX(l.cluster_id IS NULL OR l.labeller_version LIKE 'rules-%' OR (l.status = 'rejected' AND l.labeller_version <> ?)) todo, "
         "(SELECT group_concat(ticker) FROM story_tickers x JOIN stories y ON y.id = x.story_id WHERE y.cluster_id = s.cluster_id) tickers, "
         "(SELECT group_concat(category) FROM story_categories x JOIN stories y ON y.id = x.story_id WHERE y.cluster_id = s.cluster_id) cats "
         "FROM stories s LEFT JOIN labels l ON l.cluster_id = s.cluster_id "

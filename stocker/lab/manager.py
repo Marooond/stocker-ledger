@@ -119,7 +119,7 @@ class Lab:
         return self.call(a, snap, snap["shares"])
 
     def rescored(self, a: Algorithm, stories: list[dict], now) -> list[dict]:
-        """The stories with the news scorer's direction in place of the AI's. A story it leaves out keeps the AI's."""
+        """The stories with the news scorer's direction in place of the app's. A story it leaves out keeps the app's."""
         usable = [s for s in stories if s["_label"] and s["_when"] > now - timedelta(days=self.svc.NEWS_DAYS)][:STORIES]
         snap = {"as_of": db.to_iso(now), "stories": {s["id"]: {
             "title": s["title"], "source": s["source"], "credibility": s["credibility"], "copies": s["copies"], "tickers": json.loads(s["_label"]["tickers"] or "[]"),

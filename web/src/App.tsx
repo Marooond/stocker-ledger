@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import type { Overview } from './types';
-import { DEMO, refreshAll, useApi, useLive } from './api';
+import { DEMO, refreshAll, useApi, useLive, withQuote } from './api';
 import { HORIZON_LABEL, mastDate, plain } from './format';
 import { Boundary, Change, Outdated } from './ui';
 import { go, useRoute, type Page } from './route';
@@ -16,8 +16,16 @@ const UTIL: [Page, string][] = [['log', 'Forecast log'], ['sources', 'Sources'],
 const TITLES: Record<Page, string> = { front: '', share: '', log: 'Forecast log', sources: 'Sources', about: 'About the model', portfolio: 'My portfolio', record: 'Track record', lab: 'Forecasting methods', algorithms: 'Algorithm Lab', alerts: 'Alerts' };
 
 export function App() {
-  const route = useRoute(), { version, live } = useLive();
-  const ov = useApi<Overview>('/api/overview', version), o = ov.data;
+  const route = useRoute(), { version, live, quotes } = useLive();
+  const got = useApi<Overview>('/api/overview', version);
+  const o = useMemo(() => {
+    const d = got.data;
+    if (!d) return d;
+    const shares = d.shares.map(s => withQuote(s, quotes[s.ticker]));
+    const newest = shares.reduce<string | null>((a, s) => (s.moved && s.price_time && (!a || s.price_time > a) ? s.price_time : a), d.live?.prices_at ?? null);
+    return { ...d, shares, indices: d.indices.map(i => withQuote(i, quotes[i.id])), live: d.live && { ...d.live, prices_at: newest } };
+  }, [got.data, quotes]);
+  const ov = { ...got, data: o };
   const main = useRef<HTMLElement>(null), first = useRef(true);
   const [msg, setMsg] = useState('');
   const [, tick] = useState(0);
@@ -72,7 +80,7 @@ export function App() {
         <Outdated error={ov.error} at={ov.at} />
         <Boundary key={place}>
           {route.page === 'front' ? <Front ov={ov} route={route} version={version} />
-            : route.page === 'share' ? <SharePage key={route.ticker} ticker={route.ticker!} version={version} ov={o} />
+            : route.page === 'share' ? <SharePage key={route.ticker} ticker={route.ticker!} version={version} ov={o} quote={quotes[route.ticker!]} />
             : route.page === 'log' ? <LogPage ticker={route.ticker} version={version} ov={o} />
             : route.page === 'sources' ? <SourcesPage version={version} />
             : route.page === 'about' ? <AboutPage />

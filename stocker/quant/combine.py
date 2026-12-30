@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import math
+from functools import lru_cache
 from collections.abc import Mapping, Sequence
 
 from scipy.stats import t as student_t
@@ -14,6 +15,11 @@ from .vol import sigma_h as horizon_sigma
 RANGES = {"50": (0.25, 0.75), "80": (0.1, 0.9), "95": (0.025, 0.975)}
 ADDED, SWAPPED = "lab_factor", "lab_signal"
 PERIOD = {"1d": "day", "1w": "week", "1m": "month"}
+
+
+@lru_cache(maxsize=64)
+def _point(q: float, df: float) -> float:
+    return float(student_t.ppf(q, df))
 
 
 def scale_k(df: float) -> float:
@@ -119,7 +125,7 @@ def forecast(z: Mapping[str, float | None | FactorScore], sigma_d: float, attent
 
     k = scale_k(df)
     p_up = float(student_t.cdf(mu / (sig * k), df))
-    ranges = {name: [price * math.exp(mu + sig * k * float(student_t.ppf(q, df))) for q in qs] for name, qs in RANGES.items()}
+    ranges = {name: [price * math.exp(mu + sig * k * _point(q, df)) for q in qs] for name, qs in RANGES.items()}
     lo, hi = param(cfg, "p_up_guard_low"), param(cfg, "p_up_guard_high")
     if not lo <= p_up <= hi:
         drift_led = abs(drift) > abs(alpha)

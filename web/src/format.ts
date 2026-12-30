@@ -32,6 +32,7 @@ export const sig = (v: number) => (v === 0 ? '0' : Math.abs(v) < 1e-4 ? v.toExpo
 
 const make = (o: Intl.DateTimeFormatOptions, timeZone = LONDON) => new Intl.DateTimeFormat('en-GB', { timeZone, ...o });
 const fTime = make({ hour: '2-digit', minute: '2-digit', hour12: false });
+const fSecond = make({ hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
 const fDayTime = make({ day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false });
 const fFull = make({ day: 'numeric', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });
 const fMast = make({ weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' });
@@ -46,6 +47,8 @@ export function parse(iso: string | null | undefined): Date | null {
 }
 export const londonDay = (d: Date) => fKey.format(d);
 export const mastDate = (iso: string | null) => fMast.format(parse(iso) ?? new Date());
+/** 14:32:05, for prices that are seconds old. */
+export const toSecond = (iso: string | null | undefined) => { const d = parse(iso); return d ? fSecond.format(d) : null; };
 export const clock = (d: Date) => fTime.format(d);
 export function stamp(iso: string | null | undefined, full = false): string | null {
   const d = parse(iso);

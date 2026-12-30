@@ -197,7 +197,7 @@ const SOURCES: SourcesData = {
     { key: 'demo_news', name: 'Demo Newswire', enabled: true, ok: false, last_ok_at: iso(7), last_error: 'Too many requests (429). Trying again later.', permissions: { store: true, display: true, send_to_ai: true, redistribute: null }, terms_url: 'https://example.com/terms', date_checked: dayOf(now), note: null },
     { key: 'demo_off', name: 'Demo filings', enabled: false, ok: null, last_ok_at: null, last_error: null, permissions: null, terms_url: null, date_checked: null, note: 'Needs a key.' },
   ],
-  labeller: { ok: true, model: 'demo-model', note: 'Pretend labeller for the demo.' },
+  labeller: { ok: true, model: 'demo-model', note: 'Pretend reader for the demo.', reader: 'ai' },
 };
 
 export function respond(path: string, method = 'GET'): unknown {
@@ -205,7 +205,7 @@ export function respond(path: string, method = 'GET'): unknown {
   if (method === 'POST') return { ok: true };
   if (u.pathname === '/api/overview') return {
     app_name: 'The Stocker Ledger', now: iso(0), categories: CATS.map(([key, label]) => ({ key, label })), lead_ticker: 'DEMOA', offline_gap: { hours: 14 }, unseen_alerts: 2, record_warnings: [], shares: ROWS.map(share),
-    live: { prices_at: iso(0.3), news_at: iso(0.1), unread: 4, models: true, models_why: null },
+    live: { prices_at: iso(0.3), news_at: iso(0.1), unread: 4, models: true, models_why: null, reader: 'rules', fast_us: false },
     since: { at: iso(14), stories: 111, scored: 11, inside: 9, shares: ROWS.map(share).filter(s => s.forecasts).map(s => ({ ticker: s.ticker, name: s.name, unit: s.unit, price_then: s.price! / (1 + s.change_pct! / 100), price_now: s.price!, change_pct: s.change_pct!, p_then: 0.511, p_now: s.forecasts!['1m']!.p_up!, label_then: 'No clear edge', label_now: s.suggestion!.label })).sort((a, b) => Math.abs(b.change_pct) - Math.abs(a.change_pct)) },
     indices: [{ id: 'X1', name: 'Pretend 500 tracker', price: 555.55, change_pct: 0.44, price_time: iso(0.3), delay_label: 'Delayed', stale: false }, { id: 'X2', name: 'Pretend 100 tracker', price: 11.11, change_pct: -0.22, price_time: iso(0.3), delay_label: 'Delayed', stale: false }],
   } satisfies Overview;

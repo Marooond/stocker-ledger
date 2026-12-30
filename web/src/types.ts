@@ -12,7 +12,7 @@ export interface Plan {
 export interface ShareRow {
   ticker: string; name: string; market: string; category: string;
   price: number | null; currency: string | null; unit: Unit; change_pct: number | null;
-  price_time: string | null; delay_label: string | null; stale: boolean; grade: string | null;
+  price_time: string | null; delay_label: string | null; stale: boolean; grade: string | null; moved?: boolean;
   forecasts: Record<Horizon, MiniForecast | null> | null;
   suggestion: Suggestion | null;
   by_method?: Record<string, Partial<Record<Horizon, MiniForecast>>>;
@@ -28,7 +28,7 @@ export interface IndexRow {
 export interface Overview {
   app_name: string; now: string; categories: { key: string; label: string }[]; indices: IndexRow[];
   lead_ticker: string | null; offline_gap: { hours: number } | null; shares: ShareRow[]; unseen_alerts?: number; record_warnings?: Horizon[];
-  since?: Since | null; live?: { prices_at: string | null; news_at: string | null; unread: number; models: boolean; models_why: string | null } | null;
+  since?: Since | null; live?: { prices_at: string | null; news_at: string | null; unread: number; models: boolean; models_why: string | null; reader?: 'rules' | 'ai'; fast_us?: boolean } | null;
 }
 /** What changed between the end of the last visit and now. */
 export interface Since {
@@ -109,7 +109,7 @@ export interface SourceRow {
   key: string; name: string; enabled: boolean; ok: boolean | null; last_ok_at: string | null; last_error: string | null;
   permissions: Record<string, unknown> | null; terms_url: string | null; date_checked: string | null; note: string | null;
 }
-export interface SourcesData { sources: SourceRow[]; labeller: { ok: boolean; model: string | null; note: string | null } | null }
+export interface SourcesData { sources: SourceRow[]; labeller: { ok: boolean; model: string | null; note: string | null; reader?: 'rules' | 'ai' } | null }
 
 export interface Trade {
   held: { horizon: Horizon; shares: number; price: number; filled_at: string; lower: number; upper: number; exit_by: string; value: number; gain: number } | null;

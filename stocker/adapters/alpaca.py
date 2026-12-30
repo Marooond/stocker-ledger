@@ -61,7 +61,8 @@ def get_quotes(ctx: Ctx) -> list[Quote]:
 
 def fetch_stories(ctx: Ctx) -> tuple[list[Story], list[str]]:
     ids = _symbols(ctx, benchmark=False)
-    start = db.to_iso(ctx.now() - timedelta(days=3))
+    newest = ctx.conn.execute("SELECT MAX(published_at) FROM stories WHERE source=?", (KEY,)).fetchone()[0]
+    start = max(db.to_iso(ctx.now() - timedelta(days=3)), db.to_iso(db.from_iso(newest) - timedelta(minutes=10)) if newest else "")
     params = {"symbols": ",".join(ids), "limit": "50", "sort": "desc", "start": start}
     stories = []
     for _ in range(4):

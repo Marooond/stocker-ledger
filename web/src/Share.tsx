@@ -1,6 +1,6 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import type { Forecast, Horizon, MethodsData, Move, Overview, ShareDetail } from './types';
-import { useApi } from './api';
+import { useApi, withQuote, type Quote } from './api';
 import { chance, day, HORIZONS, HORIZON_LABEL, isNum, money, plain, pounds, sig, signedPct, stamp } from './format';
 import { Change, ErrorBox, Loading, NA, Outdated, StoryLine, Tabs, Term, usePersist } from './ui';
 import { BAND, BLUE, PriceChart } from './PriceChart';
@@ -161,13 +161,13 @@ function BuySell({ d, h, reload }: { d: ShareDetail; h: Horizon; reload: () => v
   );
 }
 
-export function SharePage({ ticker, version, ov }: { ticker: string; version: number; ov: Overview | null }) {
+export function SharePage({ ticker, version, ov, quote }: { ticker: string; version: number; ov: Overview | null; quote?: Quote }) {
   const q = useApi<ShareDetail>(`/api/share/${encodeURIComponent(ticker)}`, version);
   const [h, setH] = useState<Horizon>('1w');
   const [method, setMethod] = usePersist('ledger.method', OWN), tests = useApi<MethodsData>('/api/methods', version);
   const d = q.data, seen = useMemo(() => q.data && detailBy(q.data, method), [q.data, method]);
   if (!d || !seen) return q.error ? <ErrorBox what={`The page for ${ticker}`} message={q.error} retry={q.reload} /> : <Loading what="forecast" />;
-  const s = d.share, f = d.forecasts?.find(x => x.horizon === h), c = d.cases?.[h];
+  const s = withQuote(d.share, quote), f = d.forecasts?.find(x => x.horizon === h), c = d.cases?.[h];
   const cat = ov?.categories.find(x => x.key === s.category)?.label;
   const missing = f?.factors.filter(x => !x.available) ?? [];
   const word = d.sentence?.['1w'];
@@ -179,7 +179,7 @@ export function SharePage({ ticker, version, ov }: { ticker: string; version: nu
         <h1 tabIndex={-1}>{s.name}</h1>
         <p className="sentence">{word || <NA block reason="No forecast sentence was supplied." />}</p>
         <div className="facts">
-          <div><span className="fl">Price</span><span className="fv num">{isNum(s.price) ? money(s.price, s.unit) : <NA reason={s.price_reason ?? 'No price received.'} />}</span><PriceNote s={s} /></div>
+          <div><span className="fl">Price</span><span className="fv num">{isNum(s.price) ? <span key={s.price} className={s.moved ? 'tick' : undefined}>{money(s.price, s.unit)}</span> : <NA reason={s.price_reason ?? 'No price received.'} />}</span><PriceNote s={s} /></div>
           <div><span className="fl">Today</span><span className="fv"><Change v={s.change_pct} /></span></div>
           <div><span className="fl"><Term k="grade">Data quality</Term></span><span className="fv">{s.grade ? `Grade ${s.grade}` : <NA reason="No grade given." />}</span>{missing.length > 0 && <span className="meta">{missing.length} of {f!.factors.length} factors missing</span>}</div>
           <div><span className="fl">Practice suggestion</span><span className="fv">{s.suggestion?.label ?? <NA reason="No suggestion made." />}</span>{s.suggestion?.horizon && s.suggestion.label !== 'No view' && <span className="meta">{HORIZON_LABEL[s.suggestion.horizon]} view{s.suggestion.confidence && s.suggestion.confidence !== 'None' ? `, confidence ${s.suggestion.confidence.toLowerCase()}` : ''}</span>}</div>

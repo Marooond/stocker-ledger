@@ -52,7 +52,7 @@ GET /api/share/{ticker} -> {share:(as overview row),forecasts:[Forecast x3],made
   history:[{date,close}] up to 2y,moves:{day:[Move],week:[Move],month:[Move]},stories:[Story],costs:{round_trip_pct}}
   Move={start,end,return_pct,market_part_pct,own_part_pct,z,stories:[Story]}  empty stories -> UI says "No clear cause found"
 GET /api/log?ticker= -> {rows:[{id,ticker,horizon,made_at,official,base_price,p_up,range80,target_date,model_version}],gaps:[{date,reason:"App closed"}]}
-GET /api/sources -> {sources:[{key,name,enabled,ok,last_ok_at,last_error,permissions:{..},terms_url,date_checked,note}],labeller:{ok,model,note}}
+GET /api/sources -> {sources:[{key,name,enabled,ok,last_ok_at,last_error,permissions:{..},terms_url,date_checked,note}],labeller:{ok,model,note,reader:'rules'|'ai'}}
 POST /api/refresh -> {ok:true}   WS /ws -> {"type":"updated"} ; client refetches.
 App name: "The Stocker Ledger".
 
@@ -92,3 +92,15 @@ GET /api/log.csv, /api/record, /api/portfolio, /api/alerts. POST /api/portfolio/
 - Tables: `algorithms`, `lab_tests` (one per version and period), `lab_forecasts`, `lab_exits`, `lab_events`. Results and events cannot be edited.
 - `GET /api/lab`, `/api/lab/job`, `/api/lab/brief?point=`, `/api/lab/algorithm?name=&version=`. `POST /api/lab/{add|approve|test|stop|shadow|activate|retire}`. A refusal is 409 with the reason in words.
 - A switched-on algorithm that fails is retired at once, the version before it takes over, and an alert says so. `model_version` on each forecast gains `+name@version`.
+
+## Live updates (30 December 2026)
+- `reader.read(title, tickers, categories, aliases, names)` and `reader.filing(...)` -> `(label or None, reason)`, in the AI label's form. `labeller.run_rules` stores them with `labeller_version` = `reader.VERSION`. Change the version whenever a rule changes: every stored story from the last 45 days is then read again.
+- `STOCKER_NEWS_READER` in .env: `rules` (default) or `ai`. The model version has `+rules-1` in it when the rules are in use.
+- Permission `may_score_by_rules` is separate from `may_send_to_ai`. Both default to no, and the blocked domains bar both.
+- One worker for each news source, one for prices, one that makes forecasts. `_build_step` runs a second after news, and while only prices move, at most every 5 seconds or 8 times as long as the last build took.
+- `/ws` sends `{type:"prices", quotes:{symbol:{price, price_time, change_pct}}}` within 0.25 s of a change, and `{type:"updated"}` when the pages were made again. The screen shows a quote only when it is later than the page's own.
+- `Service.daily_cache` holds figures made only from daily closes. `_check_daily` empties it when any close changes.
+- `fetch(..., only_if_changed=True)` sends ETag and Last-Modified back. `forget(source)` must follow a failure to store.
+- SEC: the feed of new filings once a minute, then only the companies in it, and every company each 15 minutes (`settings.edgar_sweep`).
+- GDELT: a file is asked for from 10 minutes before the time in its name, because that is when they appear.
+- `overview.live` gains `reader` and `fast_us`.

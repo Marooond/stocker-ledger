@@ -1,15 +1,18 @@
 """Company filings from the SEC. Only the filing index is read, never the document."""
 from __future__ import annotations
 
+import json
 import re
 from datetime import datetime, timedelta
 
 from stocker import db
-from stocker.adapters.base import APP_UA, Ctx, SourceError, Story, fetch, json_of
+from stocker.adapters.base import APP_UA, Ctx, SourceBusy, SourceError, SourceOff, Story, fetch, json_of
 from stocker.adapters.text import clean_text
 
 KEY = "edgar"
 URL = "https://data.sec.gov/submissions/CIK{cik}.json"
+LATEST = "https://www.sec.gov/cgi-bin/browse-edgar"  # the SEC's own feed of filings as they are accepted
+SWEEP = timedelta(minutes=15)  # every company is asked for this often. In between, only those that appear in the feed
 
 ITEMS = {
     "1.01": "signed a major agreement", "1.02": "ended a major agreement", "1.03": "entered bankruptcy or receivership",
@@ -71,16 +74,34 @@ def parse(data: dict, share: dict, forms: dict, since: datetime) -> list[Story]:
     return out
 
 
+def just_filed(ctx: Ctx, headers: dict) -> set[int]:
+    """Company numbers in the feed of the newest event filings."""
+    body = fetch(ctx, KEY, LATEST, params={"action": "getcurrent", "type": "8-K", "count": "100", "output": "atom"}, headers=headers).text
+    if "<feed" not in body[:2000]:
+        raise SourceError("The feed of new filings was not in the expected format")
+    return {int(x) for x in re.findall(r"\((\d{10})\) \((?:Filer|Subject)\)", body)}
+
+
 def fetch_stories(ctx: Ctx) -> tuple[list[Story], list[str]]:
     s = ctx.source(KEY)
     contact = ctx.cfg["env"].get("SEC_CONTACT")
     headers = {"User-Agent": f"{APP_UA} {contact}" if contact else APP_UA}
     since = ctx.now() - timedelta(days=s.get("backfill_days", 45))
-    stories, errors = [], []
+    stories, errors, only = [], [], None
+    row = ctx.conn.execute("SELECT value FROM settings WHERE key='edgar_sweep'").fetchone()
+    if row and not ctx.cfg.get("force") and timedelta(0) <= ctx.now() - db.from_iso(json.loads(row[0])) < SWEEP:
+        try:
+            only = just_filed(ctx, headers)
+        except (SourceBusy, SourceOff):
+            raise
+        except SourceError as e:  # the full look every 15 minutes still finds everything
+            return [], [f"The quick check for new filings failed: {e}"]
     for share in ctx.shares:
         if not share.get("cik"):
             continue
         ciks = [share["cik"], *s.get("extra_ciks", {}).get(share["id"], [])]
+        if only is not None and not only & {int(c) for c in ciks}:
+            continue
         listed = False
         for cik in ciks:
             data = json_of(fetch(ctx, KEY, URL.format(cik=str(cik).zfill(10)), headers=headers))
@@ -88,4 +109,6 @@ def fetch_stories(ctx: Ctx) -> tuple[list[Story], list[str]]:
             stories += parse(data, share, s["forms"], since)
         if not listed:
             errors.append(f"{share['id']}: the SEC no longer lists this ticker under the company number in use, so new filings may be missing")
+    if only is None:
+        ctx.conn.execute("INSERT OR REPLACE INTO settings VALUES('edgar_sweep',?)", (json.dumps(db.to_iso(ctx.now())),))
     return stories, errors

@@ -81,6 +81,13 @@ class _Pacer:
 
 
 PACER = _Pacer()
+_SEEN: dict[tuple[str, str], dict[str, str]] = {}  # (source, address) -> what to send back so that an unchanged page costs almost nothing
+
+
+def forget(source: str) -> None:
+    """Ask for full pages again, because the last ones were not stored."""
+    for k in [k for k in _SEEN if k[0] == source]:
+        del _SEEN[k]
 
 
 @dataclass
@@ -141,24 +148,30 @@ def _count_call(ctx: Ctx, source: str, limit: int | None) -> None:
 
 
 def fetch(ctx: Ctx, source: str, url: str, *, params: dict | None = None, headers: dict | None = None,
-          ok_statuses: tuple[int, ...] = (200,)) -> httpx.Response:
-    """One GET that obeys the source's switch, spacing and daily limit."""
+          ok_statuses: tuple[int, ...] = (200,), only_if_changed: bool = False) -> httpx.Response:
+    """One GET that obeys the source's switch, spacing and daily limit. With only_if_changed, an unchanged page answers 304 with no content."""
     s = check_on(ctx, source)
     PACER.wait(source, float(s.get("min_gap_s", 1)), ctx.clock, ctx.sleep)
     _count_call(ctx, source, s.get("daily_limit"))
     try:
-        r = ctx.client.get(url, params=params, headers={"User-Agent": APP_UA, **(headers or {})}, timeout=25, follow_redirects=True)
+        known = _SEEN.get((source, url), {}) if only_if_changed else {}
+        r = ctx.client.get(url, params=params, headers={"User-Agent": APP_UA, **known, **(headers or {})}, timeout=25, follow_redirects=True)
     except httpx.HTTPError as e:
         raise SourceError(f"Could not reach the source ({type(e).__name__})") from e
     if r.status_code in (429, 503):
         ra = r.headers.get("retry-after", "")
         wait = PACER.back_off(source, float(ra) if ra.isdigit() else None, ctx.clock)
         raise SourceBusy(f"The source asked us to slow down (HTTP {r.status_code}); trying again in {round(wait / 60, 1)} minutes")
+    if r.status_code == 304 and known:
+        PACER.ok(source)
+        return r
     if r.status_code not in ok_statuses:
         raise SourceError(f"The source answered HTTP {r.status_code}")
     if len(r.content) > MAX_BYTES:
         raise SourceError("The reply was too large")
     PACER.ok(source)
+    if only_if_changed:
+        _SEEN[source, url] = {ask: v for ask, got in (("If-None-Match", "etag"), ("If-Modified-Since", "last-modified")) if (v := r.headers.get(got))}
     return r
 
 

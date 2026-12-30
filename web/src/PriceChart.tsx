@@ -132,7 +132,9 @@ const SPANS = [['1 month', 21], ['3 months', 63], ['6 months', 126], ['1 year', 
 export function PriceChart({ detail, compact }: { detail: ShareDetail; compact?: boolean }) {
   const { share } = detail;
   const m = useMemo(() => buildModel(detail), [detail]);
-  const box = useRef<HTMLDivElement>(null), api = useRef<{ chart: IChartApi; line: ISeriesApi<'Line'> } | null>(null);
+  const box = useRef<HTMLDivElement>(null), api = useRef<{ chart: IChartApi; line: ISeriesApi<'Line'>; show: (m: ChartModel) => void } | null>(null);
+  const latest = useRef(m), shape = m && `${m.line.length} ${m.line[0]?.date} ${m.future.length} ${m.fan.length}`;
+  latest.current = m;
   const [span, setSpan] = useState<number>(63);
   const [at, setAt] = useState<string | null>(null);
   const [pick, setPick] = useState<number | null>(null);
@@ -157,16 +159,21 @@ export function PriceChart({ detail, compact }: { detail: ShareDetail; compact?:
         localization: { locale: 'en-GB', dateFormat: 'd MMM yyyy', priceFormatter: fmt },
       });
       const line = chart.addSeries(LineSeries, { color: INK, lineWidth: 2, priceLineVisible: false, lastValueVisible: false, crosshairMarkerRadius: 4 });
-      line.setData([...m.line.map(p => ({ time: p.date as Time, value: p.close })), ...m.future.map(d => ({ time: d as Time }))]);
-      line.attachPrimitive(new Fan(m.fan, m.now, fmt, small, compact ? [] : m.news.map(x => ({ n: x.n, date: x.date, close: m.line.find(p => p.date === x.date)!.close }))));
-      if (m.fan.length) {
-        const mid = chart.addSeries(LineSeries, { color: BLUE, lineWidth: 2, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      const mid = chart.addSeries(LineSeries, { color: BLUE, lineWidth: 2, lineStyle: LineStyle.Dashed, priceLineVisible: false, lastValueVisible: false, crosshairMarkerVisible: false });
+      let fan: Fan | null = null;
+      // Called again for every new price, so the chart moves without being drawn from nothing.
+      const show = (m: ChartModel) => {
+        line.setData([...m.line.map(p => ({ time: p.date as Time, value: p.close })), ...m.future.map(d => ({ time: d as Time }))]);
         mid.setData(m.fan.map(p => ({ time: p.date as Time, value: p.mid })));
-      }
+        if (fan) line.detachPrimitive(fan);
+        line.attachPrimitive(fan = new Fan(m.fan, m.now, fmt, small, compact ? [] : m.news.map(x => ({ n: x.n, date: x.date, close: m.line.find(p => p.date === x.date)!.close }))));
+      };
+      show(latest.current!);
       chart.subscribeCrosshairMove(e => setAt(e.time ? String(e.time) : null));
-      chart.subscribeClick(e => { const hit = m.news.find(x => x.date === e.time); if (hit && !compact) setPick(hit.n); });
-      api.current = { chart, line };
+      chart.subscribeClick(e => { const hit = latest.current?.news.find(x => x.date === e.time); if (hit && !compact) setPick(hit.n); });
+      api.current = { chart, line, show };
       const fit = () => {
+        const m = latest.current!;
         const back = Math.min(compact ? (small ? 21 : 63) : span, m.line.length - 1);
         const bars = back + m.future.length, w = Math.max(200, el.clientWidth - (small ? 56 : 72));
         const pad = m.fan.length ? (small ? 56 : 112) : 12;
@@ -180,7 +187,9 @@ export function PriceChart({ detail, compact }: { detail: ShareDetail; compact?:
     Promise.all([document.fonts.load("12px 'Libre Franklin Variable'"), document.fonts.load("600 12px 'Libre Franklin Variable'")]).then(build, build);
     return () => { dead = true; ro?.disconnect(); chart?.remove(); api.current = null; };
     // eslint-disable-next-line
-  }, [m, span, compact, share.unit]);
+  }, [shape, span, compact, share.unit]);
+
+  useEffect(() => { if (m) api.current?.show(m); }, [m]);
 
   if (!m) return <NA block reason="No price history has been downloaded for this share yet." />;
 

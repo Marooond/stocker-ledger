@@ -163,6 +163,7 @@ def test_war_news_helps_defence_and_hurts_chips(svc):
 
 @pytest.mark.parametrize("break_it, words", [("gdelt", "sources were not working"), ("labeller", "not been labelled")])
 def test_news_that_cannot_be_read_gives_no_view_and_says_why(svc, break_it, words):
+    svc.rules = False  # the AI model is in use
     fill(svc.conn, svc.cfg)
     sources_ok(svc.conn)
     svc.conn.execute("UPDATE source_status SET last_ok_at=?, last_error='down' WHERE source=?", (db.to_iso(NOW - timedelta(hours=9)), break_it))
@@ -336,6 +337,7 @@ def test_the_front_page_says_what_changed_since_the_last_visit(svc):
 
 
 def test_one_slow_ai_answer_does_not_blank_the_news(svc):
+    svc.rules = False
     fill(svc.conn, svc.cfg)
     sources_ok(svc.conn, error="timed out")
     assert svc._news_status(svc.conn, "UK", NOW + timedelta(minutes=10)) == "ok"
@@ -343,10 +345,11 @@ def test_one_slow_ai_answer_does_not_blank_the_news(svc):
 
 
 def test_every_start_and_the_button_ask_all_sources_at_once(svc):
-    assert svc._cfg("news").get("force") and svc._cfg("prices").get("force") and not svc._cfg("news").get("force")
+    assert set(svc.wakes) == {"prices", *svc.sources} and {"gdelt", "edgar", "alpaca", "fed", "boe"} <= set(svc.sources) and "yahoo" not in svc.sources
+    assert all(svc._cfg(k).get("force") for k in svc.wakes) and not svc._cfg("gdelt").get("force")
     svc.clock = NOW
-    assert svc.ask_now() and svc._cfg("news").get("force") and svc.ask_news.is_set()
-    assert not svc.ask_now() and not svc._cfg("news").get("force")  # not twice in a minute
+    assert svc.ask_now() and all(svc._cfg(k).get("force") and e.is_set() for k, e in svc.wakes.items())
+    assert not svc.ask_now() and not svc._cfg("gdelt").get("force")  # not twice in a minute
     svc.clock += timedelta(minutes=2)
     assert svc.ask_now()
 
@@ -395,4 +398,120 @@ def test_a_story_that_names_a_share_but_affects_another_says_so(svc):
     svc.rebuild(svc.conn)
     got = {t: next(s for s in svc.pages[t]["stories"] if s["id"] == "both") for t in ("AZN", "PFE")}
     assert (got["AZN"]["direction"], got["PFE"]["direction"]) == (-1.0, None)
-    assert "not about this share" in got["PFE"]["unscored_reason"]
+    assert "not judged to be about this share" in got["PFE"]["unscored_reason"]
+
+
+def set_price(svc, ticker, price, at):
+    svc.conn.execute("UPDATE quotes SET price=?, price_time=? WHERE symbol=?", (price, db.to_iso(at), ticker))
+    svc.conn.commit()
+
+
+def test_a_new_price_reaches_the_screen_without_new_forecasts(svc, monkeypatch):
+    fill(svc.conn, svc.cfg)
+    sources_ok(svc.conn)
+    svc.rebuild(svc.conn)
+    svc.find_ticks(svc.conn)
+    monkeypatch.setattr(svc, "rebuild", lambda conn: pytest.fail("prices must not wait for forecasts"))
+    c = TestClient(create_app(svc, background=False), base_url="http://127.0.0.1:8765")
+    with c.websocket_connect("ws://127.0.0.1:8765/ws", headers={"host": "127.0.0.1:8765", "origin": "http://127.0.0.1:8765"}) as ws:
+        first = ws.receive_json()
+        assert first["type"] == "prices" and "NVDA" in first["quotes"] and len(first["quotes"]) == svc.tick_no
+        set_price(svc, "NVDA", 123.0, NOW + timedelta(seconds=3))
+        assert svc.find_ticks(svc.conn) == 1 and svc.find_ticks(svc.conn) == 0
+        got = ws.receive_json()
+        prev = svc.conn.execute("SELECT prev_close FROM quotes WHERE symbol='NVDA'").fetchone()[0]
+        assert got == {"type": "prices", "quotes": {"NVDA": {"price": 123.0, "price_time": db.to_iso(NOW + timedelta(seconds=3)), "change_pct": pytest.approx(100 * (123 / prev - 1))}}}
+
+
+def test_forecasts_follow_news_at_once_and_prices_every_few_seconds(svc, monkeypatch):
+    built = []
+    monkeypatch.setattr(svc, "rebuild", lambda conn: built.append(1))
+    monkeypatch.setattr(svc.stop, "wait", lambda s: False)
+    clock = {"t": 1000.0}
+    monkeypatch.setattr("stocker.service.time.monotonic", lambda: clock["t"])
+    svc.built_at = 1000.0
+
+    def step(after, *, news=False, moved=False):
+        clock["t"] += after
+        if news:
+            svc.fresh.set()
+        svc.moved |= moved
+        before = len(built)
+        svc._build_step(None, None)
+        return len(built) > before
+
+    assert not step(1) and step(0, news=True) and not svc.fresh.is_set()
+    assert not step(2, moved=True) and step(4) and not svc.moved and not step(6) and step(25)
+
+
+def test_a_slow_news_source_holds_nothing_up(svc, monkeypatch):
+    """Every source has its own worker. One that never answers must not stop another's story from being read and shown."""
+    import threading
+    import time as clock
+    fill(svc.conn, svc.cfg)
+    sources_ok(svc.conn)
+    stuck = threading.Event()
+
+    def fake(conn, client, cfg=None, only=None):
+        if only == "gdelt_search":
+            stuck.wait(20)
+        if only == "gdelt" and not conn.execute("SELECT 1 FROM stories WHERE id='live'").fetchone():
+            story(conn, "live", "AZN", svc.now(), title="AstraZeneca wins FDA approval for lung cancer drug", category="pharma")
+            conn.commit()
+            return {"ok": True, "new": 1, "sources": {}}
+        return {"ok": True, "new": 0, "sources": {}}
+
+    monkeypatch.setattr(refresh, "refresh_news", fake)
+    monkeypatch.setattr(refresh, "refresh_prices", lambda *a: None)
+    monkeypatch.setattr(svc, "_range_step", lambda *a: None)
+    monkeypatch.setattr(svc, "_accounts_step", lambda *a: None)
+    real = datetime.now(NOW.tzinfo)
+    monkeypatch.setattr(svc, "now", lambda: NOW + (datetime.now(NOW.tzinfo) - real))
+    svc.cfg = svc.cfg | {"now": svc.now}
+    svc.start()
+    try:
+        began, got = clock.monotonic(), None
+        while clock.monotonic() - began < 12 and not (got and got["scored"]):
+            got = next((s for s in svc.pages.get("AZN", {}).get("stories") or [] if s["id"] == "live"), None)
+            clock.sleep(0.05)
+        assert got and got["scored"] and got["direction"] > 0
+    finally:
+        stuck.set()
+        svc.close()
+
+
+def test_figures_from_daily_closes_are_kept_until_a_close_changes(svc):
+    fill(svc.conn, svc.cfg)
+    sources_ok(svc.conn)
+    svc.rebuild(svc.conn)
+    kept, page = svc.daily_cache, svc.pages["AZN"]
+    set_price(svc, "AZN", svc.pages["AZN"]["share"]["price"] * 1.01, NOW)
+    svc.rebuild(svc.conn)
+    assert svc.daily_cache is kept and svc.pages["AZN"]["share"]["price"] != page["share"]["price"]
+    svc.conn.execute("UPDATE prices_daily SET adj_close=adj_close*1.02 WHERE symbol='AZN' AND date=(SELECT MAX(date) FROM prices_daily WHERE symbol='AZN')")
+    svc.conn.commit()
+    svc.rebuild(svc.conn)
+    assert svc.daily_cache is not kept
+    # The same answer as an app that has just been opened.
+    again = Service(svc.path, cfg=svc.cfg, now=lambda: NOW)
+    again.conn = again.connect()
+    again.rebuild(again.conn)
+    assert again.pages["AZN"]["forecasts"] == svc.pages["AZN"]["forecasts"]
+    again.conn.close()
+
+
+def test_the_rules_read_news_without_an_ai_model_and_leave_saved_forecasts_alone(svc):
+    fill(svc.conn, svc.cfg)
+    sources_ok(svc.conn)
+    svc.rebuild(svc.conn)
+    saved = [tuple(r) for r in svc.conn.execute("SELECT * FROM forecasts ORDER BY id")]
+    svc.conn.execute("DELETE FROM source_status WHERE source='labeller'")
+    story(svc.conn, "yes", "AZN", NOW - timedelta(hours=2), title="AstraZeneca wins FDA approval for lung cancer drug", category="pharma")
+    story(svc.conn, "bbc", "AZN", NOW - timedelta(hours=2), title="AstraZeneca wins approval for a new drug", source="bbc", may=0, category="pharma")
+    svc.conn.commit()
+    refresh.read_by_rules(svc.conn, svc.cfg | {"now": lambda: NOW})
+    svc.rebuild(svc.conn)
+    got = {s["id"]: s for s in svc.pages["AZN"]["stories"]}
+    assert got["yes"]["scored"] and not got["bbc"]["scored"] and "not score them" in got["bbc"]["unscored_reason"]
+    assert svc.pages["AZN"]["plan"]["1w"]["label"] and "rules-1" in svc.pages["AZN"]["model_version"]
+    assert [tuple(r) for r in svc.conn.execute("SELECT * FROM forecasts ORDER BY id")][:len(saved)] == saved

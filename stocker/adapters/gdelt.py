@@ -17,6 +17,7 @@ from stocker.adapters.text import clean_text, credibility, match_categories, mat
 KEY = "gdelt"
 URL = "https://data.gdeltproject.org/gdeltv2/{}.gkg.csv.zip"
 STEP = timedelta(minutes=15)
+EARLY = timedelta(minutes=10)  # a file named 14:30 has been appearing at about 14:19
 GIVE_UP = timedelta(hours=2)  # a file still absent after this is recorded as missing
 MAX_UNZIPPED = 150_000_000
 COLUMNS = 27
@@ -33,7 +34,8 @@ def due_files(ctx: Ctx) -> list[str]:
 
     Big stories are repeated for hours, so one file an hour finds them after a few days away without a very long download."""
     now = ctx.now().astimezone(UTC)
-    newest = now.replace(minute=now.minute - now.minute % 15, second=0, microsecond=0)
+    ahead = now + EARLY
+    newest = ahead.replace(minute=ahead.minute - ahead.minute % 15, second=0, microsecond=0)
     n = int(float(ctx.source(KEY).get("catch_up_hours", 24)) * 4)
     far = int(float(ctx.source(KEY).get("long_catch_up_hours", 0)) * 4)
     times = [newest - i * STEP for i in range(max(n, far))]
@@ -43,9 +45,8 @@ def due_files(ctx: Ctx) -> list[str]:
 
 
 def behind(ctx: Ctx) -> bool:
-    """Is there a file that should exist by now and has not been read?"""
-    cutoff = (ctx.now().astimezone(UTC) - 2 * STEP).strftime(_STAMP)
-    return any(x <= cutoff for x in due_files(ctx))
+    """Is there a file that should exist by now and has not been read? The newest may be a few minutes late, so it is asked for once a minute."""
+    return bool(due_files(ctx))
 
 
 def _when(record: list[str], extras: str, seen: datetime) -> datetime:

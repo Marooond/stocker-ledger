@@ -88,8 +88,9 @@ def fetch_stories(ctx: Ctx, source: str) -> tuple[list[Story], list[str]]:
     stories, errors, worked = [], [], 0
     for feed in s.get("feeds", []):
         try:
-            r = fetch(ctx, source, feed["url"])
-            stories += parse(r.content, ctx, source, s.get("kind", "news"), feed.get("category"))
+            r = fetch(ctx, source, feed["url"], only_if_changed=True)
+            if r.status_code != 304:
+                stories += parse(r.content, ctx, source, s.get("kind", "news"), feed.get("category"))
             worked += 1
         except SourceBusy:
             raise

@@ -5,13 +5,15 @@ import json
 import logging
 import math
 import threading
+import time
 from datetime import date, datetime, timedelta
+from functools import partial
 from pathlib import Path
 
 import httpx
 from scipy.stats import t as student_t
 
-from stocker import accounts, calendars, db, labeller, methods, portfolio, ranges, refresh, results, shortlist
+from stocker import accounts, calendars, db, labeller, methods, portfolio, ranges, reader, refresh, results, shortlist
 from stocker.lab.manager import Lab
 from stocker.quant import methods as maths
 from stocker.quant import FactorScore, NotAvailable, combine, events, factors, load_config, load_geo, moves, record, suggest, vol
@@ -50,7 +52,12 @@ class Service:
         self.costs = {m: suggest.round_trip_cost(m, self.model) for m in ("UK", "US")}
         self.auto_buy = True
         self.waiting: set[str] = set()
-        self.ask_news, self.force, self.asked_at = threading.Event(), {"prices", "news"}, None  # every start asks every source at once
+        self.sources = refresh.news_sources(self.cfg)
+        self.wakes = {k: threading.Event() for k in ("prices", *self.sources)}  # one for each worker that asks a source
+        self.force, self.asked_at = set(self.wakes), None  # every start asks every source at once
+        self.ticks: dict[str, dict] = {}  # symbol -> its newest price, sent to the screen without waiting for new forecasts
+        self.tick_no = 0
+        self.moved = False                # a price has changed since the forecasts were last made
         self.snap: dict[str, float | None] = {}
         self.replays: dict[str, dict] = {}
         self.lab = Lab(self, algorithms)
@@ -63,8 +70,11 @@ class Service:
         self.news: list[dict] = []
         self.unread: dict[str, float] = {}  # how much of each reading list the AI has not read yet
         self.price_cache: dict[tuple[str, str], dict[str, float]] = {}
+        self.daily: tuple | None = None  # says which daily closes the two caches were made from
+        self.daily_cache: dict[tuple, object] = {}  # figures made only from daily closes, so a new price in the day leaves them alone
         self.move_cache: dict[str, tuple] = {}
         self.accounts: dict[str, tuple] = {}  # ticker -> (quality score, what its page shows)
+        self.built_at, self.build_took = 0.0, 0.0
         self.version = 0                  # goes up whenever the pages change
         self.stop = threading.Event()
         self.fresh = threading.Event()    # something arrived, so rebuild the pages without waiting
@@ -72,6 +82,7 @@ class Service:
         self.gap_hours: float | None = None
         self.session: int | None = None
         self.started: datetime | None = None  # set while the background work runs
+        self.rules = not labeller.uses_ai(self.cfg)
         self.tried: set[str] = set()  # background steps that have finished at least once
 
     def connect(self):
@@ -98,7 +109,7 @@ class Service:
         return portfolio.Book(conn, self.shares, quotes, fx["price"] if fx else None, self.costs, now)
 
     def model_version(self) -> str:
-        return "+".join((self.model["model_version"], RANGE_MODEL_VERSION if self.range_model else "ewma", *self.in_use))
+        return "+".join((self.model["model_version"], *([reader.VERSION] if self.rules else []), RANGE_MODEL_VERSION if self.range_model else "ewma", *self.in_use))
 
     # ---------- reading ----------
 
@@ -107,11 +118,29 @@ class Service:
         return {r["date"]: r[col] for r in conn.execute(f"SELECT date, {col} FROM prices_daily WHERE symbol=? ORDER BY date", (symbol,)) if r[col]}
 
     def _prices(self, conn, symbol: str, col: str = "adj_close") -> dict[str, float]:
-        """Read once in each rebuild, because every share in a sector needs its peers' prices."""
+        """Kept until a new daily close arrives, because every share in a sector needs its peers' prices."""
         key = (symbol, col)
         if key not in self.price_cache:
             self.price_cache[key] = self._read_prices(conn, symbol, col)
         return self.price_cache[key]
+
+    def _check_daily(self, conn) -> None:
+        """Forget everything made from daily closes as soon as any of them changes."""
+        now = tuple(conn.execute("SELECT COUNT(*), MAX(fetched_at), MAX(date), TOTAL(close), TOTAL(adj_close) FROM prices_daily").fetchone())
+        if now != self.daily:
+            self.daily, self.price_cache, self.daily_cache = now, {}, {}
+
+    def _once(self, key: tuple, make):
+        """make(), worked out once for each set of daily closes. "Not available" is remembered too."""
+        if key not in self.daily_cache:
+            try:
+                self.daily_cache[key] = make()
+            except NotAvailable as e:
+                self.daily_cache[key] = e
+        got = self.daily_cache[key]
+        if isinstance(got, NotAvailable):
+            raise got
+        return got
 
     def _quote(self, conn, symbol: str, market: str, now: datetime) -> dict | None:
         row = conn.execute("SELECT * FROM quotes WHERE symbol=?", (symbol,)).fetchone()
@@ -155,12 +184,14 @@ class Service:
             when = db.from_iso(first["published_at"] or first["seen_at"])
             best, lab = max(g, key=lambda r: r["credibility"]), labels.get(cid)
             ok, may_send = bool(lab and lab["status"] == "ok"), any(r["may_send_to_ai"] for r in g)
+            if self.rules:
+                may_send = bool(lab) or any(labeller.may_read(r) for r in g)
             if ok:
                 why = None
             elif lab:
                 why = lab["reject_reason"] or "The label failed its checks"
             else:
-                why = "Waiting for the AI labeller" if may_send else "This source is not sent to the AI"
+                why = "Waiting to be read" if may_send else "The app may show this source's headlines but not score them"
             strength = lab["relevance"] * best["credibility"] * lab["novelty"] * lab["materiality"] * abs(lab["direction"]) if ok else 0
             out.append({
                 "id": cid, "title": best["title"], "summary": best["summary"], "url": best["url"], "source": self._source_name(best["source"]),
@@ -177,8 +208,8 @@ class Service:
                                    and s["_when"] >= now - timedelta(days=NEWS_DAYS)), now)
         chosen = {gid for lst in lists.values() for gid, _ in lst}
         for s in out:
-            s["minor"] = s["_waiting"] and s["id"] not in chosen
-            if s["minor"]:
+            s["minor"] = (not s["scored"] and s["_may_send"] if self.rules else s["_waiting"]) and s["id"] not in chosen
+            if s["minor"] and not self.rules:
                 s["unscored_reason"] = ("A filing notice does not say what is in the document" if s["kind"] == "filing" else
                                         "The AI reads the most credible and recent stories first")
         unread = {s["id"] for s in out if s["_waiting"]}
@@ -196,6 +227,8 @@ class Service:
 
         if not fresh("gdelt") or (market == "US" and not fresh("edgar")):
             return "sources_down"
+        if self.rules:
+            return "ok"
         ai = st.get(labeller.KEY)
         # One slow answer from the AI must not blank every share's news, so a failure counts once it has lasted 15 minutes.
         good = fresh(labeller.KEY) and (not ai["last_error"] or now - db.from_iso(ai["last_ok_at"]) < timedelta(minutes=15))
@@ -231,8 +264,7 @@ class Service:
                                                   lab["materiality"], calendars.trading_age(market, s["_when"], now)), kind))
                 when[s["id"]] = s["_when"]
         try:
-            _, ri, rm = factors.aligned_returns(own, mkt, self.model)
-            b = factors.beta(ri, rm)
+            b = self._once(("beta", me), lambda: factors.beta(*factors.aligned_returns(own, mkt, self.model)[1:]))
         except NotAvailable:
             b = None
 
@@ -247,7 +279,7 @@ class Service:
             ev = events.geo_events(items, cat, self.geo) if key == "geopolitics" else [e for e, _ in items]
             out[key] = {}
             if unread[key] > shortlist.MAX_WAITING:  # half a picture could point the wrong way
-                gap = FactorScore(None, f"Not available yet: the AI has read {100 * (1 - unread[key]):.0f}% of the stories on its list, and needs {100 * (1 - shortlist.MAX_WAITING):.0f}%",
+                gap = FactorScore(None, f"Not available yet: the app has read {100 * (1 - unread[key]):.0f}% of the stories on its list, and needs {100 * (1 - shortlist.MAX_WAITING):.0f}%",
                                   details={"status": "not_labelled"})
                 out[key] = dict.fromkeys(HORIZONS, gap)
                 continue
@@ -285,15 +317,23 @@ class Service:
         if not quote:
             raise NotAvailable("No price has arrived yet")
         own, mkt = self._prices(conn, ticker), self._prices(conn, bench)
-        p = list(own.values())
-        simple = vol.ewma_daily([math.log(b / a) for a, b in zip(p, p[1:])], self.model["params"]["ewma_decay"]["value"])
+
+        def simple_vol() -> float:
+            p = list(own.values())
+            return vol.ewma_daily([math.log(b / a) for a, b in zip(p, p[1:])], self.model["params"]["ewma_decay"]["value"])
+
+        simple = self._once(("simple", ticker), simple_vol)
         x = {"share": share, "quote": quote, "mkt_quote": mkt_quote, "simple": simple, "now": now,
              "got": {h: self.range_model.sigma_d(ticker, h, market, now) if self.range_model else None for h in HORIZONS}}
         news = self.news_by_horizon(conn, ticker, x, stories, now)
-        peers = {s["id"]: self._prices(conn, s["id"]) for s in self.shares.values() if s["category"] == cat and s["id"] != ticker}
-        drivers = {k: self._prices(conn, m["id"]) for k, m in self.cfg["shares"]["macro"].items()}
-        fixed = {"economy": factors.economy_z(own, mkt, drivers, self.model), "reversal": factors.reversal_z(own, peers, mkt, self.model),
-                 "trend": factors.trend_z(own, mkt, self.model), "quality": self.accounts.get(ticker, (None,))[0]}
+
+        def from_closes() -> dict:
+            peers = {s["id"]: self._prices(conn, s["id"]) for s in self.shares.values() if s["category"] == cat and s["id"] != ticker}
+            drivers = {k: self._prices(conn, m["id"]) for k, m in self.cfg["shares"]["macro"].items()}
+            return {"economy": factors.economy_z(own, mkt, drivers, self.model), "reversal": factors.reversal_z(own, peers, mkt, self.model),
+                    "trend": factors.trend_z(own, mkt, self.model)}
+
+        fixed = self._once(("factors", ticker), from_closes) | {"quality": self.accounts.get(ticker, (None,))[0]}
         return x | {"z": {h: fixed | news[h] for h in HORIZONS}, "attention": self._attention(conn, ticker, now)}
 
     def news_by_horizon(self, conn, ticker: str, x: dict, stories: list[dict], now: datetime) -> dict[str, dict[str, FactorScore]]:
@@ -311,7 +351,7 @@ class Service:
                **dict.fromkeys(("price", "currency", "unit", "change_pct", "price_time", "delay_label", "grade", "forecasts", "suggestion",
                                 "price_reason", "forecast_reason", "source"))}
         own, mkt = self._prices(conn, ticker), self._prices(conn, bench)
-        mine = [s if not s["scored"] or ticker in s["affects"] else s | {"direction": None, "scored": False, "unscored_reason": "The AI judged that this is not about this share, so at most it counts as sector news"}
+        mine = [s if not s["scored"] or ticker in s["affects"] else s | {"direction": None, "scored": False, "unscored_reason": "This headline was not judged to be about this share, so at most it counts as sector news"}
                 for s in stories if ticker in s["tickers"]]
         page = {"share": row, "made_at": db.to_iso(now), "model_version": self.model_version(),
                 **dict.fromkeys(("forecasts", "sentence", "cases", "strongest_objection", "would_change", "changed_since", "plan", "trade")),
@@ -568,8 +608,9 @@ class Service:
 
     def _live_status(self, conn, pages: dict) -> dict:
         st = {r["source"]: r["last_ok_at"] for r in conn.execute("SELECT source, last_ok_at FROM source_status")}
-        return {"prices_at": max((p["share"]["price_time"] for p in pages.values() if p["share"]["price_time"]), default=None), "news_at": st.get("gdelt"),
-                "unread": sum(1 for s in self.waiting), "models": bool(self.range_model), "models_why": None if self.range_model else self.range_error}
+        fast = bool(st.get("alpaca"))  # the free live US service has answered
+        return {"prices_at": max((p["share"]["price_time"] for p in pages.values() if p["share"]["price_time"]), default=None), "news_at": max((st[k] for k in self.sources if st.get(k)), default=None),
+                "unread": sum(1 for s in self.waiting), "reader": "rules" if self.rules else "ai", "fast_us": fast, "models": bool(self.range_model), "models_why": None if self.range_model else self.range_error}
 
     def methods_page(self, conn) -> dict:
         tests, live = methods.study(), methods.live(conn)
@@ -607,9 +648,9 @@ class Service:
         stories = self._stories(conn, now)
         book = self.book(conn, now)
         book.fill()
-        self.price_cache = {}
+        self._check_daily(conn)
         self.accounts = self._score_accounts(conn, book)
-        self.snap = self._snap_back(conn)
+        self.snap = self._once(("snap",), lambda: self._snap_back(conn))
         found, why = {}, {}
         for t in self.shares:
             try:
@@ -797,7 +838,7 @@ class Service:
                         "permissions": s["permissions"], **{k: s.get(k) for k in ("terms_url", "date_checked", "note")}})
         r = st.get(labeller.KEY, {})
         return {"sources": out, "labeller": {"ok": bool(r.get("last_ok_at")) and not r.get("last_error"), "model": self.cfg["env"].get("STOCKER_MODEL"),
-                                             "note": r.get("last_error")},
+                                             "note": r.get("last_error"), "reader": "rules" if self.rules else "ai"},
                 "range_model": {"ok": bool(self.range_model), "note": None if self.range_model else f"Not in use because {self.range_error}"}}
 
     # ---------- background work ----------
@@ -809,21 +850,30 @@ class Service:
         with conn:
             self.session = conn.execute("INSERT INTO app_sessions(started_at,last_alive_at) VALUES(?,?)", (db.to_iso(now),) * 2).lastrowid
         refresh.relink_stories(conn, self.cfg["shares"]["shares"])
+        if self.rules:
+            refresh.read_by_rules(conn, self.cfg)
         self._remember(conn, now)
         self.rebuild(conn)
         conn.close()
         self.started = now
-        for step, seconds, wake in ((self._price_step, 30, self.fresh), (self._news_step, 30, self.ask_news), (self._label_step, 5, self.stop),
-                                    (self._range_step, 300, self.stop), (self._accounts_step, 600, self.stop)):
-            t = threading.Thread(target=self._loop, args=(step, seconds, wake), name=step.__name__, daemon=True)
+        live = all(self.cfg["env"].get(k) for k in self.cfg["sources"]["sources"].get("alpaca", {}).get("needs_env", ["no such key"]))
+        # Every source has its own worker, and so has the making of forecasts, so nothing waits for anything slower than itself.
+        jobs = [(self._price_step, 3 if live else 5, self.wakes["prices"], "prices"), (self._build_step, 1, self.fresh, "forecasts"),
+                (self._range_step, 300, self.stop, "ranges"), (self._accounts_step, 600, self.stop, "accounts"), (self._alive_step, 30, self.stop, "alive")]
+        jobs += [(partial(self._news_step, k), 15 if k == "alpaca" else 10, self.wakes[k], k) for k in self.sources]
+        if not self.rules:
+            jobs.append((self._label_step, 1, self.stop, "labels"))
+        for step, seconds, wake, name in jobs:
+            t = threading.Thread(target=self._loop, args=(step, seconds, wake), name=name, daemon=True)
             t.start()
             self.threads.append(t)
+        self.fresh.set()  # the news read a moment ago is stamped to the next full second
 
     def close(self) -> None:
         self.stop.set()
         self.lab.stop.set()
-        self.fresh.set()
-        self.ask_news.set()
+        for e in (self.fresh, *self.wakes.values()):
+            e.set()
         for t in self.threads:
             t.join(3)
         if self.started and self.pages:  # closed within the first minutes: save what was on screen
@@ -840,9 +890,9 @@ class Service:
         if self.asked_at and now - self.asked_at < timedelta(minutes=1):
             return False
         self.asked_at = now
-        self.force |= {"prices", "news"}
-        self.ask_news.set()
-        self.fresh.set()
+        self.force |= set(self.wakes)
+        for e in self.wakes.values():
+            e.set()
         return True
 
     def _cfg(self, kind: str) -> dict:
@@ -862,24 +912,54 @@ class Service:
                 wake.wait(seconds)
         conn.close()
 
-    def _price_step(self, conn, client) -> None:
-        self.fresh.clear()
+    def _alive_step(self, conn, client) -> None:
         with conn:
             conn.execute("UPDATE app_sessions SET last_alive_at=? WHERE id=?", (db.to_iso(self.now()), self.session))
+
+    def _price_step(self, conn, client) -> None:
+        self.wakes["prices"].clear()
         refresh.refresh_prices(conn, client, self._cfg("prices"))
+        self.find_ticks(conn)
+
+    def find_ticks(self, conn) -> int:
+        """Notice which prices have changed. The browser gets these within a quarter of a second."""
+        n = 0
+        for r in conn.execute("SELECT symbol, price, prev_close, price_time FROM quotes").fetchall():
+            old = self.ticks.get(r["symbol"])
+            if old and (old["price"], old["price_time"]) == (r["price"], r["price_time"]):
+                continue
+            n += 1
+            self.ticks[r["symbol"]] = {"price": r["price"], "price_time": r["price_time"], "no": self.tick_no + n,
+                                       "change_pct": 100 * (r["price"] / r["prev_close"] - 1) if r["prev_close"] else None}
+        self.tick_no += n
+        self.moved |= n > 0
+        return n
+
+    def ticks_since(self, no: int) -> dict[str, dict]:
+        return {k: {x: v[x] for x in ("price", "price_time", "change_pct")} for k, v in list(self.ticks.items()) if v["no"] > no}
+
+    def _build_step(self, conn, client) -> None:
+        """Make the forecasts again: about a second after news arrives, and at most every few seconds while only prices move.
+        Without either, every half minute, because stories age and prices go stale."""
+        waited = time.monotonic() - self.built_at
+        if self.fresh.is_set():
+            self.stop.wait(1)  # times are kept to the second, and stories often arrive together
+        elif not (self.moved and waited >= max(5.0, 8 * self.build_took)) and waited < 30:
+            return
+        self.fresh.clear()
+        self.moved, began = False, time.monotonic()
         self.rebuild(conn)
+        self.built_at, self.build_took = time.monotonic(), time.monotonic() - began
 
-    @staticmethod
-    def _count(conn) -> int:
-        return conn.execute("SELECT COUNT(*) FROM stories").fetchone()[0]
-
-    def _news_step(self, conn, client) -> None:
-        self.ask_news.clear()
-        before = self._count(conn)
-        refresh.refresh_news(conn, client, self._cfg("news"))
-        first = "news" not in self.tried
-        self.tried.add("news")
-        if first or self._count(conn) != before:
+    def _news_step(self, key: str, conn, client) -> None:
+        self.wakes[key].clear()
+        got = refresh.refresh_news(conn, client, self._cfg(key), only=key)
+        read = refresh.read_by_rules(conn, self.cfg) if self.rules and (got.get("new") or not self.tried) else 0
+        self.tried.add(key)
+        first = "news" not in self.tried and set(self.sources) <= self.tried
+        if first:
+            self.tried.add("news")
+        if first or read or got.get("new"):
             self.fresh.set()
 
     def _label_step(self, conn, client) -> None:

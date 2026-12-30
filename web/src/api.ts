@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { isNum } from './format';
 
 export const DEMO = new URLSearchParams(location.search).get('demo') === '1';
 
@@ -49,9 +50,17 @@ export const refreshAll = () => request('/api/refresh', { method: 'POST' }) as P
 
 export type Live = 'demo' | 'on' | 'off' | 'connecting';
 
-/** Listens for {"type":"updated"} and bumps a counter so every screen refetches. */
-export function useLive(): { version: number; live: Live } {
-  const [version, setVersion] = useState(0);
+export interface Quote { price: number; change_pct: number | null; price_time: string }
+export type Quotes = Record<string, Quote>;
+
+/** The row with its newest price, when that is later than the one the page was built with. */
+export function withQuote<T extends { price: number | null; change_pct: number | null; price_time: string | null; moved?: boolean }>(row: T, q: Quote | undefined): T {
+  return q && isNum(q.price) && row.price_time && q.price_time > row.price_time ? { ...row, ...q, moved: true } : row;
+}
+
+/** New prices arrive by themselves and are shown at once. {"type":"updated"} means the forecasts or news changed, so every screen refetches. */
+export function useLive(): { version: number; live: Live; quotes: Quotes } {
+  const [version, setVersion] = useState(0), [quotes, setQuotes] = useState<Quotes>({});
   const [live, setLive] = useState<Live>(DEMO ? 'demo' : 'connecting');
   const dropped = useRef(false);
   useEffect(() => {
@@ -64,7 +73,11 @@ export function useLive(): { version: number; live: Live } {
         if (dropped.current) setVersion(v => v + 1);
       };
       ws.onmessage = e => {
-        try { if (JSON.parse(e.data)?.type === 'updated') setVersion(v => v + 1); } catch { /* ignore anything unexpected */ }
+        try {
+          const m = JSON.parse(e.data);
+          if (m?.type === 'updated') setVersion(v => v + 1);
+          else if (m?.type === 'prices' && m.quotes && typeof m.quotes === 'object') setQuotes(q => ({ ...q, ...m.quotes }));
+        } catch { /* ignore anything unexpected */ }
       };
       ws.onclose = () => {
         if (stop) return;
@@ -75,5 +88,5 @@ export function useLive(): { version: number; live: Live } {
     open();
     return () => { stop = true; clearTimeout(timer); ws?.close(); };
   }, []);
-  return { version, live };
+  return { version, live, quotes };
 }

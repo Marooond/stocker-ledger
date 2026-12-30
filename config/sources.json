@@ -6,20 +6,20 @@
       "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
       "delay": "Delayed. UK end-of-day prices are final about 20 minutes after the close.",
       "daily_limit": 6000, "expected_interval_s": 300, "min_gap_s": 0.1,
-      "terms_url": "https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html", "date_checked": "2026-12-21",
-      "note": "Unofficial and undocumented: it can change or stop without notice. Personal use only. The daily limit is our own, not a published one. The endpoint was checked working on this date; the terms page was not opened. UK prices arrive in pence. Yahoo's own adjusted close for London under-adjusts dividends by a factor of 100, so the app recalculates it from Yahoo's dividend list."
+      "terms_url": "https://legal.yahoo.com/us/en/yahoo/terms/otos/index.html", "date_checked": "2026-12-30",
+      "note": "Unofficial and undocumented: it can change or stop without notice. Personal use only. The daily limit is our own, not a published one. Its terms were read on 2026-12-30: section 2(d) does not allow data to be collected automatically without Yahoo's permission, so this source is used at your own choice, and nothing new has been added to it. Set enabled to false to stop. UK prices arrive in pence. Yahoo's own adjusted close for London under-adjusts dividends by a factor of 100, so the app recalculates it from Yahoo's dividend list."
     },
     "alpaca": {
       "name": "Alpaca (IEX prices and news)", "enabled": true, "needs_env": ["ALPACA_KEY_ID", "ALPACA_SECRET_KEY"],
-      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
-      "delay": "Live, from the IEX exchange only", "daily_limit": 20000, "expected_interval_s": 300, "min_gap_s": 0.35,
+      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false, "may_score_by_rules": true},
+      "delay": "Live, from the IEX exchange only", "daily_limit": 40000, "expected_interval_s": 300, "min_gap_s": 0.35,
       "terms_url": "https://alpaca.markets/disclosures", "date_checked": "2026-12-21",
-      "note": "Stays off until both keys are in .env. Not tested against the live service. AI use: no, because permission to give its news text to an AI model has not been confirmed. Date is that of the brief's notes, not of a reading of the terms."
+      "note": "Stays off until both keys are in .env. A free paper only account is enough and needs an email address. Not tested against the live service. AI use: no, because permission to give its news text to an AI model has not been confirmed. Date is that of the brief's notes, not of a reading of the terms."
     },
     "edgar": {
       "name": "SEC EDGAR filings", "enabled": true,
-      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": true},
-      "delay": "Minutes after the SEC accepts a filing", "daily_limit": 5000, "expected_interval_s": 900, "min_gap_s": 0.15,
+      "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": true, "may_score_by_rules": true},
+      "delay": "Minutes after the SEC accepts a filing", "daily_limit": 8000, "expected_interval_s": 60, "min_gap_s": 0.15,
       "terms_url": "https://www.sec.gov/os/accessing-edgar-data", "date_checked": "2026-12-21",
       "note": "AI use: yes, because these are public US government filing records. Only the filing's metadata is read, and the title is our own plain-English wording. The SEC allows 10 requests a second; the app stays under 7. Add SEC_CONTACT to .env so the SEC can reach you.",
       "backfill_days": 730,
@@ -34,10 +34,10 @@
       "permissions": {
         "may_display": true,
         "may_store": true,
-        "may_send_to_ai": true
+        "may_send_to_ai": true, "may_score_by_rules": true
       },
-      "delay": "Every 15 minutes, a few minutes after each quarter hour",
-      "daily_limit": 2000,
+      "delay": "A file every 15 minutes. In four files measured on 2026-12-30, half the pages were already about two hours old when the file appeared",
+      "daily_limit": 3000,
       "expected_interval_s": 900,
       "min_gap_s": 0.3,
       "terms_url": "https://www.gdeltproject.org/about.html#termsofuse",
@@ -63,7 +63,7 @@
       "permissions": {
         "may_display": true,
         "may_store": true,
-        "may_send_to_ai": true
+        "may_send_to_ai": true, "may_score_by_rules": true
       },
       "delay": "Updated every 15 minutes",
       "daily_limit": 300,
@@ -83,7 +83,7 @@
     "fed": {
       "name": "Federal Reserve press releases", "enabled": true,
       "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
-      "delay": "At publication", "daily_limit": 300, "expected_interval_s": 900, "min_gap_s": 1,
+      "delay": "At publication", "daily_limit": 2000, "expected_interval_s": 60, "min_gap_s": 1,
       "terms_url": "https://www.federalreserve.gov/disclaimer.htm", "date_checked": null,
       "note": "Not tested live. AI use: no until someone opens the terms page; US government work is normally public domain, so this can probably become yes.",
       "feeds": [{"url": "https://www.federalreserve.gov/feeds/press_all.xml", "category": "economy"}], "kind": "official"
@@ -91,7 +91,7 @@
     "boe": {
       "name": "Bank of England news", "enabled": true,
       "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
-      "delay": "At publication", "daily_limit": 300, "expected_interval_s": 900, "min_gap_s": 1,
+      "delay": "At publication", "daily_limit": 2000, "expected_interval_s": 60, "min_gap_s": 1,
       "terms_url": "https://www.bankofengland.co.uk/legal", "date_checked": null,
       "note": "Not tested live. AI use: no, terms not yet read.",
       "feeds": [{"url": "https://www.bankofengland.co.uk/rss/news", "category": "economy"}], "kind": "official"
@@ -99,7 +99,7 @@
     "ons": {
       "name": "Office for National Statistics", "enabled": true,
       "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
-      "delay": "At publication", "daily_limit": 300, "expected_interval_s": 1800, "min_gap_s": 1,
+      "delay": "At publication", "daily_limit": 1500, "expected_interval_s": 120, "min_gap_s": 1,
       "terms_url": "https://www.ons.gov.uk/help/termsandconditions", "date_checked": null,
       "note": "Not tested live, and the feed address is the least certain one here. AI use: no until someone opens the terms page; the Open Government Licence probably allows it.",
       "feeds": [{"url": "https://www.ons.gov.uk/releasecalendar?rss", "category": "economy"}], "kind": "official"
@@ -107,7 +107,7 @@
     "govuk": {
       "name": "GOV.UK (HM Treasury, Business and Trade)", "enabled": true,
       "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
-      "delay": "At publication", "daily_limit": 300, "expected_interval_s": 900, "min_gap_s": 1,
+      "delay": "At publication", "daily_limit": 3000, "expected_interval_s": 60, "min_gap_s": 1,
       "terms_url": "https://www.gov.uk/help/terms-conditions", "date_checked": null,
       "note": "Not tested live. AI use: no until someone opens the terms page; the Open Government Licence probably allows it.",
       "feeds": [{"url": "https://www.gov.uk/government/organisations/hm-treasury.atom", "category": "economy"},
@@ -117,7 +117,7 @@
     "bbc": {
       "name": "BBC News headlines", "enabled": true,
       "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
-      "delay": "At publication", "daily_limit": 600, "expected_interval_s": 600, "min_gap_s": 1,
+      "delay": "At publication", "daily_limit": 1500, "expected_interval_s": 180, "min_gap_s": 1,
       "terms_url": "https://www.bbc.co.uk/usingthebbc/terms/", "date_checked": "2026-12-21",
       "note": "Headline, credit and link only. AI use: no, because copies of its terms say AI or computer analysis needs permission. Not tested live. Date is that of the brief's notes; read the official terms.",
       "feeds": [{"url": "https://feeds.bbci.co.uk/news/business/rss.xml", "category": null},
@@ -127,7 +127,7 @@
     "guardian": {
       "name": "The Guardian headlines", "enabled": true,
       "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": false},
-      "delay": "At publication", "daily_limit": 450, "expected_interval_s": 900, "min_gap_s": 1.1,
+      "delay": "At publication", "daily_limit": 1000, "expected_interval_s": 180, "min_gap_s": 1.1,
       "terms_url": "https://www.theguardian.com/open-platform/terms-and-conditions", "date_checked": "2026-12-21",
       "note": "Uses the free API when GUARDIAN_API_KEY is in .env, otherwise the public headline feeds. Headline, credit and link only. AI use: no, because a third-party summary says AI and text mining need written permission. Not tested live. Date is that of the brief's notes; read the official terms.",
       "feeds": [{"url": "https://www.theguardian.com/uk/business/rss", "category": null},

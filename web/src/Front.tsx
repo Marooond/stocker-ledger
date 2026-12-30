@@ -1,7 +1,7 @@
 import { Fragment, useMemo, useState } from 'react';
 import type { MiniForecast, Overview, ShareDetail, ShareRow, Since, Story } from './types';
 import { useApi, type Loaded } from './api';
-import { chance, HORIZONS, HORIZON_LABEL, isNum, lean, money, stamp } from './format';
+import { chance, HORIZONS, HORIZON_LABEL, isNum, lean, money, stamp, toSecond } from './format';
 import { Change, DirectionMark, ErrorBox, Ext, isBreaking, Loading, NA, Outdated, storyAge, Tabs, Term, publisher, usePersist } from './ui';
 import { PriceChart } from './PriceChart';
 import { MethodPicker, OtherMethodNote } from './Methods';
@@ -12,7 +12,7 @@ export function PriceNote({ s }: { s: ShareRow }) {
   if (!isNum(s.price)) return null;
   return s.stale
     ? <span className="stale">Stale price, {stamp(s.price_time) ?? 'time not given'}</span>
-    : <span className="meta num">{s.delay_label ?? 'Delay not given'}, {stamp(s.price_time) ?? 'time not given'}</span>;
+    : <span className="meta num">{s.delay_label === 'Delayed' && s.market === 'UK' ? 'Delayed 15 to 20 minutes' : s.delay_label ?? 'Delay not given'}, {(s.delay_label?.startsWith('Live') ? toSecond(s.price_time) : stamp(s.price_time)) ?? 'time not given'}</span>;
 }
 
 function Mini({ f, s }: { f: MiniForecast | null | undefined; s: ShareRow }) {
@@ -30,9 +30,10 @@ function LiveLine({ o }: { o: Overview }) {
   const l = o.live;
   if (!l) return null;
   return (
-    <p className="live-line num"><strong>Up to date?</strong> Latest price {stamp(l.prices_at) ?? 'not received yet'}. News last collected {stamp(l.news_at) ?? 'not yet'}.{' '}
-      {l.unread ? `${l.unread} ${l.unread === 1 ? 'story is' : 'stories are'} waiting for the AI to read.` : 'The AI has read every story on its list.'}{' '}
-      {l.models ? 'Forecast models trained.' : `The better forecast models are not ready because ${l.models_why ?? 'they are still training'}.`}</p>
+    <p className="live-line num"><strong>Up to date?</strong> Latest price {stamp(l.prices_at) ?? 'not received yet'}. News last checked {stamp(l.news_at) ?? 'not yet'}.{' '}
+      {l.unread ? `${l.unread} ${l.unread === 1 ? 'story is' : 'stories are'} waiting to be read.` : 'Every story on the list has been read.'}{' '}
+      {l.models ? 'Forecast models trained.' : `The better forecast models are not ready because ${l.models_why ?? 'they are still training'}.`}{' '}
+      {l.fast_us === false && <>US prices are asked for about once a minute. <a href={go({ page: 'sources' })}>A free Alpaca key</a> makes that every 3 seconds.</>}</p>
   );
 }
 
@@ -140,7 +141,7 @@ export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Rou
             : <><p className="quiet hint">Select a headline to highlight the shares it affects.</p>
               <ul className={news.busy ? 'stories busy' : 'stories'}>{list.slice(0, shown).map(s => <NewsItem key={s.id} s={s} names={names} on={s.id === story} select={() => set({ story: s.id === story ? undefined : s.id })} />)}</ul>
               {list.length > shown ? <button type="button" className="btn" onClick={() => setShown(shown + PAGE)}>Show more news</button>
-                : !all && others > 0 && <button type="button" className="btn" onClick={() => { setAll(true); setShown(shown + PAGE); }}>Show {others} smaller {others === 1 ? 'story' : 'stories'} the AI has not read</button>}</>}
+                : !all && others > 0 && <button type="button" className="btn" onClick={() => { setAll(true); setShown(shown + PAGE); }}>Show {others} smaller {others === 1 ? 'story' : 'stories'} with no score</button>}</>}
         </section>
         <div className="fc">
           {!o ? (ov.error ? <ErrorBox what="Forecasts" message={ov.error} retry={ov.reload} /> : <Loading what="forecasts" />) : (
@@ -172,7 +173,7 @@ export function Front({ ov, route, version }: { ov: Loaded<Overview>; route: Rou
                           <button type="button" className="pick" aria-pressed={s.ticker === sel} onClick={() => set({ share: s.ticker === sel ? undefined : s.ticker, story: undefined })}>{s.name}</button>
                           <span className="meta">{s.ticker}, {s.market} <a className="open" href={go({ page: 'share', ticker: s.ticker })}>Full forecast<span className="sr"> for {s.name}</span></a>{hit.has(s.ticker) && <b className="tag">In this story</b>}</span>
                         </th>
-                        <td role="cell" data-l="Price">{isNum(s.price) ? <span className="num">{money(s.price, s.unit)}</span> : <NA reason={s.price_reason ?? 'No price received.'} />}{s.stale && <PriceNote s={s} />}</td>
+                        <td role="cell" data-l="Price">{isNum(s.price) ? <span key={s.price} className={s.moved ? 'num tick' : 'num'}>{money(s.price, s.unit)}</span> : <NA reason={s.price_reason ?? 'No price received.'} />}{s.stale && <PriceNote s={s} />}</td>
                         <td role="cell" data-l="Today"><Change v={s.change_pct} /></td>
                         {HORIZONS.map(h => <td role="cell" key={h} data-l={h === '1d' ? '1 day, experimental' : HORIZON_LABEL[h]}><Mini f={s.forecasts?.[h]} s={s} /></td>)}
                         <td role="cell" data-l="Suggestion">{s.suggestion ? <><strong className="sug">{s.suggestion.label}</strong>{s.suggestion.horizon && s.suggestion.label !== 'No view' && <span className="meta">{HORIZON_LABEL[s.suggestion.horizon]} view{s.suggestion.confidence && s.suggestion.confidence !== 'None' ? `, confidence ${s.suggestion.confidence.toLowerCase()}` : ''}</span>}</> : <NA reason="No suggestion made." />}</td>

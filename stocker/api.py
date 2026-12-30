@@ -233,10 +233,14 @@ def create_app(service: Service | None = None, background: bool = True) -> FastA
             await sock.close(1008)
             return
         await sock.accept()
-        seen = svc.version
+        seen, tick = svc.version, 0
         try:
             while not svc.stop.is_set():
-                await asyncio.sleep(1)
+                await asyncio.sleep(0.25)
+                if svc.tick_no != tick:
+                    no = svc.tick_no
+                    await sock.send_json({"type": "prices", "quotes": svc.ticks_since(tick)})
+                    tick = no
                 if svc.version != seen:
                     seen = svc.version
                     await sock.send_json({"type": "updated"})

@@ -7,7 +7,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 SOURCES_PATH = Path(__file__).resolve().parent.parent / "config" / "sources.json"
-ACTIONS = {"display", "store", "send_to_ai"}
+ACTIONS = {"display", "store", "send_to_ai", "score_by_rules"}
 
 # Never sent to AI, whichever service delivered the story. This is code, not config, so an edit to
 # sources.json cannot switch it off by accident.
@@ -59,14 +59,14 @@ def blocked_text(text: str | None) -> bool:
 
 
 def allowed(source: str, action: str, domain: str | None = None) -> bool:
-    """True only if sources.json says exactly true. `action` is display, store or send_to_ai."""
+    """True only if sources.json says exactly true. `action` is display, store, send_to_ai or score_by_rules."""
     action = action.removeprefix("may_") if isinstance(action, str) else ""
     record = load_sources().get("sources", {}).get(source)
     if action not in ACTIONS or not isinstance(record, dict):
         return False
     if record.get("permissions", {}).get("may_" + action) is not True:
         return False
-    if action == "send_to_ai":
+    if action in ("send_to_ai", "score_by_rules"):  # publishers who bar computer analysis bar both
         if record.get("needs_domain") and not host_of(domain):
             return False  # an aggregator's story whose real publisher is unknown
         if blocked_domain(domain):

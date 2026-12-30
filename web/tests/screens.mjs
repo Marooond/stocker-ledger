@@ -118,6 +118,25 @@ for (const w of [1440, 820, 390]) {
   await p.getByRole('button', { name: 'Run the past test' }).click(); await p.waitForTimeout(500); check((await text(p)).includes('25.0% done') && await p.getByRole('button', { name: 'Run the past test' }).isDisabled(), 'progress appears by itself');
   job = { ...job, running: false, error: 'You stopped the test. Nothing was saved' }; await p.waitForTimeout(1700); check((await text(p)).includes('did not finish') && (await text(p)).includes('Nothing was saved'), 'a stopped test says so');
 }
+{ // new prices arrive by themselves, and nothing is fetched again until the forecasts change
+  const days = Array.from({ length: 90 }, (_, i) => ({ date: new Date(Date.UTC(2026, 7, 1 + i)).toISOString().slice(0, 10), close: 100 + (i % 7) }));
+  const at = s => `2026-10-29T15:00:${s}Z`; let calls = 0, price = 105;
+  const row = (t, unit) => ({ ticker: t, name: `Pretend ${t}`, market: 'US', category: 'x', price, currency: 'USD', unit, change_pct: 1.5, price_time: at('00'), delay_label: 'Live (IEX only)', stale: false, grade: 'B', forecasts: { '1d': null, '1w': null, '1m': null }, suggestion: { label: 'No clear edge', horizon: '1w', reason: 'x' } });
+  const p = await page(1440, path => { calls++; return path === '/api/overview' ? { app_name: 'The Stocker Ledger', now: at('00'), categories: [{ key: 'x', label: 'Pretend' }], lead_ticker: 'AAA', offline_gap: null, unseen_alerts: 0, indices: [{ id: 'IX', name: 'Pretend tracker', price: 500, change_pct: 0.1, price_time: at('00'), delay_label: 'Live (IEX only)', stale: false }],
+    live: { prices_at: at('00'), news_at: at('00'), unread: 0, models: true, models_why: null, reader: 'rules', fast_us: true }, shares: [row('AAA', 'dollars'), row('BBB', 'dollars')] }
+    : path === '/api/news' ? { stories: [] } : path === '/api/share/AAA' ? { share: row('AAA', 'dollars'), prices: days, forecasts: [], stories: [], moves: null, sentence: { '1w': 'A pretend sentence.' }, plan: null, cases: null } : undefined; });
+  await p.goto(base + '#/'); await p.waitForTimeout(900); const before = calls, cell = () => p.locator('.shares tbody tr', { hasText: 'Pretend AAA' }).first().innerText();
+  const send = o => p.ws.send(JSON.stringify(o)), t0 = Date.now();
+  send({ type: 'prices', quotes: { AAA: { price: 107.25, change_pct: 3.67, price_time: at('03') }, IX: { price: 501.5, change_pct: 0.4, price_time: at('03') } } });
+  await p.waitForFunction(() => document.body.innerText.includes('107.25')); const took = Date.now() - t0;
+  check(took < 300 && (await cell()).includes('3.67') && (await text(p)).includes('+0.40%') && calls === before, `a new price is on the front page at once (${took} ms) with nothing fetched`);
+  send({ type: 'prices', quotes: { AAA: { price: 1.11, change_pct: -99, price_time: '2026-10-29T14:59:00Z' } } }); send({ type: 'prices', quotes: 'nonsense' }); await p.waitForTimeout(200);
+  check(!(await text(p)).includes('$1.11'), 'an older price never replaces a newer one');
+  await p.goto(base + '#/share/AAA'); await p.waitForTimeout(900); send({ type: 'prices', quotes: { AAA: { price: 108.5, change_pct: 4.9, price_time: at('06') } } }); await p.waitForTimeout(200);
+  check((await p.locator('.facts').innerText()).includes('108.50') && /\d\d:00:06/.test(await p.locator('.facts').innerText()), 'the share page shows the new price and its time to the second');
+  await p.evaluate(() => { window.kept = document.querySelector('.chart-box canvas'); }); price = 109; days[days.length - 1].close = 109; send({ type: 'updated' }); await p.waitForTimeout(700);
+  check(calls > before && await p.evaluate(() => window.kept && window.kept.isConnected), 'new forecasts arrive by themselves and the chart is moved, not drawn again'); check(!p.errs.filter(e => !/503/.test(e)).length, `live page has no errors ${p.errs}`);
+}
 { // pretend trading
   const p = await page(1440), D = '?demo=1#/';
   const open = async u => { await p.goto('about:blank'); await p.goto(base + D + u); await p.waitForTimeout(700); };

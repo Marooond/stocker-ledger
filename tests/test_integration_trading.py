@@ -138,7 +138,7 @@ def test_no_order_on_an_old_price_or_without_a_view(ready):
     with pytest.raises(Refused, match="out of date"):
         ready.order(ready.conn, "buy", "NVDA", "1w", 100)
     everything_fresh(ready, ready.clock)
-    ready.conn.execute("UPDATE source_status SET last_error='down', last_ok_at=NULL WHERE source='labeller'")
+    ready.conn.execute("UPDATE source_status SET last_error='down', last_ok_at=NULL WHERE source='gdelt'")
     ready.conn.commit()
     ready.rebuild(ready.conn)
     with pytest.raises(Refused, match="no view"):

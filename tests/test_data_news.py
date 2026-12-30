@@ -8,7 +8,7 @@ import pytest
 from test_data_helpers import NOW, SHARES, SOURCES, add_story, client, make_cfg, status, write_sources
 from stocker import db, permissions, refresh
 from stocker.adapters import edgar, gdelt, gdelt_search
-from stocker.adapters.base import PACER
+from stocker.adapters.base import PACER, forget
 from stocker.adapters.text import clean_text, credibility, headline_tokens, match_categories, match_tickers, safe_url, same_event
 
 S = SHARES["shares"]
@@ -17,6 +17,7 @@ S = SHARES["shares"]
 @pytest.fixture
 def conn():
     PACER.reset()
+    forget("boe")
     return db.connect(":memory:")
 
 
@@ -365,6 +366,8 @@ def test_alpaca_news(conn):
     refresh.refresh_news(conn, c, make_cfg(only=["alpaca"], env={"ALPACA_KEY_ID": "k", "ALPACA_SECRET_KEY": "s"}))
     assert len(stories(conn)) == 2 and all(s["may_send_to_ai"] == 0 for s in stories(conn))
     assert [tuple(r) for r in conn.execute("SELECT ticker FROM story_tickers")] == [("NVDA",)]
+    refresh.refresh_news(conn, c, make_cfg(only=["alpaca"], env={"ALPACA_KEY_ID": "k", "ALPACA_SECRET_KEY": "s"}))
+    assert c.calls[0].url.params["start"] == "2026-12-18T22:00:00Z" and c.calls[-1].url.params["start"] == "2026-12-21T07:50:00Z"
 
 
 # ---------- the whole round ----------
@@ -403,10 +406,92 @@ def test_a_broken_database_does_not_raise():
 def test_polling_interval_is_respected(conn):
     c = client(lambda r: rss(("Bank Rate held", "https://www.bankofengland.co.uk/1", "Mon, 21 Dec 2026 12:00:00 GMT", "")))
     cfg = make_cfg(only=["boe"])
-    for minutes, calls in ((0, 1), (5, 1), (11, 2)):
-        cfg["t"]["now"] += timedelta(minutes=minutes)
+    for seconds, calls in ((0, 1), (30, 1), (31, 2)):
+        cfg["t"]["now"] += timedelta(seconds=seconds)
         refresh.refresh_news(conn, c, cfg)
         assert len(c.calls) == calls
+
+
+def test_an_unchanged_feed_is_not_downloaded_again(conn, monkeypatch):
+    def reply(r):
+        if r.headers.get("if-none-match") == '"v1"':
+            return httpx.Response(304)
+        page = rss(("Bank Rate held", "https://www.bankofengland.co.uk/1", "Mon, 21 Dec 2026 12:00:00 GMT", ""))
+        return httpx.Response(200, content=page.content, headers={"etag": '"v1"'})
+    c, cfg = client(reply), {**make_cfg(only=["boe"]), "force": True}
+    feeds_n = len(cfg["sources"]["sources"]["boe"]["feeds"])
+    assert refresh.refresh_news(conn, c, cfg)["new"] == 1
+    out = refresh.refresh_news(conn, c, cfg)
+    assert out["ok"] and out["new"] == 0 and len(c.calls) == 2 * feeds_n and c.calls[-1].headers["if-none-match"] == '"v1"'
+    # When storing fails, the page is asked for in full next time, so nothing is lost.
+    forget("boe")
+    for table in ("story_categories", "story_tickers", "stories"):
+        conn.execute(f"DELETE FROM {table}")
+    conn.commit()
+    with monkeypatch.context() as m:
+        m.setattr(refresh, "store_stories", lambda *a: 1 / 0)
+        assert not refresh.refresh_news(conn, c, cfg)["ok"]
+    assert refresh.refresh_news(conn, c, cfg)["new"] == 1
+
+
+def test_one_source_can_be_asked_by_itself(conn):
+    c = client(lambda r: rss(("Bank Rate held", "https://www.bankofengland.co.uk/1", "Mon, 21 Dec 2026 12:00:00 GMT", "")))
+    out = refresh.refresh_news(conn, c, make_cfg(only=["fed", "boe"]), only="boe")
+    assert set(out["sources"]) == {"boe"} and {r.url.host for r in c.calls} == {"www.bankofengland.co.uk"}
+
+
+def test_the_newest_file_is_asked_for_early_and_once_a_minute_until_it_is_there(conn):
+    there = {"yes": False}
+
+    def reply(r):
+        ok = there["yes"] or "20261221221500" not in r.url.path
+        return httpx.Response(200, content=zipped(page("A quiet day in the village hall", "https://x.org/1"))) if ok else httpx.Response(404)
+    c, cfg = client(reply), files_cfg()
+    refresh.refresh_news(conn, c, cfg)
+    asked = lambda: sum("20261221221500" in r.url.path for r in c.calls)  # noqa: E731
+    cfg["t"]["now"] = NOW + timedelta(minutes=5, seconds=1)  # ten minutes before the time in its name
+    refresh.refresh_news(conn, c, cfg)
+    assert asked() == 1
+    cfg["t"]["now"] += timedelta(seconds=20)
+    refresh.refresh_news(conn, c, cfg)
+    assert asked() == 1
+    there["yes"] = True
+    cfg["t"]["now"] += timedelta(seconds=40)
+    refresh.refresh_news(conn, c, cfg)
+    assert asked() == 2 and conn.execute("SELECT status FROM gdelt_files WHERE name='20261221221500'").fetchone()[0] == "read"
+
+
+def test_a_new_filing_is_found_through_the_feed_without_asking_for_every_company(conn):
+    listed = {"n": "0000000001"}
+
+    def reply(r):
+        if r.url.path == "/cgi-bin/browse-edgar":
+            return httpx.Response(200, content=f"<?xml version='1.0'?><feed><entry><title>8-K - SOMEONE ({listed['n']}) (Filer)</title></entry></feed>".encode())
+        return filings("1045810", ("0001045810-26-000001", "2026-12-21T21:05:00.000Z", "8-K", "2.02")) if "1045810" in r.url.path else filings("2488", tickers=("AMD",))
+    c, cfg = client(reply), make_cfg(only=["edgar"], tickers=["NVDA", "AMD"])
+    refresh.refresh_news(conn, c, cfg)
+    assert len(c.calls) == 2  # the first look asks for every company
+    for want, extra in (("0000000001", 1), ("0001045810", 2)):  # the feed alone, then the feed and the one company in it
+        listed["n"], before = want, len(c.calls)
+        cfg["t"]["now"] += timedelta(minutes=1)
+        refresh.refresh_news(conn, c, cfg)
+        assert len(c.calls) - before == extra
+    before = len(c.calls)
+    cfg["t"]["now"] += timedelta(minutes=15)
+    refresh.refresh_news(conn, c, cfg)
+    assert len(c.calls) - before == 2  # everything again, in case the feed missed one
+
+
+def test_filings_are_still_found_when_the_feed_is_broken(conn):
+    c = client(lambda r: httpx.Response(200, content=b"<html>Down</html>") if r.url.path == "/cgi-bin/browse-edgar" else filings("1045810"))
+    cfg = make_cfg(only=["edgar"], tickers=["NVDA"])
+    refresh.refresh_news(conn, c, cfg)
+    cfg["t"]["now"] += timedelta(minutes=1)
+    out = refresh.refresh_news(conn, c, cfg)
+    assert "quick check" in out["errors"][0] and status(conn, "edgar")["last_ok_at"] == db.to_iso(cfg["t"]["now"])
+    cfg["t"]["now"] += timedelta(minutes=15)
+    refresh.refresh_news(conn, c, cfg)
+    assert [r.url.host for r in c.calls].count("data.sec.gov") == 2
 
 
 def test_duplicates_are_grouped_and_seen_time_is_never_moved(conn):
