@@ -210,8 +210,8 @@ const claudeData = (): ClaudeData => ({
   use: { calls: 11, cap: 40, frees_at: iso(-2), plan_used: 0.22, plan_kind: 'five_hour', today: { calls: 22, stories: 111, shares: 44, input_tokens: 55555, output_tokens: 11111 }, seconds: { read: 3.3, view: 5.5 } },
   queue: { stories: 2, shares: 1 }, reads: READS, agreement: { both: READS.filter(x => x.same !== null).length, same: READS.filter(x => x.same).length },
   views: Object.keys(VIEWS).map(t => opinion(t)!),
-  record: { claude: { '1d': { n: 222, days: 22, brier: 0.2477, app_brier: 0.2499, gap: -0.0022, t: -2.2 }, '1w': { n: 111, days: 11, brier: 0.2511, app_brier: 0.25, gap: 0.0011, t: 2.5 } },
-    claude_news: { '1d': { n: 222, days: 22, brier: 0.25, app_brier: 0.2499, gap: 0.0001, t: 0.3 } } },
+  record: { claude: { '1d': { n: 666, days: 66, needed: 60, verdict: 'better', brier: 0.2477, app_brier: 0.2499, gap: -0.0022, t: -3.3 }, '1w': { n: 111, days: 11, needed: 60, verdict: 'early', brier: 0.2511, app_brier: 0.25, gap: 0.0011, t: 2.5 } },
+    claude_news: { '1d': { n: 666, days: 66, needed: 60, verdict: 'no_difference', brier: 0.25, app_brier: 0.2499, gap: 0.0001, t: 0.3 } } },
 });
 function claudeShare(ticker: string): ClaudeShare {
   const view = opinion(ticker), stories = READS.filter(x => x.tickers.includes(ticker));

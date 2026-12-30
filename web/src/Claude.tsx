@@ -33,7 +33,7 @@ const Lean = ({ word, children }: { word: ViewWord; children: ReactNode }) => {
 };
 function Reading({ x }: { x: { direction: number | null; reason: string | null; size?: string | null } }) {
   const v = x.direction, flat = !isNum(v) || Math.abs(v) < 0.05 || x.size === 'none';
-  return <><Lean word={flat ? 'none' : v > 0 ? 'up' : 'down'}>{flat ? 'Neutral' : v > 0 ? 'Good' : 'Bad'}</Lean>{!flat && x.size && <>, {x.size} effect</>}{x.reason && <span className="meta">{x.reason}</span>}</>;
+  return <><Lean word={flat ? 'none' : v > 0 ? 'up' : 'down'}>{flat ? 'No effect' : v > 0 ? 'Good' : 'Bad'}</Lean>{!flat && x.size && <>, {x.size} effect</>}{x.reason && <span className="meta">{x.reason}</span>}</>;
 }
 const ClaudeSaid = ({ r }: { r: ClaudeRead }) => r.claude ? <Reading x={r.claude} /> : r.reject_reason ? <>Answer not used<span className="meta">{r.reject_reason}</span></> : <>Not read yet</>;
 const RulesSaid = ({ r }: { r: ClaudeRead }) => r.rules ? <Reading x={r.rules} /> : <>Not scored<span className="meta">No rule fitted this headline</span></>;
@@ -94,13 +94,13 @@ function Settings({ d, reload }: { d: ClaudeData; reload: () => void }) {
 }
 
 const PLAN: [string, string][] = [['five_hour', 'of the 5-hour limit'], ['seven_day', 'of the weekly limit']];
-function Use({ u }: { u: ClaudeData['use'] }) {
+function Use({ u, full }: { u: ClaudeData['use']; full: boolean }) {
   const t = u.today, secs = (v: number | null) => (isNum(v) ? `${plain(v, 1)} s` : 'None yet');
   return (
     <Block title="What it has used">
       <div className="facts four">
         <div><span className="fl">Calls in the last 5 hours</span><span className="fv num">{n0(u.calls)} of {n0(u.cap)}</span><span className="meta">Your cap</span></div>
-        <div><span className="fl">Share of your plan used</span>{isNum(u.plan_used) ? <><span className="fv num">{plain(u.plan_used * 100, 0)}%</span><span className="meta">{PLAN.find(x => u.plan_kind?.startsWith(x[0]))?.[1] ?? 'as Claude reports it'}, your own chats included</span></> : <span className="meta">Claude does not report it</span>}</div>
+        <div><span className="fl">Share of your plan used</span>{full ? <><span className="fv">All of it</span><span className="meta">Until it resets</span></> : isNum(u.plan_used) ? <><span className="fv num">{plain(u.plan_used * 100, 0)}%</span><span className="meta">{PLAN.find(x => u.plan_kind?.startsWith(x[0]))?.[1] ?? 'as Claude reports it'}, your own chats included</span></> : <span className="meta">Claude does not report it</span>}</div>
         <div><span className="fl">Tokens today</span><span className="fv num">{n0(t.input_tokens + t.output_tokens)}</span><span className="meta num">{n0(t.input_tokens)} sent, {n0(t.output_tokens)} received</span></div>
         <div><span className="fl">Typical time for a call</span><span className="fv num">{secs(u.seconds.read)}</span><span className="meta num">to read headlines. For views: {secs(u.seconds.view)}</span></div>
       </div>
@@ -157,18 +157,19 @@ function Reads({ d }: { d: ClaudeData }) {
   );
 }
 
-const verdict = (r: ClaudeScore) => !isNum(r.t) || !isNum(r.gap) || r.days < 20 || Math.abs(r.t) < 2 ? 'Too early to tell' : r.gap < 0 ? 'Claude did better than the app' : 'The app did better than Claude';
+const VERDICT: Record<ClaudeScore['verdict'], string> = { early: 'Too early to tell', better: 'Claude did better than the app', worse: 'The app did better than Claude', no_difference: 'No clear difference' };
+const NEEDED: Record<Horizon, number> = { '1d': 60, '1w': 60, '1m': 210 };
 function Against({ record }: { record: ClaudeData['record'] }) {
   return (
     <Block title="Has Claude done better than the app?">
-      <p className="quiet">Both are marked on the same saved forecasts, once the real price is known. Lower <Term k="brier">chance scores</Term> are better. A verdict needs 20 days and a gap too big to be likely luck.</p>
+      <p className="quiet">Both are marked on the same saved forecasts, once the real price is known. Lower <Term k="brier">chance scores</Term> are better. A verdict needs 60 days of results, or 210 at 1 month because those forecasts overlap, and a gap at least 3 times its likely error.</p>
       <Table label="Claude's record against the app" heads={['Method', 'Timeframe', 'Forecasts checked', 'Days', "Claude's score", "The app's score", 'Verdict']}>
         {([['claude', "Claude's view"], ['claude_news', 'Claude reads the news']] as const).flatMap(([k, name]) => HORIZONS.map(h => {
           const r = record[k]?.[h], got = r && r.n > 0 ? r : null, score = (v: number | null | undefined) => (isNum(v) ? plain(v, 4) : 'None yet');
           return (
             <tr role="row" key={k + h}>
-              <th role="rowheader" scope="row">{name}</th><Cell l="Timeframe">{HORIZON_LABEL[h]}</Cell><Cell l="Forecasts checked">{n0(got?.n ?? 0)}</Cell><Cell l="Days">{n0(got?.days ?? 0)}</Cell>
-              <Cell l="Claude's score">{score(got?.brier)}</Cell><Cell l="The app's score">{score(got?.app_brier)}</Cell><Cell l="Verdict"><strong>{got ? verdict(got) : 'Too early to tell'}</strong></Cell>
+              <th role="rowheader" scope="row">{name}</th><Cell l="Timeframe">{HORIZON_LABEL[h]}</Cell><Cell l="Forecasts checked">{n0(got?.n ?? 0)}</Cell><Cell l="Days">{n0(got?.days ?? 0)} of {n0(got?.needed ?? NEEDED[h])}</Cell>
+              <Cell l="Claude's score">{score(got?.brier)}</Cell><Cell l="The app's score">{score(got?.app_brier)}</Cell><Cell l="Verdict"><strong>{VERDICT[got?.verdict ?? 'early']}</strong></Cell>
             </tr>);
         }))}
       </Table>
@@ -180,7 +181,9 @@ const asked = (r: { asked?: number }) => r.asked ? 'Asked. The answer appears he
 
 export function ClaudePage({ version }: { version: number }) {
   const q = useApi<ClaudeData>('/api/claude', version), d = q.data, ask = usePost(q.reload);
-  useEvery(d && (d.status.busy || d.status.state === 'starting' || d.queue.stories + d.queue.shares > 0) ? 4000 : 60000, q.reload);
+  const [quick, setQuick] = useState(false);  // just after an ask, so the answer shows soon
+  useEffect(() => { if (!quick) return; const t = setTimeout(() => setQuick(false), 90000); return () => clearTimeout(t); }, [quick]);
+  useEvery(quick || d && (d.status.busy || d.status.state === 'starting') ? 4000 : 60000, q.reload);
   return (
     <>
       <Head title="Claude">A second opinion on the news and the shares, from Claude, through your own Claude plan.</Head>
@@ -188,14 +191,14 @@ export function ClaudePage({ version }: { version: number }) {
       {!d ? (q.error ? <ErrorBox what="The Claude page" message={q.error} retry={q.reload} /> : <Loading what="Claude" />) : (
         <>
           <Status d={d} />
-          <div className="cl-ask"><button type="button" className="btn" disabled={ask.busy} onClick={() => ask.run('/api/claude/ask', {}, asked)}>Ask Claude now</button><span className="meta">Counts towards your cap.</span></div>
+          <div className="cl-ask"><button type="button" className="btn" disabled={ask.busy} onClick={async () => { if (await ask.run('/api/claude/ask', {}, asked)) setQuick(true); }}>Ask Claude now</button><span className="meta">Counts towards your cap.</span></div>
           {ask.note}
           <div className="notice cl-sent">
             <p><strong>This uses your own Claude plan, shared with your chats.</strong> Headlines and the app&rsquo;s own scores are sent to Anthropic. Prices and your pretend portfolio are never sent.</p>
             <p>Claude&rsquo;s views do not change the suggestions, the pretend trades or the official log.</p>
           </div>
           <Settings d={d} reload={q.reload} />
-          <Use u={d.use} />
+          <Use u={d.use} full={d.status.state === 'limit'} />
           <Views views={d.views} />
           <Reads d={d} />
           <Against record={d.record} />

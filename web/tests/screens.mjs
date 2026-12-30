@@ -105,11 +105,13 @@ for (const w of [1440, 820, 390]) {
 { // five hundred shares
   const D = [0.01, 0.02, 0.05], fc = i => Object.fromEntries(['1d', '1w', '1m'].map((h, k) => [h, { p_up: 0.5 + (i % 9) / 200, mid: 100 + i, range80: [(100 + i) * (1 - D[k]), (100 + i) * (1 + D[k])] }]));
   const rows = Array.from({ length: 500 }, (_, i) => ({ ticker: `T${i}`, name: `Pretend company ${i}`, market: 'US', category: 'x', price: 100 + i, currency: 'USD', unit: 'dollars', change_pct: (i % 11) - 5, price_time: '2026-10-29T15:00:00Z', delay_label: 'Live (IEX only)', stale: false, grade: 'B', spark: Array.from({ length: 30 }, (_, j) => 100 + Math.sin(i + j)), forecasts: fc(i), suggestion: { label: i === 7 ? 'Buy' : 'No clear edge', horizon: '1w', reason: 'x' } }));
+  rows[300] = { ...rows[300], ticker: 'BA.US', name: 'Pretend planes' };
   for (const w of [1440, 390]) {
     const p = await page(w, path => path === '/api/overview' ? { app_name: 'x', now: '2026-10-29T15:00:00Z', categories: [{ key: 'x', label: 'Pretend' }], lead_ticker: null, offline_gap: null, unseen_alerts: 0, indices: [], shares: rows } : path === '/api/news' ? { stories: [] } : undefined);
     await shot(p, `many-${w}`, '#/shares'); check(await p.locator('table.list tbody tr').count() === 50 && (await text(p)).includes('500 shares'), `${w}: 500 shares show 50 at a time`);
     const slow = await p.evaluate(async () => { const b = document.querySelector('.tools input'), t = performance.now(); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value').set.call(b, 'company 49'); b.dispatchEvent(new Event('input', { bubbles: true })); await new Promise(r => requestAnimationFrame(() => setTimeout(r))); return performance.now() - t; });
     check(await p.locator('table.list tbody tr').count() === 11 && slow < 300, `${w}: finding among 500 takes ${Math.round(slow)} ms`);
+    await p.locator('.tools input').fill('ba'); check((await p.locator('table.list tbody .c-name').first().innerText()).replace(/\s+/g, ' ') === 'Pretend planes BA, Pretend', `${w}: BA.US is found and shown as BA`); await p.locator('.tools input').fill('company 49');
     const t0 = Date.now(); p.ws.send(JSON.stringify({ type: 'prices', quotes: { T49: { price: 777.25, change_pct: 1, price_time: '2026-10-29T15:00:09Z' } } })); await p.waitForFunction(() => document.body.innerText.includes('777.25')); check(Date.now() - t0 < 400, `${w}: a new price among 500 shows in ${Date.now() - t0} ms`);
   }
 }
@@ -173,7 +175,7 @@ for (const w of [1440, 820, 390]) {
       check(t.includes('Ready.') && t.includes('Pretend plan') && t.includes('11 of 40') && t.includes('22%') && t.includes('66,666'), 'the Claude page shows the plan and what was used');
       check(t.includes('shared with your chats') && t.includes('Prices and your pretend portfolio are never sent') && t.includes('do not change the suggestions'), 'the Claude page says what is sent and what it cannot change');
       const rec = await p.getByRole('table', { name: /record against/ }).locator('tbody tr').allInnerTexts();
-      check(rec.length === 6 && rec[0].includes('Claude did better') && rec.slice(1).every(x => x.includes('Too early to tell')), 'a verdict needs 20 days and a strength of 2');
+      check(rec.length === 6 && rec[0].includes('Claude did better') && rec[0].includes('66 of 60') && rec[3].includes('No clear difference') && rec[5].includes('0 of 210') && rec.filter(x => x.includes('Too early to tell')).length === 4, 'the verdicts come from the app, with the days they need');
       const rows = p.locator('.cl-reads tbody tr'), all = await rows.count(); await p.getByRole('button', { name: /Where they differ/ }).click();
       check(all === 7 && await rows.count() === 1 && (await rows.first().innerText()).includes('They differ'), 'disagreements can be shown alone');
       await p.getByRole('button', { name: 'Ask Claude now' }).click(); await p.waitForTimeout(200); check((await text(p)).includes('nothing was sent'), 'the demo asks nothing');

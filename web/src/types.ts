@@ -149,7 +149,7 @@ export interface ClaudeOpinion {
   ticker: string; name: string; made_at: string; model: string; why: string | null; against: string | null;
   views: Partial<Record<Horizon, { word: ViewWord; words: string; p_up: number | null }>>;
 }
-export interface ClaudeScore { n: number; days: number; brier: number | null; app_brier: number | null; gap: number | null; t: number | null }
+export interface ClaudeScore { n: number; days: number; needed: number; verdict: 'early' | 'better' | 'worse' | 'no_difference'; brier: number | null; app_brier: number | null; gap: number | null; t: number | null }
 export interface ClaudeData {
   status: { state: ClaudeState; words: string | null; plan: string | null; version: string | null; resets_at: string | null; busy: { kind: 'read' | 'view'; items: number } | null };
   settings: ClaudeSettings; models: { key: ClaudeSettings['model']; name: string; id: string; line: string }[];

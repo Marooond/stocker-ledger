@@ -3,7 +3,7 @@ import type { Overview, PortfolioData, ShareRow, Since, Story } from './types';
 import { useApi, type Loaded } from './api';
 import { chance, day, isNum, money, pounds, signedPct, stamp } from './format';
 import { Change, ErrorBox, Loading, Outdated } from './ui';
-import { labelWord, SIGNALS, watch } from './lib';
+import { labelWord, SIGNALS, sym, watch } from './lib';
 import { ShareTable, Spark, Timeframe, useTimeframe } from './List';
 import { counts, NewsItem } from './News';
 import { go } from './route';
@@ -56,7 +56,7 @@ function Money({ version }: { version: number }) {
 function Movers({ title, rows }: { title: string; rows: ShareRow[] }) {
   return (
     <div><h3>{title}</h3>
-      {!rows.length ? <p className="quiet">None today.</p> : <ul className="movers">{rows.map(s => <li key={s.ticker}><a href={go({ page: 'share', ticker: s.ticker })}><span><strong>{s.name}</strong><span className="meta">{s.ticker}</span></span><Spark v={s.spark} /><span className="num mv">{money(s.price!, s.unit)}<Change v={s.change_pct} /></span></a></li>)}</ul>}
+      {!rows.length ? <p className="quiet">None today.</p> : <ul className="movers">{rows.map(s => <li key={s.ticker}><a href={go({ page: 'share', ticker: s.ticker })}><span><strong>{s.name}</strong><span className="meta">{sym(s.ticker)}</span></span><Spark v={s.spark} /><span className="num mv">{money(s.price!, s.unit)}<Change v={s.change_pct} /></span></a></li>)}</ul>}
     </div>
   );
 }
