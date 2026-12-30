@@ -79,10 +79,10 @@ function forecast(r: Row, horizon: Horizon, h: number): Forecast {
 const forecasts = (r: Row) => (r[4] === null ? null : HS.map(([a, b]) => forecast(r, a, b)));
 
 function share(r: Row): ShareRow {
-  const fs = forecasts(r), cost = 0.004, wk = fs?.[1], stale = r[0] === 'DEMOG';
+  const spark = history(r).slice(-30).map(x => x.close), fs = forecasts(r), cost = 0.004, wk = fs?.[1], stale = r[0] === 'DEMOG';
   const label = !wk || stale ? 'No view' : wk.S >= 0.5 ? (wk.alpha > cost ? 'Buy' : 'Lean buy') : wk.S <= -0.5 ? 'Lean sell' : 'No clear edge';
   return {
-    ticker: r[0], name: r[1], market: r[2], category: r[3], price: r[4], currency: 'USD', unit: r[5], change_pct: r[6],
+    spark, ticker: r[0], name: r[1], market: r[2], category: r[3], price: r[4], currency: 'USD', unit: r[5], change_pct: r[6],
     price_time: r[4] === null ? null : stale ? iso(24 * 5) : iso(0.3), delay_label: r[4] === null ? null : 'Live (IEX only)', stale, grade: r[4] === null ? 'D' : 'B',
     price_reason: r[4] === null ? 'The demo price source sent nothing.' : null, forecast_reason: r[4] === null ? 'No price to start from.' : null, source: r[4] === null ? null : 'a made-up source',
     forecasts: fs && Object.fromEntries(fs.map(f => [f.horizon, { p_up: f.p_up, range80: f.ranges['80'], mid: f.mid }])) as ShareRow['forecasts'],

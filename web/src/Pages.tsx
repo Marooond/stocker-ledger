@@ -170,7 +170,7 @@ export function AboutPage() {
             <li>An order fills at the first price stamped after it was placed.</li>
             <li>A holding is sold when its price reaches either edge of the 80% range saved when it was bought, when its timeframe ends, or when the signal turns to -0.5 or below.</li>
             <li>Dividends are left out of the portfolio and of the market line beside it.</li>
-            <li>If the track record is worse than simple guesses, "Buy" is reduced to "Lean buy" and the app stops buying by itself.</li>
+            <li>If the track record is worse than simple guesses, "Buy" is reduced to "Leaning up" and the app stops buying by itself.</li>
           </ul>
         </section>
         <section className="block"><h2>Starting numbers that are judgements</h2>
@@ -181,7 +181,7 @@ export function AboutPage() {
             <li><strong>Half-lives.</strong> A story counts half as much after 1 trading day in the 1-day view, 3 in the 1-week view and 10 in the 1-month view.</li>
             <li><strong>Skill (IC).</strong> Starts at 0.03 and can never go above 0.05.</li>
             <li><strong>Market drift.</strong> 0.02% a day for every share.</li>
-            <li><strong>Suggestion thresholds.</strong> A combined <Term k="score">score</Term> of 0.5 or more is needed for "Buy" or "Lean buy", and -0.5 or less for "Lean sell".</li>
+            <li><strong>Suggestion thresholds.</strong> A combined <Term k="score">score</Term> of 0.5 or more is needed for "Buy" or "Leaning up", and -0.5 or less for "Leaning down". The saved log and the code call these "Lean buy" and "Lean sell".</li>
             <li><strong>Costs.</strong> 0.4% to buy and later sell a share, for the spread and for changing pounds into dollars.</li>
           </ul>
           <p className="quiet">These are the values the model starts with. The settings file can change them. "Show the maths" on each share page has the numbers used in that forecast.</p>

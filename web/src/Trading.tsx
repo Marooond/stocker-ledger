@@ -4,6 +4,7 @@ import { DEMO, send, useApi } from './api';
 import { chance, day, HORIZONS, HORIZON_LABEL, isNum, money, plain, pounds, signedPct, stamp } from './format';
 import { ErrorBox, Loading, NA, Outdated, Term } from './ui';
 import { BLUE } from './PriceChart';
+import { reword, sym } from './lib';
 import { go } from './route';
 
 export const Head = ({ title, children }: { title: string; children: ReactNode }) => <header className="page-head"><h1 tabIndex={-1}>{title}</h1><p className="sentence">{children}</p></header>;
@@ -144,7 +145,7 @@ export function PortfolioPage({ version, cats }: { version: number; cats: Map<st
               </Table>
             )}
             {p.orders.length > 0 && <><h3 className="gap">Waiting for the next price</h3>
-              <ul className="plain">{p.orders.map(o => <li key={o.id}>{o.side === 'buy' ? `Buy ${pounds(o.amount!)} of ${o.name}, up to ${money(o.limit_price!, o.unit)}, until ${day(o.valid_until)}` : `Sell ${o.name}`}. {o.reason}. <button type="button" className="link" disabled={busy} onClick={() => run('/api/portfolio/cancel', { id: o.id }, 'Order cancelled.')}>Cancel<span className="sr"> the {o.name} order</span></button></li>)}</ul></>}
+              <ul className="plain">{p.orders.map(o => <li key={o.id}>{o.side === 'buy' ? `Buy ${pounds(o.amount!)} of ${o.name}, up to ${money(o.limit_price!, o.unit)}, until ${day(o.valid_until)}` : `Sell ${o.name}`}. {reword(o.reason)}. <button type="button" className="link" disabled={busy} onClick={() => run('/api/portfolio/cancel', { id: o.id }, 'Order cancelled.')}>Cancel<span className="sr"> the {o.name} order</span></button></li>)}</ul></>}
           </Block>
           <Block title="Against simply buying the market">{p.history.length > 1 ? <Growth rows={p.history} /> : <p>The chart needs two finished trading days. It starts on the day of your first pretend trade.</p>}</Block>
           <div className="two">
@@ -258,7 +259,7 @@ export function AlertsPage({ version }: { version: number }) {
           {q.data.unseen > 0 && <p><button type="button" className="btn" disabled={busy} onClick={() => run('/api/alerts/seen', {}, 'All alerts marked as seen.')}>Mark all as seen</button></p>}
           {note}
           {!q.data.alerts.length ? <p>No alerts yet.</p> : <ul className="alerts">{q.data.alerts.map(a => (
-            <li key={a.id} className={a.seen ? '' : 'new'}><p className="kicker">{!a.seen && <strong>New. </strong>}{KIND[a.kind] ?? a.kind}, {stamp(a.created_at)}</p><p>{a.text} {a.ticker && <a href={go({ page: 'share', ticker: a.ticker })}>Open {a.ticker}</a>}</p></li>))}</ul>}
+            <li key={a.id} className={a.seen ? '' : 'new'}><p className="kicker">{!a.seen && <strong>New. </strong>}{KIND[a.kind] ?? a.kind}, {stamp(a.created_at)}</p><p>{reword(a.text)} {a.ticker && <a href={go({ page: 'share', ticker: a.ticker })}>Open {sym(a.ticker)}</a>}</p></li>))}</ul>}
         </>
       )}
     </>
