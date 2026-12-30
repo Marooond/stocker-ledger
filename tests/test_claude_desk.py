@@ -10,7 +10,7 @@ from datetime import timedelta
 import fake_claude
 import pytest
 from fastapi.testclient import TestClient
-from test_integration_app import NOW, fill, sources_ok, story
+from test_integration_app import NOW, core_config, fill, sources_ok, story
 
 from stocker import calendars, db, labeller, methods, portfolio, refresh
 from stocker.api import create_app
@@ -21,7 +21,7 @@ HOUR = timedelta(hours=1)
 
 
 def service(path, exe="off", now=NOW):
-    cfg = refresh.load_config()
+    cfg = core_config()
     s = Service(path, cfg=cfg | {"env": {"STOCKER_CLAUDE": str(exe)}}, now=lambda: s.clock)
     s.clock, s.conn = now, s.connect()
     return s
