@@ -148,5 +148,5 @@ def fetch_stories(ctx: Ctx) -> tuple[list[Story], list[str]]:
         if not last or ctx.now() - datetime.strptime(last, _STAMP).replace(tzinfo=UTC) > GIVE_UP:
             raise SourceError("GDELT has not published a new file for over two hours")
     now = db.to_iso(ctx.now())
-    ctx.conn.executemany("INSERT OR REPLACE INTO gdelt_files VALUES(?,?,?,?)", [(n, now, s, k) for n, s, k in handled])
+    ctx.notes.append(("INSERT OR REPLACE INTO gdelt_files VALUES(?,?,?,?)", [(n, now, s, k) for n, s, k in handled]))
     return stories, list(dict.fromkeys(errors))

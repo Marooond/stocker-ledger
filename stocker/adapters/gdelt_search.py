@@ -14,9 +14,9 @@ MAX_QUERY = 240  # GDELT refuses long queries
 
 
 def queries(ctx: Ctx) -> list[str]:
-    """Company names packed into as few OR queries as fit, then the world-news queries."""
+    """The core shares' names, because hundreds would take this slow backup too long, packed into as few OR queries as fit, then the world-news queries."""
     s = ctx.source(KEY)
-    terms = [t for share in ctx.shares for t in s.get("search_terms", {}).get(share["id"], share["aliases"])]
+    terms = [t for share in ctx.shares if share.get("core") for t in s.get("search_terms", {}).get(share["id"], share["aliases"])]
     suffix, packed, group = " sourcelang:english", [], []
     for t in dict.fromkeys('"' + t.replace('"', "").replace("-", " ") + '"' for t in terms):
         if group and len("(" + " OR ".join(group + [t]) + ")" + suffix) > MAX_QUERY:

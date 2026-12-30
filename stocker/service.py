@@ -24,12 +24,63 @@ PERIOD = {"1d": "day", "1w": "week", "1m": "month"}
 TYPE = {"sanctions_tariffs": "sanctions or tariffs", "energy_supply": "energy supply"}  # labeller name -> maths name
 NAMES = {"company_news": "Company news", "sector_news": "Sector news", "geopolitics": "Geopolitics"}
 NEWS_DAYS = 45
-RANGE_MODEL_VERSION = "ranges-3"
+RANGE_MODEL_VERSION = "ranges-4"
 RANK = {"Buy": 3, "Lean buy": 2, "Lean sell": 1}
+MOVED = 0.001        # a price this much away from the one a page was made with makes the page out of date
+PASS_SECONDS = 1.5   # how long one update may take before the shares done so far are shown
+RELOAD = timedelta(seconds=60)
+
+
+class StoryList(list):
+    """Every known story, newest first, with quick ways to find those that matter to one share."""
+
+    def __init__(self, stories):
+        super().__init__(stories)
+        self.at = {s["id"]: i for i, s in enumerate(self)}
+        self.about: dict[str, list] = {}   # share -> stories whose headline names it
+        self.named: dict[str, list] = {}   # share -> scored stories judged to be about it
+        self.sector: dict[str, list] = {}  # sector -> scored stories about it
+        self.world: list[dict] = []        # scored world events naming no company
+        self.events: dict[tuple, tuple] = {}
+        self.marks: dict[tuple, int] = {}
+        for s in self:
+            for t in s["tickers"]:
+                self.about.setdefault(t, []).append(s)
+            if lab := s["_label"]:
+                who, kind = json.loads(lab["tickers"] or "[]"), TYPE.get(lab["event_type"], lab["event_type"])
+                s["_who"], s["_kind"] = who, kind
+                for t in who:
+                    self.named.setdefault(t, []).append(s)
+                if kind in events.GEO_TYPES and not who:
+                    self.world.append(s)
+                elif lab["category"]:
+                    self.sector.setdefault(lab["category"], []).append(s)
+
+    def event(self, s: dict, market: str, now: datetime) -> events.Event:
+        """The same for every share in one update, so it is worked out once."""
+        if self.events.get((s["id"], market), (None,))[0] != now:
+            lab = s["_label"]
+            self.events[s["id"], market] = (now, events.Event(s["id"], lab["direction"], lab["relevance"], s["credibility"], lab["novelty"], lab["materiality"],
+                                                              calendars.trading_age(market, s["_when"], now)))
+        return self.events[s["id"], market][1]
+
+    def mark(self, ticker: str, category: str) -> tuple:
+        """Changes whenever a story that this share uses arrives or is read differently."""
+        def of(key: tuple, group: list) -> int:
+            if key not in self.marks:
+                self.marks[key] = hash(tuple((s["id"], s["copies"], s["direction"], s["credibility"], s["scored"]) for s in group))
+            return self.marks[key]
+        return (of(("about", ticker), self.about.get(ticker, [])), of(("named", ticker), self.named.get(ticker, [])),
+                of(("sector", category), self.sector.get(category, [])), of(("world",), self.world))
 
 
 def _local(now: datetime, market: str) -> date:
     return now.astimezone(calendars.ZONES[market]).date()
+
+
+def _short(price: float) -> float:
+    """Seven figures, for the list of shares, which is sent again after every update."""
+    return float(f"{price:.7g}")
 
 
 def public(s: dict) -> dict:
@@ -70,14 +121,22 @@ class Service:
         self.record: dict[str, dict] = results.track_record([], *self._skill())
         self.pages: dict[str, dict] = {}  # ticker -> share page
         self.front: dict | None = None
-        self.news: list[dict] = []
+        self.news: list[dict] = []  # newest first. Use public() before showing one
         self.unread: dict[str, float] = {}  # how much of each reading list the AI has not read yet
         self.price_cache: dict[tuple[str, str], dict[str, float]] = {}
         self.daily: tuple | None = None  # says which daily closes the two caches were made from
         self.daily_cache: dict[tuple, object] = {}  # figures made only from daily closes, so a new price in the day leaves them alone
         self.move_cache: dict[str, tuple] = {}
+        self.counted: dict = {}  # stories a day for each share
         self.accounts: dict[str, tuple] = {}  # ticker -> (quality score, what its page shows)
         self.built_at, self.build_took = 0.0, 0.0
+        self.stories: StoryList | None = None
+        self.read: dict | None = None          # what `_stories` worked out last time
+        self.stories_at = self.accounts_at = None
+        self.inputs_now: dict[str, dict] = {}  # what each page was made from
+        self.marks: dict[str, tuple] = {}      # what each page depends on, to see when it is out of date
+        self.waits = False                     # some pages are still out of date, so carry on without a pause
+        self.per_share = 0.01                  # seconds one page takes on this computer, measured as it runs
         self.version = 0                  # goes up whenever the pages change
         self.stop = threading.Event()
         self.fresh = threading.Event()    # something arrived, so rebuild the pages without waiting
@@ -166,18 +225,65 @@ class Service:
     def _source_name(self, key: str) -> str:
         return self.cfg["sources"]["sources"].get(key, {}).get("name", key)
 
-    def _stories(self, conn, now: datetime) -> list[dict]:
-        """One entry per event (copies grouped), newest first, using only what the app had seen by `now`."""
+    def _stories(self, conn, now: datetime, again: bool = True) -> list[dict]:
+        """One entry per event (copies grouped), newest first, using only what the app had seen by `now`.
+        `again` False reads only what has arrived or been scored since the last time: there can be a hundred thousand stories."""
+        sizes = tuple(conn.execute(f"SELECT COALESCE(MAX(rowid),0) FROM {t}").fetchone()[0] for t in ("stories", "story_tickers", "story_categories"))
+        counts = tuple(conn.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0] for t in ("stories", "labels"))
+        old = None if again else self.read
+        if old and (now < old["now"] or any(a < b for a, b in zip(sizes + counts, old["sizes"] + old["counts"]))):
+            old = None  # something was removed, or the clock went back
+        if old:
+            changed = {r[0] for r in conn.execute("SELECT cluster_id FROM stories WHERE rowid > ?", (old["sizes"][0],))} | old["later"]
+            for t, n in (("story_tickers", old["sizes"][1]), ("story_categories", old["sizes"][2])):
+                changed |= {r[0] for r in conn.execute(f"SELECT s.cluster_id FROM {t} x JOIN stories s ON s.id = x.story_id WHERE x.rowid > ?", (n,))}
+            changed |= {r[0] for r in conn.execute("SELECT cluster_id FROM labels WHERE labelled_at >= ?", (db.to_iso(old["now"]),))}
+            changed |= {k for k, s in old["out"].items() if s["breaking"]}
+            out = old["out"]
+            for k in changed:
+                out.pop(k, None)
+        else:
+            changed, out = None, {}
+        if changed is None or changed:
+            out |= {s["id"]: s for s in self._entries(conn, now, changed)}
+        stamp = db.to_iso(now)
+        later = {r[0] for r in conn.execute("SELECT cluster_id FROM stories WHERE seen_at > ? OR published_at > ?", (stamp, stamp))} | {
+            r[0] for r in conn.execute("SELECT cluster_id FROM labels WHERE labelled_at > ?", (stamp,))}
+        self.read = {"now": now, "sizes": sizes, "counts": counts, "later": later, "out": out}
+        found = sorted(out.values(), key=lambda s: s["_when"], reverse=True)
+        # Which stories the reading list leaves out matters only for lists holding one that has not been scored.
+        open_ = [s for s in found if s["_waiting"] or (not s["scored"] and s["_may_send"])]
+        about, kinds = {t for s in open_ for t in s["tickers"]}, {c for s in open_ for c in s["categories"]}
+        lists = shortlist.buckets((shortlist.Group(s["id"], s["_when"], s["credibility"], frozenset(s["tickers"]), frozenset(s["categories"]), s["kind"] == "filing")
+                                   for s in found if s["_may_send"] and s["_when"] >= now - timedelta(days=NEWS_DAYS)
+                                   and (about.intersection(s["tickers"]) or kinds.intersection(s["categories"]))), now) if open_ else {}
+        chosen = {gid for lst in lists.values() for gid, _ in lst}
+        for s in found:
+            s["minor"] = (not s["scored"] and s["_may_send"] if self.rules else s["_waiting"]) and s["id"] not in chosen
+            if s["minor"] and not self.rules:
+                s["unscored_reason"] = ("A filing notice does not say what is in the document" if s["kind"] == "filing" else
+                                        "The AI reads the most credible and recent stories first")
+        unread = {s["id"] for s in open_ if s["_waiting"]}
+        self.waiting = unread & chosen
+        self.unread = {k: shortlist.unread_share(lst, unread) for k, lst in lists.items()}
+        return found
+
+    def _entries(self, conn, now: datetime, only: set[str] | None) -> list[dict]:
+        """The entries themselves: all of them, or only some groups of stories."""
+        mine = "" if only is None else " AND s.cluster_id IN (SELECT value FROM json_each(:only))"
+        args = {"now": db.to_iso(now), "only": json.dumps(sorted(only or ()))}
         tick: dict[str, set] = {}
         cat: dict[str, set] = {}
-        for sid, x in conn.execute("SELECT story_id, ticker FROM story_tickers"):
+        join = "" if only is None else " x JOIN stories s ON s.id = x.story_id" + mine
+        for sid, x in conn.execute("SELECT story_id, ticker FROM story_tickers" + join, args):
             tick.setdefault(sid, set()).add(x)
-        tone = dict(tuple(r) for r in conn.execute("SELECT story_id, tone FROM story_tone"))
-        for sid, x in conn.execute("SELECT story_id, category FROM story_categories"):
+        tone = dict(tuple(r) for r in conn.execute("SELECT story_id, tone FROM story_tone" + join, args))
+        for sid, x in conn.execute("SELECT story_id, category FROM story_categories" + join, args):
             cat.setdefault(sid, set()).add(x)
-        labels = {r["cluster_id"]: dict(r) for r in conn.execute("SELECT * FROM labels WHERE labelled_at <= ?", (db.to_iso(now),))}
+        labels = {r["cluster_id"]: dict(r) for r in conn.execute("SELECT * FROM labels s WHERE labelled_at <= :now" + mine, args)}
         groups: dict[str, list[dict]] = {}
-        for r in db.stories_known_at(conn, now):
+        for r in conn.execute("SELECT s.* FROM stories s WHERE s.seen_at <= :now AND (s.published_at IS NULL OR s.published_at <= :now)" + mine +
+                              " ORDER BY COALESCE(s.published_at, s.seen_at) DESC, s.id", args):
             groups.setdefault(r["cluster_id"], []).append(dict(r))
         out = []
         for cid, g in groups.items():
@@ -205,19 +311,6 @@ class Service:
                 "credibility": best["credibility"], "kind": best["kind"], "scored": ok, "unscored_reason": why, "copies": len(g),
                 "affects": json.loads(lab["tickers"] or "[]") if ok else None, "reason": lab["reason"] if ok else None, "tone": tone.get(best["id"]),
                 "_when": when, "_label": lab if ok else None, "_waiting": lab is None and may_send, "_may_send": may_send})
-        out.sort(key=lambda s: s["_when"], reverse=True)
-        lists = shortlist.buckets((shortlist.Group(s["id"], s["_when"], s["credibility"], frozenset(s["tickers"]), frozenset(s["categories"]),
-                                                   s["kind"] == "filing") for s in out if s["_may_send"]
-                                   and s["_when"] >= now - timedelta(days=NEWS_DAYS)), now)
-        chosen = {gid for lst in lists.values() for gid, _ in lst}
-        for s in out:
-            s["minor"] = (not s["scored"] and s["_may_send"] if self.rules else s["_waiting"]) and s["id"] not in chosen
-            if s["minor"] and not self.rules:
-                s["unscored_reason"] = ("A filing notice does not say what is in the document" if s["kind"] == "filing" else
-                                        "The AI reads the most credible and recent stories first")
-        unread = {s["id"] for s in out if s["_waiting"]}
-        self.waiting = unread & chosen
-        self.unread = {k: shortlist.unread_share(lst, unread) for k, lst in lists.items()}
         return out
 
     def _news_status(self, conn, market: str, now: datetime) -> str:
@@ -238,7 +331,7 @@ class Service:
         return "ok" if good else "not_labelled"
 
     def _score_accounts(self, conn, book: portfolio.Book) -> dict[str, tuple]:
-        return accounts.score_all(conn, self.shares, book.quotes, book.now.date(), self.model)
+        return accounts.score_all(conn, self.shares, book.quotes, book.now.date(), self.model, self.cfg["shares"].get("bank_accounts", ("banks",)))
 
     # ---------- one share ----------
 
@@ -246,21 +339,19 @@ class Service:
                      sigma: float, now: datetime) -> dict[str, dict[str, FactorScore]]:
         market, cat, me = share["market"], share["category"], share["id"]
         buckets: dict[str, list] = {k: [] for k in NAMES}
+        stories = stories if isinstance(stories, StoryList) else StoryList(stories)
         unread = {"company_news": self.unread.get("share:" + me, 0), "sector_news": self.unread.get("sector:" + cat, 0),
                   "geopolitics": self.unread.get("world", 0)}
         when = {}
-        for s in stories:
-            if s["_when"] < now - timedelta(days=90):
-                break  # newest first, and nothing older than 50 trading days is ever scored
-            lab = s["_label"]
-            if not lab:
-                continue
-            kind = TYPE.get(lab["event_type"], lab["event_type"])
-            key = events.assign_factor(kind, json.loads(lab["tickers"] or "[]"), lab["category"], me, cat)
-            if key:
-                buckets[key].append((events.Event(s["id"], lab["direction"], lab["relevance"], s["credibility"], lab["novelty"],
-                                                  lab["materiality"], calendars.trading_age(market, s["_when"], now)), kind))
-                when[s["id"]] = s["_when"]
+        oldest = now - timedelta(days=90)
+        for group in (stories.named.get(me, ()), stories.sector.get(cat, ()), stories.world):
+            for s in group:
+                if s["_when"] < oldest:
+                    break  # newest first, and nothing older than 50 trading days is ever scored
+                key = events.assign_factor(s["_kind"], s["_who"], s["_label"]["category"], me, cat)
+                if key and s["id"] not in when:
+                    buckets[key].append((stories.event(s, market, now), s["_kind"]))
+                    when[s["id"]] = s["_when"]
         try:
             b = self._once(("beta", me), lambda: factors.beta(*factors.aligned_returns(own, mkt, self.model)[1:]))
         except NotAvailable:
@@ -294,16 +385,20 @@ class Service:
 
     def _attention(self, conn, ticker: str, now: datetime) -> float | None:
         """Story counts per day, by when the app first saw them. Days the app was not running are unknown, not zero."""
-        today, ran = now.date(), set()
-        for r in conn.execute("SELECT started_at, last_alive_at FROM app_sessions"):
-            d, end = db.from_iso(r["started_at"]).date(), db.from_iso(r["last_alive_at"]).date()
-            while d <= end:
-                ran.add(d)
-                d += timedelta(1)
-        counts = dict(conn.execute(
-            "SELECT substr(s.seen_at,1,10), COUNT(DISTINCT s.cluster_id) FROM stories s JOIN story_tickers t ON t.story_id=s.id "
-            "WHERE t.ticker=? AND julianday(s.seen_at) - julianday(s.published_at) < 2 GROUP BY 1", (ticker,)).fetchall())
-        n = int(self.model["params"]["attention_days"]["value"])
+        today, n = now.date(), int(self.model["params"]["attention_days"]["value"])
+        if self.counted.get("key") != (today, self.stories_at):
+            ran, by = set(), {}
+            for r in conn.execute("SELECT started_at, last_alive_at FROM app_sessions"):
+                d, end = db.from_iso(r["started_at"]).date(), db.from_iso(r["last_alive_at"]).date()
+                while d <= end:
+                    ran.add(d)
+                    d += timedelta(1)
+            for t, day, k in conn.execute(
+                    "SELECT t.ticker, substr(s.seen_at,1,10), COUNT(DISTINCT s.cluster_id) FROM stories s JOIN story_tickers t ON t.story_id=s.id "
+                    "WHERE s.seen_at >= ? AND julianday(s.seen_at) - julianday(s.published_at) < 2 GROUP BY 1, 2", ((today - timedelta(n)).isoformat(),)):
+                by.setdefault(t, {})[day] = k
+            self.counted = {"key": (today, self.stories_at), "ran": ran, "by": by}
+        ran, counts = self.counted["ran"], self.counted["by"].get(ticker, {})
         days = [today - timedelta(i) for i in range(n, 0, -1)]
         return factors.attention_z([counts.get(d.isoformat(), 0) if d in ran else None for d in days], counts.get(today.isoformat(), 0), self.model)
 
@@ -351,7 +446,7 @@ class Service:
                "spark": list(self._prices(conn, ticker, "close").values())[-30:]}
         own, mkt = self._prices(conn, ticker), self._prices(conn, bench)
         mine = [s if not s["scored"] or ticker in s["affects"] else s | {"direction": None, "scored": False, "unscored_reason": "This headline was not judged to be about this share, so at most it counts as sector news"}
-                for s in stories if ticker in s["tickers"]]
+                for s in stories.about.get(ticker, [])]
         page = {"share": row, "made_at": db.to_iso(now), "model_version": self.model_version(),
                 **dict.fromkeys(("forecasts", "sentence", "cases", "strongest_objection", "would_change", "changed_since", "plan", "trade")),
                 "history": [{"date": d, "close": c} for d, c in self._prices(conn, ticker, "close").items()],
@@ -378,15 +473,16 @@ class Service:
         row["grade"] = plans[best]["grade"]
         row["suggestion"] = {"label": plans[best]["label"], "horizon": best, "reason": plans[best]["reason"], "confidence": plans[best]["confidence"]["level"]}
         row["forecasts"] = {f["horizon"]: {"p_up": f["p_up"], "range80": f["ranges"]["80"], "mid": f["mid"]} for f in fc}
-        row["by_method"] = {k: {f["horizon"]: {"p_up": v["p_up"], "range80": v["ranges"]["80"], "mid": v["mid"]} for f in fc if (v := f["by_method"][k])}
+        row["by_method"] = {k: {f["horizon"]: {"p_up": round(v["p_up"], 4), "range80": [_short(x) for x in v["ranges"]["80"]], "mid": _short(v["mid"])} for f in fc if (v := f["by_method"][k])}
                             for k in methods.METHODS if k != methods.DEFAULT}
         ids = {i for f in fc for x in f["factors"] for i in x["story_ids"]}
         named = {s["id"]: s for s in mine}
         shown = {s["id"] for s in mine[:60]} | ids
+        used = [stories[i] for i in sorted(stories.at[i] for i in shown | {s["id"] for s in mine} if i in stories.at)]
         page |= {"forecasts": fc, "plan": plans, "sentence": {f["horizon"]: combine.sentence(f["p_up"], f["horizon"]) for f in fc},
-                 "stories": [public(named.get(s["id"], s)) for s in stories if s["id"] in shown], "cases": {f["horizon"]: self._cases(f, stories) for f in fc},
+                 "stories": [public(named.get(s["id"], s)) for s in used if s["id"] in shown], "cases": {f["horizon"]: self._cases(f, used) for f in fc},
                  "strongest_objection": self._objection(fc), "would_change": self._would_change(share, fc),
-                 "changed_since": self._changed(conn, ticker, fc, ids, stories), "trade": self._trade(book, ticker, fc, plans)}
+                 "changed_since": self._changed(conn, ticker, fc, ids, used), "trade": self._trade(book, ticker, fc, plans)}
         return page
 
     def _held_plans(self, plans: dict, fc: dict, book: portfolio.Book, ticker: str, cost: float, quote: dict) -> None:
@@ -562,6 +658,7 @@ class Service:
         for t, s in self.shares.items():
             own = list(self._prices(conn, t).items())[-130:]
             peers = [self._prices(conn, x["id"]) for x in self.shares.values() if x["category"] == s["category"] and x["id"] != t]
+            peers = [p for p in peers if own and p and next(iter(p)) <= own[0][0] and next(reversed(p)) >= own[-4 if len(own) > 3 else 0][0]]  # not one listed only lately
             days = [d for d, _ in own if all(d in p for p in peers)][-maths.OU_DAYS - 1:]
             if len(peers) < 3 or len(days) <= maths.OU_DAYS or days[-1] != own[-1][0] and len([d for d, _ in own if d > days[-1]]) > 3:
                 out[t] = None
@@ -635,11 +732,40 @@ class Service:
 
     # ---------- all shares ----------
 
-    def rebuild(self, conn) -> None:
+    def rebuild(self, conn, full: bool = True, news: bool = True) -> None:
+        """Make the pages again: all of them, or only those that are out of date. `news`: stories may have arrived or been read."""
         with self.building:  # one at a time, because this also fills pretend orders
-            self._rebuild(conn)
+            self._rebuild(conn, full, news)
 
-    def _rebuild(self, conn) -> None:
+    def _out_of_date(self, conn, book: portfolio.Book, stories: StoryList, now: datetime, full: bool, status: str) -> tuple[list[str], dict[str, tuple]]:
+        """The shares whose page should be made again, the most pressing first, and what every page depends on now.
+        First those to save for the record, then held shares and those with new stories, then the ones whose price has moved, the longest waiting first."""
+        base = (self.daily, id(self.range_model), id(self.record), status, now.date(), tuple(self.costs.items()), self.auto_buy)
+        quotes, unsaved = book.quotes, self._unsaved(conn, now)
+        marks, order = {}, []
+        for i, (t, s) in enumerate(self.shares.items()):
+            q, old = quotes.get(t), self.marks.get(t)
+            z = self.accounts.get(t, (None,))[0]
+            news = stories.mark(t, s["category"])
+            busy = t in book.held or t in book.pending
+            depends = (base, round(z.z, 1) if z and z.z is not None else None, bool(q) and q["stale"], busy, self.lab.exits.get(t),
+                       tuple(self.unread.get(k, 0) > shortlist.MAX_WAITING for k in ("share:" + t, "sector:" + s["category"], "world")))
+            marks[t] = (depends, news, q["price"] if q else None, now)
+            if full or not old or t not in self.pages:
+                order.append((0, not s.get("core"), i, t))
+                continue
+            moved = bool(q) and (not old[2] or abs(q["price"] / old[2] - 1) >= (0 if busy else MOVED)) and q["price"] != old[2]
+            if t in unsaved:
+                order.append((0, not s.get("core"), i, t))  # the Lab's trials compare the core shares with each other, so these go together
+            elif busy and moved or news[:2] != old[1][:2] or busy != old[0][3]:
+                order.append((1, 0, i, t))
+            elif depends != old[0] or news != old[1]:
+                order.append((2, 0, i, t))
+            elif moved or now - old[3] >= timedelta(minutes=10):  # stories lose weight as they age
+                order.append((3, old[3], i, t))
+        return [x[-1] for x in sorted(order, key=lambda x: (x[0], x[1], x[2]))], marks
+
+    def _rebuild(self, conn, full: bool, news: bool) -> None:
         now = self.now().replace(microsecond=0)
         self.load_settings(conn)
         if (n := results.settle_due(conn, self.known, self.known_bench, now, set(self.shares))) or not self.version:
@@ -647,25 +773,46 @@ class Service:
             if n:
                 with conn:
                     portfolio.alert(conn, f"scored:{db.to_iso(now)}", "scored", f"{n} saved forecast{'s have' if n > 1 else ' has'} been checked against what happened.", now)
-        stories = self._stories(conn, now)
+        new_list = full or news or self.stories is None or not timedelta(0) <= now - self.stories_at < RELOAD
+        if new_list:
+            self.stories, self.stories_at = StoryList(self._stories(conn, now, again=full)), now
+        stories = self.stories
         book = self.book(conn, now)
         book.fill()
         self._check_daily(conn)
-        self.accounts = self._score_accounts(conn, book)
+        if full or self.accounts_at is None or not timedelta(0) <= now - self.accounts_at < RELOAD:
+            self.accounts, self.accounts_at = self._score_accounts(conn, book), now
         self.snap = self._once(("snap",), lambda: self._snap_back(conn))
+        self.lab.find_exits(conn, book)
+        status = self._news_status(conn, "US", now)
+        todo, marks = self._out_of_date(conn, book, stories, now, full, status)
+        began, waiting = time.monotonic(), []
+        if not full:
+            n = max(60, int(PASS_SECONDS / self.per_share))
+            if self.lab.chosen(conn) and any(self.shares[t].get("core") for t in todo[:n]):  # a switched-on algorithm looks at the core shares together
+                together = [t for t, s in self.shares.items() if s.get("core")]
+                todo = together + [t for t in todo if t not in set(together)]
+            todo, waiting = todo[:n], todo[n:]
         found, why = {}, {}
-        for t in self.shares:
+        for t in todo:
             try:
                 found[t] = self.inputs(conn, t, now, stories)
             except NotAvailable as e:
                 why[t] = str(e)
         made, chosen = self.lab.make(conn, found, stories, now)
         self.in_use = tuple(a.key for _, a in sorted(chosen.items()))
-        self.built = (found, stories, chosen)
-        self.lab.find_exits(conn, book)
-        pages = {t: self.build_share(conn, t, now, stories, book, found.get(t), made.get(t), why.get(t)) for t in self.shares}
+        for t in todo:
+            self.inputs_now.pop(t, None)
+        self.inputs_now |= found
+        self.built = (self.inputs_now, stories, chosen)
+        done = {t: self.build_share(conn, t, now, stories, book, found.get(t), made.get(t), why.get(t)) for t in todo}
+        pages = {t: done.get(t) or self.pages[t] for t in self.shares}
+        self.marks |= {t: marks[t] for t in todo}
+        if len(todo) >= 10:
+            self.per_share = max(0.001, (time.monotonic() - began) / len(todo))
+        self.waits = any(marks[t][:2] != self.marks[t][:2] for t in waiting) or bool(waiting and self._unsaved(conn, now) & set(waiting))
         self._act(conn, book, pages, stories, now)
-        if saved := self._save(conn, pages, now):
+        if saved := self._save(conn, done, now):
             self.lab.shadow_exits(conn, book, saved, now)
 
         def interest(t: str) -> tuple:
@@ -673,6 +820,11 @@ class Service:
             if not p["forecasts"]:
                 return (-1, 0.0)
             return (max(RANK.get(x["label"], 0) for x in p["plan"].values()), max(abs(f["S"]) for f in p["forecasts"]))
+
+        def row(t: str) -> dict:
+            """The list shows the newest price, also where the forecasts were made a moment before it."""
+            r, q = pages[t]["share"], book.quotes.get(t)
+            return r if t in done or not q or r["price"] is None else r | {k: q[k] for k in ("price", "change_pct", "price_time", "delay_label", "stale")}
 
         lead = max(pages, key=interest)
         indices = []
@@ -684,10 +836,10 @@ class Service:
                  "offline_gap": {"hours": self.gap_hours} if self.gap_hours and self.gap_hours >= 1 else None,
                  "unseen_alerts": conn.execute("SELECT COUNT(*) FROM alerts WHERE seen=0").fetchone()[0],
                  "since": self._since(conn, pages, now), "live": self._live_status(conn, pages),
-                 "record_warnings": [h for h in HORIZONS if self.record[h]["warning"]], "shares": [p["share"] for p in pages.values()]}
+                 "record_warnings": [h for h in HORIZONS if self.record[h]["warning"]], "shares": [row(t) for t in pages]}
+        latest = [s for s in stories if s["_when"] > now - timedelta(days=NEWS_DAYS)] if new_list or not self.version else self.news
         with self.lock:
-            self.pages, self.front = pages, front
-            self.news = [public(s) for s in stories if s["_when"] > now - timedelta(days=NEWS_DAYS)]
+            self.pages, self.front, self.news = pages, front, latest
             self.version += 1
 
     def _act(self, conn, book: portfolio.Book, pages: dict, stories: list[dict], now: datetime) -> None:
@@ -709,7 +861,7 @@ class Service:
                 continue
             day = _local(now, self.shares[t]["market"]).isoformat()
             best = page["share"]["suggestion"]
-            if best["label"] in ("Buy", "Lean buy"):
+            if best["label"] == "Buy":  # with hundreds of shares, an alert for each slight lean would bury the ones that matter
                 with conn:
                     portfolio.alert(conn, f"label:{t}:{best['label']}:{day}", "buy", f"{best['label']}: {self.shares[t]['name']} at {portfolio.WORDS[best['horizon']]}. "
                                                                                     f"Confidence is {best['confidence'].lower()}.", now, t)
@@ -748,7 +900,7 @@ class Service:
                 if not page.get("plan"):
                     raise portfolio.Refused("There is no forecast for this share, so there is no range to set the exits")
                 book.buy(ticker, horizon, next(f for f in page["forecasts"] if f["horizon"] == horizon), page["plan"][horizon], amount)
-        self.rebuild(conn)
+        self.rebuild(conn, full=False)
 
     def record_page(self, conn) -> dict:
         rows = results.log_rows(conn, self.known)
@@ -766,25 +918,35 @@ class Service:
             return True
         return {"news", "ranges"} <= self.tried and self.unread.get("share:" + ticker, 0) <= 0.3
 
+    def _closed(self, market: str, now: datetime) -> datetime | None:
+        """The close that a forecast made now would follow, or None outside the hours when forecasts are saved."""
+        session = calendars.last_finished_session(market, now, timedelta(minutes=30))
+        return None if now >= calendars.session_open_utc(market, calendars.add_sessions(market, session, 1)) else calendars.session_close_utc(market, session)
+
+    def _unsaved(self, conn, now: datetime) -> set[str]:
+        """Shares that still need a saved forecast for the last close, and are ready for one."""
+        out = set()
+        for market in self.bench:
+            if not (close := self._closed(market, now)):
+                continue
+            have = {r[0] for r in conn.execute("SELECT DISTINCT ticker FROM forecasts WHERE official=1 AND made_at >= ?", (db.to_iso(close),))}
+            timely = {r[0] for r in conn.execute("SELECT symbol FROM quotes WHERE price_time >= ?", (db.to_iso(close - timedelta(minutes=30)),))}
+            out |= {t for t, s in self.shares.items() if s["market"] == market and t in timely and t not in have and self._ready(t, now)}
+        return out
+
     def _save(self, conn, pages: dict, now: datetime) -> set[str]:
         """One official forecast per share, timeframe and trading day: the first time the app is open between half an
         hour after that day's close and the next opening. A day without the app has none, and is never filled in later.
         Returns the shares saved. Algorithms on live trial make theirs at the same moment, from the same information."""
-        saved, shadows = set(), None
+        saved, shadows, wanted = set(), None, self._unsaved(conn, now)
         for t, p in pages.items():
-            market = p["share"]["market"]
-            if not p["forecasts"] or p["share"]["stale"] or not self._ready(t, now):
+            if t not in wanted or not p["forecasts"] or p["share"]["stale"]:
                 continue
-            session = calendars.last_finished_session(market, now, timedelta(minutes=30))
-            close = calendars.session_close_utc(market, session)
-            if now >= calendars.session_open_utc(market, calendars.add_sessions(market, session, 1)):
-                continue
+            close = self._closed(p["share"]["market"], now)
             if db.from_iso(p["share"]["price_time"]) < close - timedelta(minutes=30):
                 continue
-            if conn.execute("SELECT 1 FROM forecasts WHERE ticker=? AND official=1 AND made_at >= ?", (t, db.to_iso(close))).fetchone():
-                continue
             if shadows is None:
-                shadows = self.lab.shadow_forecasts(conn, self.built[0], self.built[1], now, self.built[2]) if self.built else []
+                shadows = self.lab.shadow_forecasts(conn, self.built[0], self.built[1], now, self.built[2]) if self.built and any(self.lab.covers(x) for x in wanted) else []
             with conn:
                 conn.execute("BEGIN IMMEDIATE")  # two rebuilds at once must not both save
                 if conn.execute("SELECT 1 FROM forecasts WHERE ticker=? AND official=1 AND made_at >= ?", (t, db.to_iso(close))).fetchone():
@@ -940,16 +1102,17 @@ class Service:
         return {k: {x: v[x] for x in ("price", "price_time", "change_pct")} for k, v in list(self.ticks.items()) if v["no"] > no}
 
     def _build_step(self, conn, client) -> None:
-        """Make the forecasts again: about a second after news arrives, and at most every few seconds while only prices move.
+        """Make the forecasts again: about a second after news arrives, and at most every few seconds while only prices move. Only shares that are out of date are done.
         Without either, every half minute, because stories age and prices go stale."""
         waited = time.monotonic() - self.built_at
         if self.fresh.is_set():
             self.stop.wait(1)  # times are kept to the second, and stories often arrive together
-        elif not (self.moved and waited >= max(5.0, 8 * self.build_took)) and waited < 30:
+        elif not self.waits and not (self.moved and waited >= max(5.0, 8 * self.build_took)) and waited < 30:
             return
+        news = self.fresh.is_set()
         self.fresh.clear()
         self.moved, began = False, time.monotonic()
-        self.rebuild(conn)
+        self.rebuild(conn, full=False, news=news)
         self.built_at, self.build_took = time.monotonic(), time.monotonic() - began
 
     def _news_step(self, key: str, conn, client) -> None:

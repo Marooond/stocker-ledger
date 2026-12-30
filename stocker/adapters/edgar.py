@@ -12,7 +12,9 @@ from stocker.adapters.text import clean_text
 KEY = "edgar"
 URL = "https://data.sec.gov/submissions/CIK{cik}.json"
 LATEST = "https://www.sec.gov/cgi-bin/browse-edgar"  # the SEC's own feed of filings as they are accepted
-SWEEP = timedelta(minutes=15)  # every company is asked for this often. In between, only those that appear in the feed
+SWEEP = timedelta(minutes=15)  # every company is asked for this often, or less often when there are hundreds. In between, only those that appear in the feed
+REPORTS = timedelta(minutes=10)  # the feeds of quarterly and yearly reports. Results come first in an 8-K, which is looked for every minute
+SWEEPS_A_DAY = 5000  # requests that full looks may use
 
 ITEMS = {
     "1.01": "signed a major agreement", "1.02": "ended a major agreement", "1.03": "entered bankruptcy or receivership",
@@ -74,12 +76,15 @@ def parse(data: dict, share: dict, forms: dict, since: datetime) -> list[Story]:
     return out
 
 
-def just_filed(ctx: Ctx, headers: dict) -> set[int]:
-    """Company numbers in the feed of the newest event filings."""
-    body = fetch(ctx, KEY, LATEST, params={"action": "getcurrent", "type": "8-K", "count": "100", "output": "atom"}, headers=headers).text
-    if "<feed" not in body[:2000]:
-        raise SourceError("The feed of new filings was not in the expected format")
-    return {int(x) for x in re.findall(r"\((\d{10})\) \((?:Filer|Subject)\)", body)}
+def just_filed(ctx: Ctx, headers: dict, forms: tuple[str, ...]) -> set[int]:
+    """Company numbers in the feeds of the newest event, quarterly and yearly filings."""
+    out = set()
+    for form in forms:
+        body = fetch(ctx, KEY, LATEST, params={"action": "getcurrent", "type": form, "count": "100", "output": "atom"}, headers=headers).text
+        if "<feed" not in body[:2000]:
+            raise SourceError("The feed of new filings was not in the expected format")
+        out |= {int(x) for x in re.findall(r"\((\d{10})\) \((?:Filer|Subject)\)", body)}
+    return out
 
 
 def fetch_stories(ctx: Ctx) -> tuple[list[Story], list[str]]:
@@ -88,13 +93,18 @@ def fetch_stories(ctx: Ctx) -> tuple[list[Story], list[str]]:
     headers = {"User-Agent": f"{APP_UA} {contact}" if contact else APP_UA}
     since = ctx.now() - timedelta(days=s.get("backfill_days", 45))
     stories, errors, only = [], [], None
+    every = max(SWEEP, timedelta(days=1) * len(ctx.shares) / SWEEPS_A_DAY)
     row = ctx.conn.execute("SELECT value FROM settings WHERE key='edgar_sweep'").fetchone()
-    if row and not ctx.cfg.get("force") and timedelta(0) <= ctx.now() - db.from_iso(json.loads(row[0])) < SWEEP:
+    if row and not ctx.cfg.get("force") and timedelta(0) <= ctx.now() - db.from_iso(json.loads(row[0])) < every:
         try:
-            only = just_filed(ctx, headers)
+            late = ctx.conn.execute("SELECT value FROM settings WHERE key='edgar_reports'").fetchone()
+            reports = not late or not timedelta(0) <= ctx.now() - db.from_iso(json.loads(late[0])) < REPORTS
+            only = just_filed(ctx, headers, ("8-K", "10-Q", "10-K") if reports else ("8-K",))
+            if reports:
+                ctx.notes.append(("INSERT OR REPLACE INTO settings VALUES(?,?)", [("edgar_reports", json.dumps(db.to_iso(ctx.now())))]))
         except (SourceBusy, SourceOff):
             raise
-        except SourceError as e:  # the full look every 15 minutes still finds everything
+        except SourceError as e:  # the next full look still finds everything
             return [], [f"The quick check for new filings failed: {e}"]
     for share in ctx.shares:
         if not share.get("cik"):
@@ -105,10 +115,10 @@ def fetch_stories(ctx: Ctx) -> tuple[list[Story], list[str]]:
         listed = False
         for cik in ciks:
             data = json_of(fetch(ctx, KEY, URL.format(cik=str(cik).zfill(10)), headers=headers))
-            listed |= share["id"] in (data.get("tickers") or [])
+            listed |= share["alpaca"].replace(".", "-") in (data.get("tickers") or [])
             stories += parse(data, share, s["forms"], since)
         if not listed:
             errors.append(f"{share['id']}: the SEC no longer lists this ticker under the company number in use, so new filings may be missing")
     if only is None:
-        ctx.conn.execute("INSERT OR REPLACE INTO settings VALUES('edgar_sweep',?)", (json.dumps(db.to_iso(ctx.now())),))
+        ctx.notes.append(("INSERT OR REPLACE INTO settings VALUES(?,?)", [(k, json.dumps(db.to_iso(ctx.now()))) for k in ("edgar_sweep", "edgar_reports")]))
     return stories, errors

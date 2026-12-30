@@ -5,7 +5,7 @@ import sqlite3
 import threading
 import time
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, field
 from datetime import datetime
 
 import httpx
@@ -22,6 +22,10 @@ class SourceError(Exception):
 
 class SourceOff(SourceError):
     """Switched off, missing its keys, or at its daily limit."""
+
+
+class BadRequest(SourceError):
+    """The source refused the question itself (HTTP 400), for example because it does not know one of the symbols."""
 
 
 class SourceBusy(SourceError):
@@ -97,6 +101,8 @@ class Ctx:
     now: Callable[[], datetime] = db.utcnow
     clock: Callable[[], float] = time.monotonic
     sleep: Callable[[float], None] = time.sleep
+    notes: list[tuple[str, list]] = field(default_factory=list)  # what a source wants remembered, written together with its stories.
+    # Writing it at once would keep the database locked until the stories are ready, and every other part of the app waiting.
 
     def source(self, key: str) -> dict:
         return self.cfg["sources"].get("sources", {}).get(key, {})
@@ -165,7 +171,7 @@ def fetch(ctx: Ctx, source: str, url: str, *, params: dict | None = None, header
         PACER.ok(source)
         return r
     if r.status_code not in ok_statuses:
-        raise SourceError(f"The source answered HTTP {r.status_code}")
+        raise (BadRequest if r.status_code in (400, 422) else SourceError)(f"The source answered HTTP {r.status_code}")
     if len(r.content) > MAX_BYTES:
         raise SourceError("The reply was too large")
     PACER.ok(source)

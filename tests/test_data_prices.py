@@ -1,4 +1,5 @@
 import json
+import math
 import sqlite3
 from datetime import UTC, datetime, timedelta
 
@@ -42,10 +43,10 @@ def yahoo_rows(conn, symbol, closes, unit="dollars", currency="USD"):
 
 def test_history_comes_for_every_share_at_once_with_both_kinds_of_close(conn):
     d = days("US", "2026-12-21", 5)
-    c = client(bars({s["id"]: dict(zip(d, [10, 11, 12, 13, 14])) for s in SHARES["shares"]}, dividends=0.9))
+    c = client(bars({s["alpaca"]: dict(zip(d, [10, 11, 12, 13, 14])) for s in SHARES["shares"]}, dividends=0.9))
     out = refresh.refresh_prices(conn, c, cfg_for())
     n = len(SHARES["shares"])
-    assert out == {"ok": True, "history": n, "quotes": 0, "errors": []} and len(c.calls) == 3
+    assert out == {"ok": True, "history": n, "quotes": 0, "errors": []} and len(c.calls) == 3 * math.ceil(n / 100)  # three kinds of request, each for 100 shares at a time
     r = rows(conn, "NVDA")[-1]
     assert (r["close"], r["adj_close"], r["unit"], r["currency"], r["source"]) == (14, pytest.approx(12.6), "dollars", "USD", "alpaca")
     q = quote(conn, "NVDA")

@@ -25,7 +25,7 @@
     "edgar": {
       "name": "SEC EDGAR filings", "enabled": true,
       "permissions": {"may_display": true, "may_store": true, "may_send_to_ai": true, "may_score_by_rules": true},
-      "delay": "Minutes after the SEC accepts a filing", "daily_limit": 8000, "expected_interval_s": 60, "min_gap_s": 0.15,
+      "delay": "Minutes after the SEC accepts a filing. Quarterly and yearly reports can take ten minutes more", "daily_limit": 8000, "expected_interval_s": 60, "min_gap_s": 0.15,
       "terms_url": "https://www.sec.gov/os/accessing-edgar-data", "date_checked": "2026-12-21",
       "note": "AI use: yes, because these are public US government filing records. Only the filing's metadata is read, and the title is our own plain-English wording. The SEC allows 10 requests a second; the app stays under 7. Add SEC_CONTACT to .env so the SEC can reach you.",
       "backfill_days": 730,

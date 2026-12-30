@@ -323,3 +323,38 @@ Same author, same five roles, still not independent.
 | A fund's price is on another scale than the commodity it follows | The guard against wrong prices would refuse it | The guard is skipped once, when the source changes |
 | A dropped share has no new prices | Its forecasts would wait for ever | They are closed as "no closing price", with the reason |
 | Debt has no single label in filings | A missing part could look like zero debt | The label used is stored and shown, and nothing is filled in |
+
+
+# From 50 to 497 shares, 30 December 2026
+
+## Statistician
+- More shares mean more lucky ones. The highest of 497 forecasts overstates its own chance by more than the highest of 50 does. The Buy rule asks each share to pass on its own and does not correct for this. The track record is the check.
+- Shares in one sector move together, so ten times the shares does not give ten times the evidence.
+- The range models learn from every share, on every tenth day. With the same number of rows, all shares on staggered days did as well as or better than whole histories of half as many (0.0002 to 0.0033 in QLIKE, t from 0.1 to 3.3, two splits of the first 50). Tested on the first 50 only.
+- Shares the models had never seen were forecast slightly worse, by 0.001 to 0.005 (t from 0.3 to 3.4).
+- Today's S&P 500 leaves out companies that failed or shrank, so past ranges may look a little calmer than they were.
+
+## Investment banker
+- The exposures of the nine new sectors to world events are judgements, like the first eight.
+- With 14 to 49 companies in a sector, "good and cheap for its sector" compares like with like better than six did. The figures of the 447 new companies have not been checked by hand.
+- Procter & Gamble moved from Consumer to Food and household.
+
+## Quant researcher
+- The live trials and past tests keep to the first 50 shares. Changing the list halfway would mix two experiments.
+- The direction and range studies were not run again on the new list.
+
+## Risk officer
+- Alerts are raised only for a full Buy and for shares held. Slight leans on 497 shares would hide them.
+- The pretend portfolio's limits are unchanged, so it still holds only a few shares.
+
+## Computer scientist
+| Problem | Effect | Fix |
+|---|---|---|
+| Every page was made again each time | 27 seconds with 497 shares | Only pages that are out of date, in short passes. Checked to equal making everything again |
+| Every story was read again each time | 4 seconds with 100,000 stories | Only new or newly scored ones. Checked in the same way |
+| Company names that are ordinary words | False news about Target, Ford or Visa | They count only beside a business word. On 16 GDELT files not used for tuning, 4 of about 185 headlines were wrong, and those 4 were then fixed |
+| One symbol Alpaca does not know | It may refuse the whole request | The group is split until only that symbol is left out |
+| A news source marked its files as read, then waited for another source | "Database is locked" for up to 15 seconds | Everything is written in one short step |
+| A company files its profit under a new name | No accounts for Broadcom | The other name is used where the usual ones have stopped |
+
+Not tested: real replies from Alpaca for any share, because there is no key yet.
