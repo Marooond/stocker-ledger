@@ -21,10 +21,16 @@ def begin(conn, now: datetime, kind: str, model: str, items: int, cap: int, shar
 
 
 def finish(conn, call_id: int, reply, status: str, error: str | None = None) -> None:
-    """`status` is ok, limit or failed. A call left running by a crash still counts, because it may have reached Claude."""
+    """`status` is ok, limit or failed. """
     with conn:
         conn.execute("UPDATE claude_calls SET status=?, error=?, seconds=?, input_tokens=?, output_tokens=? WHERE id=?",
                      (status, error, *((reply.seconds, reply.input_tokens, reply.output_tokens) if reply else (None,) * 3), call_id))
+
+
+def close_lost(conn) -> None:
+    """At a start nothing can be running, so a call that says so was cut off. It still counts towards the cap, because it may have reached Claude."""
+    with conn:
+        conn.execute("UPDATE claude_calls SET status='failed', error='The app stopped before Claude answered.' WHERE status='running'")
 
 
 def usage(conn, now: datetime, cap: int) -> dict:

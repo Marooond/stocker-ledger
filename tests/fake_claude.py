@@ -65,7 +65,7 @@ def main(args: list[str]) -> int:
     data = sys.stdin.read() if asked else ""
     if log := os.environ.get("FAKE_CLAUDE_LOG"):
         with open(log, "a", encoding="utf-8") as f:
-            f.write(json.dumps({"argv": args, "env": sorted(os.environ), "thinking": os.environ.get("MAX_THINKING_TOKENS"), "files": os.listdir(), "cwd": os.getcwd(),
+            f.write(json.dumps({"argv": args, "env": sorted(os.environ), "thinking": os.environ.get("MAX_THINKING_TOKENS"), "effort": os.environ.get("CLAUDE_CODE_EFFORT_LEVEL"), "files": os.listdir(), "cwd": os.getcwd(),
                                 "pid": os.getpid(), "data": data}) + "\n")
     if "--version" in args:
         print("2.1.62 (Claude Code)")

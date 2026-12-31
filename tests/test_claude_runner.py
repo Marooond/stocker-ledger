@@ -66,7 +66,7 @@ def test_the_command_is_exact_and_no_key_or_other_session_reaches_it(fake, monke
     assert run["argv"] == ["-p", "--output-format", "stream-json", "--verbose", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
                            "--setting-sources", "", "--model", "claude-haiku-5-5", "--system-prompt", prompts.READ_SYSTEM]
     assert not set(gone) & set(run["env"]) and {"PATH", "CLAUDE_CONFIG_DIR"} <= set(run["env"])
-    assert run["thinking"] == "0" and run["files"] == [] and run["data"] == DATA
+    assert run["thinking"] == "0" and run["effort"] == "low" and run["files"] == [] and run["data"] == DATA
 
 
 @pytest.mark.parametrize("mode, paid", [("limit", False), ("limit_text", False), ("overage", True)])

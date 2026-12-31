@@ -206,7 +206,7 @@ for (const w of [1440, 820, 390]) {
     status = { ...status, state, words: 'Pretend words', resets_at: null, ...more }; await open('#/claude'); check((await line()).includes(want), `Claude state ${state}: ${want}`);
   }
   status = { ...status, state: 'ready', busy: { kind: 'read', items: 12 } }; await open('#/claude'); let t = await text(p);
-  check(t.includes('Now reading 12 headlines') && t.includes('Claude does not report it') && t.includes('None yet'), 'unknown figures say so');
+  check(t.includes('Now reading 12 headlines') && t.includes('Your version of Claude Code does not say') && t.includes('None yet'), 'unknown figures say so');
   check(await p.locator('main img').count() === 0 && await p.locator('a[href^="javascript"]').count() === 0 && t.includes(evil) && !/NaN|undefined|Infinity|null/.test(t), 'hostile text from Claude is shown, never run');
   status.busy = null; await p.waitForTimeout(4400); check(!(await text(p)).includes('Now reading'), 'progress updates by itself');
   await p.getByLabel('Check news by itself').click(); await p.waitForTimeout(300); check(got.at(-1)[1].auto === true && await p.getByLabel('Check news by itself').isChecked(), 'a switch is saved at once');

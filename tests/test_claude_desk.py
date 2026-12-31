@@ -51,8 +51,9 @@ def svc(filled, tmp_path, monkeypatch):
 @pytest.fixture
 def stub(svc, monkeypatch):
     """Answers at once, or raises what it is told to. Remembers what it was asked."""
-    def ask(exe, model, system, data, *, timeout, stop):
+    def ask(exe, model, system, data, *, timeout, stop, effort):
         ask.asked.append((model, json.loads(data)))
+        ask.effort = effort
         if ask.error:
             raise ask.error
         d = json.loads(data)
@@ -679,3 +680,30 @@ def test_from_a_headline_to_a_saved_forecast_with_the_stand_in(svc, monkeypatch,
     asked = [json.loads(x) for x in (tmp_path / "log").read_text(encoding="utf-8").splitlines()]
     assert sum("-p" in x["argv"] for x in asked) == got["use"]["calls"] <= 4
     assert not [r for r in svc.conn.execute("SELECT 1 FROM claude_labels WHERE labeller_version <> ?", (prompts.VERSION,))] and labeller.KEY
+
+
+def test_what_a_forced_stop_left_behind_is_cleared_up_at_the_next_start(svc, monkeypatch, tmp_path):
+    lost = budget.begin(svc.conn, NOW, "view", "m", 2, 40)
+    monkeypatch.setattr(runner.tempfile, "gettempdir", lambda: str(tmp_path))
+    old, recent, full = (tmp_path / f"stocker-claude-{k}" for k in ("old", "recent", "full"))
+    for p in (old, recent, full):
+        p.mkdir()
+    (full / "note.txt").write_text("not ours to delete", encoding="utf-8")
+    for p in (old, full):
+        os.utime(p, (time.time() - 7200,) * 2)
+    svc.claude.jobs()
+    row = svc.conn.execute("SELECT status, error FROM claude_calls WHERE id=?", (lost,)).fetchone()
+    assert tuple(row) == ("failed", "The app stopped before Claude answered.")
+    assert budget.usage(svc.conn, NOW, 40)["calls"] == 1  # it may have reached Claude, so it still counts
+    assert not old.exists() and recent.exists() and full.exists()
+
+
+def test_the_fast_model_is_asked_to_think_little_and_the_strong_one_more(svc, stub):
+    svc.claude.check()
+    for t, model, effort in (("NVDA", "fast", "low"), ("MSFT", "strong", "medium")):
+        story(svc.conn, t, t, NOW - HOUR, title=f"{t} wins a record order")
+        later(svc, 0)
+        svc.claude.change(svc.conn, {"model": model})
+        svc.claude.ask(svc.conn, t)
+        svc.claude.view_step(svc.conn)
+        assert stub.asked[-1][0] == desk.MODELS[model]["id"] and stub.effort == effort

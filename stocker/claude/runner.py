@@ -76,15 +76,27 @@ def find(env: dict) -> Path | None:
     return next((Path(p) for p in options if p and Path(p).is_file()), None)
 
 
-def child_env(base) -> dict[str, str]:
+def child_env(base, effort: str = "low") -> dict[str, str]:
+    """These models always think before they answer, and effort is the only control over how long. Set here and not as an option,
+    because a version of Claude Code from before a setting ignores it, but refuses an option it does not know."""
     kept = {k: v for k, v in base.items() if k.upper() in _KEEP or not _DROP.match(k.upper())}
-    return {**kept, "MAX_THINKING_TOKENS": "0"}
+    return {**kept, "MAX_THINKING_TOKENS": "0", "CLAUDE_CODE_EFFORT_LEVEL": effort, "CLAUDE_CODE_ALWAYS_ENABLE_EFFORT": "1"}
 
 
 @lru_cache(maxsize=1)
 def _temp() -> tempfile.TemporaryDirectory:
     """One empty folder for as long as the app runs, because Claude Code remembers every folder it is started in."""
     return tempfile.TemporaryDirectory(prefix="stocker-claude-", ignore_cleanup_errors=True)
+
+
+def tidy() -> None:
+    """Remove the empty folders of earlier runs that were forced to stop. One with anything in it, or in use on Windows, stays."""
+    for folder in Path(tempfile.gettempdir()).glob("stocker-claude-*"):
+        try:
+            if time.time() - folder.stat().st_mtime > 3600:  # another copy of the app may be starting now
+                folder.rmdir()
+        except OSError:
+            pass
 
 
 def _end(proc: subprocess.Popen, wait: float) -> None:
@@ -109,14 +121,14 @@ def _end(proc: subprocess.Popen, wait: float) -> None:
         pass
 
 
-def _run(exe, args: list[str], data: str, timeout: float, stop, on_line) -> str:
+def _run(exe, args: list[str], data: str, timeout: float, stop, on_line, effort: str = "low") -> str:
     """Give each line of output to on_line until it returns True or the output ends. Returns the end of the error output."""
     folder = Path(_temp().name)
     stopped = getattr(stop, "is_set", stop) or (lambda: False)
     until, lines, errors = time.monotonic() + timeout, queue.Queue(), deque(maxlen=20)
     try:
         folder.mkdir(exist_ok=True)
-        proc = subprocess.Popen([str(exe), *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=folder, env=child_env(os.environ),
+        proc = subprocess.Popen([str(exe), *args], stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE, cwd=folder, env=child_env(os.environ, effort),
                                 **({"creationflags": subprocess.CREATE_NO_WINDOW} if WINDOWS else {"start_new_session": True}))
     except OSError as e:
         raise NotReady("missing") from e
@@ -255,7 +267,7 @@ def sign_in(exe, stop=None) -> dict:
     return ready
 
 
-def ask(exe, model: str, system: str, data: str, *, timeout: float = 90, stop=None) -> Reply:
+def ask(exe, model: str, system: str, data: str, *, timeout: float = 90, stop=None, effort: str = "low") -> Reply:
     """`stop` is a threading.Event, or a function that says whether to give up."""
     if not _PLAIN.fullmatch(system) or _UNSAFE.search(system) or not re.fullmatch(r"[\w.-]+", model):
         raise ValueError("The instructions and the model must be plain text that is safe on a Windows command line")
@@ -280,7 +292,7 @@ def ask(exe, model: str, system: str, data: str, *, timeout: float = 90, stop=No
         return False  # a limit line can follow the result, so read on to the end
 
     errors = _run(exe, ["-p", "--output-format", "stream-json", "--verbose", "--tools", "", "--strict-mcp-config", "--disable-slash-commands", "--no-session-persistence",
-                        "--setting-sources", "", "--model", model, "--system-prompt", system], data, timeout, stop, on_line)
+                        "--setting-sources", "", "--model", model, "--system-prompt", system], data, timeout, stop, on_line, effort)
     d, limit = seen["result"], seen["limit"]
     if d is None:
         raise _error("\n".join([*other, errors]), limit)

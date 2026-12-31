@@ -75,7 +75,7 @@ function CapAndModel({ d, post }: { d: ClaudeData; post: Post }) {
         <button className="btn" disabled={post.busy || !ok}>Save</button>
       </div>
       <p className="quiet" id="cl-model">{d.models.find(m => m.key === model)?.line}</p>
-      <p className={ok ? 'quiet' : 'notice amber'} id="cl-cap" role={ok ? undefined : 'alert'}>{ok ? 'The cap leaves room in your plan for your own chats. One call covers several headlines or shares.' : 'Type a whole number from 1 to 500.'}</p>
+      <p className={ok ? 'quiet' : 'notice amber'} id="cl-cap" role={ok ? undefined : 'alert'}>{ok ? 'The cap leaves room in your plan for your own chats and other apps, whose use it cannot count. One call covers several headlines or shares.' : 'Type a whole number from 1 to 500.'}</p>
     </form>
   );
 }
@@ -100,7 +100,7 @@ function Use({ u, full }: { u: ClaudeData['use']; full: boolean }) {
     <Block title="What it has used">
       <div className="facts four">
         <div><span className="fl">Calls in the last 5 hours</span><span className="fv num">{n0(u.calls)} of {n0(u.cap)}</span><span className="meta">Your cap</span></div>
-        <div><span className="fl">Share of your plan used</span>{full ? <><span className="fv">All of it</span><span className="meta">Until it resets</span></> : isNum(u.plan_used) ? <><span className="fv num">{plain(u.plan_used * 100, 0)}%</span><span className="meta">{PLAN.find(x => u.plan_kind?.startsWith(x[0]))?.[1] ?? 'as Claude reports it'}, your own chats included</span></> : <span className="meta">Claude does not report it</span>}</div>
+        <div><span className="fl">Share of your plan used</span>{full ? <><span className="fv">All of it</span><span className="meta">Until it resets</span></> : isNum(u.plan_used) ? <><span className="fv num">{plain(u.plan_used * 100, 0)}%</span><span className="meta">{PLAN.find(x => u.plan_kind?.startsWith(x[0]))?.[1] ?? 'as Claude reports it'}, your own chats included</span></> : <span className="meta">Your version of Claude Code does not say. To see it, type /usage in Claude Code.</span>}</div>
         <div><span className="fl">Tokens today</span><span className="fv num">{n0(t.input_tokens + t.output_tokens)}</span><span className="meta num">{n0(t.input_tokens)} sent, {n0(t.output_tokens)} received</span></div>
         <div><span className="fl">Typical time for a call</span><span className="fv num">{secs(u.seconds.read)}</span><span className="meta num">to read headlines. For views: {secs(u.seconds.view)}</span></div>
       </div>

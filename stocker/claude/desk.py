@@ -17,8 +17,8 @@ from stocker.portfolio import Refused
 
 log = logging.getLogger(__name__)
 KEY, PAUSE = "claude", "claude_pause"  # settings
-MODELS = {"fast": {"name": "Claude Haiku 5.5", "id": "claude-haiku-5-5", "line": "Quick, and uses little of your plan."},
-          "strong": {"name": "Claude Sonnet 5.6", "id": "claude-sonnet-5-6", "line": "More careful, slower, and uses more of your plan."}}
+MODELS = {"fast": {"name": "Claude Haiku 5.5", "id": "claude-haiku-5-5", "effort": "low", "line": "Quick, and uses little of your plan."},
+          "strong": {"name": "Claude Sonnet 5.6", "id": "claude-sonnet-5-6", "effort": "medium", "line": "More careful, slower, and uses more of your plan."}}
 DEFAULTS = {"on": True, "auto": True, "model": "fast", "per_5h": 40}
 NEWS = ("company_news", "sector_news", "geopolitics")
 READ_BATCH, VIEW_BATCH, HEADLINES, WORLD = 20, 8, 6, 3
@@ -335,6 +335,11 @@ class Desk:
     def jobs(self) -> list[tuple]:
         """For Service.start. Until this is called nothing here ever starts Claude."""
         self.on_duty = not self._barred()
+        if self.on_duty:
+            runner.tidy()
+            conn = self.svc.connect()
+            budget.close_lost(conn)
+            conn.close()
         return [(self.read_step, 3, self.wakes["read"], "claude reads"), (self.view_step, 3, self.wakes["view"], "claude views")] if self.on_duty else []
 
     def close(self) -> None:
@@ -366,7 +371,7 @@ class Desk:
         self.last_call[kind], self.busy[kind] = now, {"kind": kind, "items": len(ids)}
         reply, status, error = None, "failed", None
         try:
-            reply = runner.ask(self.exe, MODELS[s["model"]]["id"], system, data, timeout=90, stop=halt)
+            reply = runner.ask(self.exe, MODELS[s["model"]]["id"], system, data, timeout=90, stop=halt, effort=MODELS[s["model"]]["effort"])
             self.limit = reply.limit or self.limit
             try:
                 use(reply.text)
@@ -542,7 +547,7 @@ class Desk:
                                   f"WHERE l.status = 'ok' AND {READING} IS NOT NULL").fetchone()
         views = conn.execute("SELECT * FROM claude_views WHERE id IN (SELECT MAX(id) FROM claude_views GROUP BY ticker) ORDER BY id DESC").fetchall()
         return {"status": {k: st[k] for k in ("state", "words", "resets_at")} | {"plan": self.about.get("plan"), "version": self.about.get("version"), "busy": next(iter(list(self.busy.values())), None)},
-                "settings": st["settings"], "models": [{"key": k, **m} for k, m in MODELS.items()], "use": st["use"],
+                "settings": st["settings"], "models": [{"key": k, **{x: m[x] for x in ("name", "id", "line")}} for k, m in MODELS.items()], "use": st["use"],
                 "queue": {"stories": len(self.to_read(conn, now)), "shares": sum(x["due"] for x in self.shares(conn, now))},
                 "reads": self._reads(conn, 30), "agreement": {"both": both, "same": same},
                 "views": [self._view(self._row(r)) for r in views if r["ticker"] in self.svc.shares][:60], "record": self._record(conn)}
