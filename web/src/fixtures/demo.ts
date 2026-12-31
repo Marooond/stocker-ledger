@@ -207,7 +207,7 @@ const opinion = (ticker: string): ClaudeOpinion | null => {
 const claudeData = (): ClaudeData => ({
   status: { state: 'ready', words: 'Ready', plan: 'Pretend plan', version: '1.1.1', resets_at: null, busy: null }, settings: { on: true, auto: true, model: 'fast', per_5h: 40 },
   models: [{ key: 'fast', name: 'Claude Haiku 5.5', id: 'claude-haiku-5-5', line: 'Quick, and uses little of your plan.' }, { key: 'strong', name: 'Claude Sonnet 5.6', id: 'claude-sonnet-5-6', line: 'More careful, slower, and uses more of your plan.' }],
-  use: { calls: 11, cap: 40, frees_at: iso(-2), plan_used: 0.22, plan_kind: 'five_hour', today: { calls: 22, stories: 111, shares: 44, input_tokens: 55555, output_tokens: 11111 }, seconds: { read: 3.3, view: 5.5 } },
+  use: { calls: 11, cap: 40, frees_at: iso(-2), plan_used: 0.22, plan_kind: 'five_hour', saving: false, today: { calls: 22, stories: 111, shares: 44, input_tokens: 55555, output_tokens: 11111 }, seconds: { read: 3.3, view: 5.5 } },
   queue: { stories: 2, shares: 1 }, reads: READS, agreement: { both: READS.filter(x => x.same !== null).length, same: READS.filter(x => x.same).length },
   views: Object.keys(VIEWS).map(t => opinion(t)!),
   record: { claude: { '1d': { n: 666, days: 66, needed: 60, verdict: 'better', brier: 0.2477, app_brier: 0.2499, gap: -0.0022, t: -3.3 }, '1w': { n: 111, days: 11, needed: 60, verdict: 'early', brier: 0.2511, app_brier: 0.25, gap: 0.0011, t: 2.5 } },

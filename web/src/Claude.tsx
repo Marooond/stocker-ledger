@@ -56,6 +56,7 @@ function Status({ d }: { d: ClaudeData }) {
   return (
     <section className="cl-status" aria-label="Status">
       <p role="status"><strong className={s.state === 'ready' ? 'up' : s.state === 'off' || s.state === 'starting' ? '' : 'stale'}>{head}.</strong> {body}</p>
+      {d.use.saving && s.state === 'ready' && <p className="notice amber">{isNum(d.use.plan_used) ? `${plain(d.use.plan_used * 100, 0)}%` : 'Most'} {PLAN.find(x => d.use.plan_kind?.startsWith(x[0]))?.[1] ?? 'of your plan'} is used, so the app has stopped asking Claude by itself. The rest is left for your chats. You can still press Ask.</p>}
       {s.busy ? <p>Now {s.busy.kind === 'read' ? `reading ${many(s.busy.items, 'headline', 'headlines')}` : `weighing up ${many(s.busy.items, 'share', 'shares')}`}.</p>
         : d.queue.stories + d.queue.shares > 0 && s.state !== 'off' && <p className="meta">Waiting: {many(d.queue.stories, 'headline', 'headlines')} and {many(d.queue.shares, 'share', 'shares')}.</p>}
       {s.version && <p className="meta">Claude Code version {s.version}</p>}
@@ -100,7 +101,7 @@ function Use({ u, full }: { u: ClaudeData['use']; full: boolean }) {
     <Block title="What it has used">
       <div className="facts four">
         <div><span className="fl">Calls in the last 5 hours</span><span className="fv num">{n0(u.calls)} of {n0(u.cap)}</span><span className="meta">Your cap</span></div>
-        <div><span className="fl">Share of your plan used</span>{full ? <><span className="fv">All of it</span><span className="meta">Until it resets</span></> : isNum(u.plan_used) ? <><span className="fv num">{plain(u.plan_used * 100, 0)}%</span><span className="meta">{PLAN.find(x => u.plan_kind?.startsWith(x[0]))?.[1] ?? 'as Claude reports it'}, your own chats included</span></> : <span className="meta">Your version of Claude Code does not say. To see it, type /usage in Claude Code.</span>}</div>
+        <div><span className="fl">Share of your plan used</span>{full ? <><span className="fv">All of it</span><span className="meta">Until it resets</span></> : isNum(u.plan_used) ? <><span className="fv num">{plain(u.plan_used * 100, 0)}%</span><span className="meta">{PLAN.find(x => u.plan_kind?.startsWith(x[0]))?.[1] ?? 'as Claude reports it'}, your own chats included</span></> : <span className="meta">Claude has not reported it yet. To see it, type /usage in Claude Code.</span>}</div>
         <div><span className="fl">Tokens today</span><span className="fv num">{n0(t.input_tokens + t.output_tokens)}</span><span className="meta num">{n0(t.input_tokens)} sent, {n0(t.output_tokens)} received</span></div>
         <div><span className="fl">Typical time for a call</span><span className="fv num">{secs(u.seconds.read)}</span><span className="meta num">to read headlines. For views: {secs(u.seconds.view)}</span></div>
       </div>

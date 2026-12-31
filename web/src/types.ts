@@ -154,7 +154,7 @@ export interface ClaudeData {
   status: { state: ClaudeState; words: string | null; plan: string | null; version: string | null; resets_at: string | null; busy: { kind: 'read' | 'view'; items: number } | null };
   settings: ClaudeSettings; models: { key: ClaudeSettings['model']; name: string; id: string; line: string }[];
   use: {
-    calls: number; cap: number; frees_at: string | null; plan_used: number | null; plan_kind: string | null;
+    calls: number; cap: number; frees_at: string | null; plan_used: number | null; plan_kind: string | null; saving?: boolean;
     today: { calls: number; stories: number; shares: number; input_tokens: number; output_tokens: number }; seconds: { read: number | null; view: number | null };
   };
   queue: { stories: number; shares: number }; reads: ClaudeRead[]; agreement: { both: number; same: number }; views: ClaudeOpinion[];

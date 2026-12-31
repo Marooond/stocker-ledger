@@ -5,6 +5,7 @@ import shutil
 import sqlite3
 import threading
 import time
+from dataclasses import replace
 from datetime import timedelta
 
 import fake_claude
@@ -707,3 +708,30 @@ def test_the_fast_model_is_asked_to_think_little_and_the_strong_one_more(svc, st
         svc.claude.ask(svc.conn, t)
         svc.claude.view_step(svc.conn)
         assert stub.asked[-1][0] == desk.MODELS[model]["id"] and stub.effort == effort
+
+
+def test_the_last_part_of_the_plan_is_left_for_the_user(svc, stub, monkeypatch):
+    week = NOW + timedelta(days=3)
+    say = lambda kind, used, resets: {"status": "allowed", "kind": kind, "used": used, "resets_at": resets, "paid": False}  # noqa: E731
+    stub_ask, reports = runner.ask, [say("seven_day", 0.77, week), say("five_hour", None, NOW + HOUR), say("seven_day", 0.8, week)]
+    monkeypatch.setattr(runner, "ask", lambda *a, **k: replace(stub_ask(*a, **k), limit=reports.pop(0) if reports else None))
+    for n, t in enumerate(("NVDA", "MSFT", "AMD")):
+        assert not svc.claude.status(svc.conn)["use"]["saving"]
+        story(svc.conn, t, t, svc.clock, label={}, title=f"{t} wins a record order")
+        later(svc, 1)
+        svc.claude.view_step(svc.conn)
+        assert len(stub.asked) == n + 1
+        use = desk.Desk(svc).status(svc.conn)["use"]  # as after a restart
+        assert (use["plan_used"], use["plan_kind"]) == ((0.8 if n == 2 else 0.77), "seven_day")  # a word about the other limit does not hide this one
+    story(svc.conn, "x", "AAPL", svc.clock, label={}, title="Apple wins a record order")
+    svc.claude.on_duty, svc.started = True, svc.clock
+    later(svc, 1)
+    svc.claude.view_step(svc.conn)
+    svc.claude.read_step(svc.conn)
+    st = svc.claude.status(svc.conn)
+    assert len(stub.asked) == 3 and st["use"]["saving"] and st["state"] == "ready" and not svc.claude.expected("AAPL", svc.clock)
+    svc.claude.ask(svc.conn, "AAPL")
+    svc.claude.view_step(svc.conn)
+    assert len(stub.asked) == 4
+    svc.clock = week + timedelta(minutes=1)
+    assert svc.claude.status(svc.conn)["use"]["plan_used"] is None and not svc.claude.status(svc.conn)["use"]["saving"]

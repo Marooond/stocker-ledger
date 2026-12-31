@@ -16,10 +16,11 @@ from stocker.claude import budget, prompts, runner
 from stocker.portfolio import Refused
 
 log = logging.getLogger(__name__)
-KEY, PAUSE = "claude", "claude_pause"  # settings
+KEY, PAUSE, PLAN = "claude", "claude_pause", "claude_plan"  # settings
 MODELS = {"fast": {"name": "Claude Haiku 5.5", "id": "claude-haiku-5-5", "effort": "low", "line": "Quick, and uses little of your plan."},
           "strong": {"name": "Claude Sonnet 5.6", "id": "claude-sonnet-5-6", "effort": "medium", "line": "More careful, slower, and uses more of your plan."}}
 DEFAULTS = {"on": True, "auto": True, "model": "fast", "per_5h": 40}
+SAVED = 0.8  # once this much of a plan limit is used, only what the user asks for is sent, so their own chats keep the rest
 NEWS = ("company_news", "sector_news", "geopolitics")
 READ_BATCH, VIEW_BATCH, HEADLINES, WORLD = 20, 8, 6, 3
 READ_SHARE, READ_BACKLOG, VIEW_BACKLOG = 0.6, 0.4, 0.8  # parts of the cap. Older work stops first, so new stories and questions still get an answer
@@ -52,7 +53,6 @@ class Desk:
         self.error = ""
         self.state = "starting"                # as last worked out, for expected()
         self.busy: dict[str, dict] = {}
-        self.limit: dict = {}
         self.asked: set[str] = set()
         self.read_now = False
         self.last_call: dict[str, datetime] = {}
@@ -94,8 +94,30 @@ class Desk:
 
     def _unpause(self, conn) -> None:
         """The user wants to try again, so the next call finds out if the limit is still there."""
-        self.svc.save_settings(conn, {PAUSE: None})
+        self.svc.save_settings(conn, {PAUSE: None, PLAN: None})
         self.retry.clear()
+
+    def _note(self, conn, limit: dict | None) -> None:
+        """Keep what Claude Code says is used of each of the plan's limits. It names one limit at a time, and often without a figure."""
+        if not limit or not (kind := limit["kind"]):
+            return
+        old = self._setting(conn, PLAN) or {}
+        new = {k: v for k, v in old.items() if k != kind}
+        if limit["used"] is not None:
+            until = limit["resets_at"] or self.svc.now() + (timedelta(days=7) if kind.startswith("seven_day") else budget.WINDOW)
+            new[kind] = {"used": limit["used"], "until": db.to_iso(until, round_up=True)}
+        if new != old:
+            self.svc.save_settings(conn, {PLAN: new})
+
+    def _plan(self, conn, now: datetime) -> tuple[float | None, str | None]:
+        """The fullest of the plan's limits, as last reported and not reset since."""
+        known = [(v["used"], k) for k, v in (self._setting(conn, PLAN) or {}).items() if db.from_iso(v["until"]) > now]
+        return max(known, default=(None, None))
+
+    @staticmethod
+    def _terms(st: dict) -> dict:
+        """The settings to work by now: the calls used, and nothing by itself while the rest of the plan is being saved."""
+        return st["settings"] | {"calls": st["use"]["calls"], "auto": st["settings"]["auto"] and not st["use"]["saving"]}
 
     def _look_again(self) -> None:
         self.keyed = False
@@ -147,10 +169,9 @@ class Desk:
             state = "ready"
         if state == "error":
             words = f"{self.error or 'Claude did not answer.'} The app will try again."
-        self.state, limit = state, self.limit
-        if limit.get("resets_at") and limit["resets_at"] <= now:
-            limit = {}
-        use |= {"plan_used": 1.0 if state == "limit" else limit.get("used"), "plan_kind": limit.get("kind")}
+        self.state = state
+        used, kind = self._plan(conn, now)
+        use |= {"plan_used": 1.0 if state == "limit" else used, "plan_kind": kind, "saving": used is not None and used >= SAVED}
         return {"state": state, "words": words or WORDS[state], "resets_at": until, "settings": s, "use": use}
 
     # ---------- the two methods ----------
@@ -188,7 +209,7 @@ class Desk:
         if not (self.on_duty and self.svc.started and now - self.svc.started <= SETTLING):
             return set()
         st = self.status(conn, now)
-        return {x["ticker"] for x in self._due(conn, st["settings"] | {"calls": st["use"]["calls"]}, now)} - self.attempted if st["state"] in ("starting", "ready") else set()
+        return {x["ticker"] for x in self._due(conn, self._terms(st), now)} - self.attempted if st["state"] in ("starting", "ready") else set()
 
     def add(self, f: dict, ticker: str) -> None:
         """The two methods beside the others, where Claude has something to go on."""
@@ -355,7 +376,7 @@ class Desk:
             return None
         self.check()
         st = self.status(conn, now)
-        return st["settings"] | {"calls": st["use"]["calls"]} if self.ready == "ready" and st["state"] in ("ready", "error") and self.retry.get(kind, now) <= now else None
+        return self._terms(st) if self.ready == "ready" and st["state"] in ("ready", "error") and self.retry.get(kind, now) <= now else None
 
     def _waited(self, kind: str, now: datetime) -> bool:
         """A small batch waits a while for more to join it."""
@@ -372,7 +393,7 @@ class Desk:
         reply, status, error = None, "failed", None
         try:
             reply = runner.ask(self.exe, MODELS[s["model"]]["id"], system, data, timeout=90, stop=halt, effort=MODELS[s["model"]]["effort"])
-            self.limit = reply.limit or self.limit
+            self._note(conn, reply.limit)
             try:
                 use(reply.text)
             except prompts.Unreadable as e:
@@ -383,8 +404,9 @@ class Desk:
         except runner.LimitReached as e:
             now, status, error = self.svc.now(), "limit", str(e)
             until = max(e.resets_at, now + timedelta(minutes=1)) if e.resets_at else now + timedelta(minutes=30)
-            self.limit, self.retry[kind] = e.limit or self.limit, until  # kept here first, in case it cannot be stored
+            self.retry[kind] = until  # kept here first, in case it cannot be stored
             self.svc.save_settings(conn, {PAUSE: {"until": db.to_iso(until, round_up=True), "paid": e.paid}})
+            self._note(conn, e.limit and e.limit | {"used": 1.0, "resets_at": until})
         except runner.NotReady as e:
             self.ready, self.keyed, self.checked, error = e.state, e.state == "api_key", self.svc.now(), str(e)
         except Exception as e:

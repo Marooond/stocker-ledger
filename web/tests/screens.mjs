@@ -192,13 +192,13 @@ for (const w of [1440, 820, 390]) {
   }
 }
 { // Claude against a pretend server: every state, what is sent, refusals, hostile text
-  const got = []; let refuse = '', asked = 1, made = '2026-10-29T15:00:00Z', canAsk = true, status = { state: 'ready', words: 'Ready', plan: null, version: null, resets_at: null, busy: null };
+  const got = []; let refuse = '', asked = 1, plan = {}, made = '2026-10-29T15:00:00Z', canAsk = true, status = { state: 'ready', words: 'Ready', plan: null, version: null, resets_at: null, busy: null };
   const settings = { on: true, auto: false, model: 'fast', per_5h: 40 }, evil = '<img src=x onerror=alert(1)>';
   const read = { id: 'a', title: evil, url: 'javascript:alert(1)', source: null, tickers: [], at: null, claude: null, reject_reason: null, rules: null, same: null };
   const view = () => ({ ticker: 'AAA', name: evil, made_at: made, model: 'odd-model', views: { '1w': { word: 'down', words: 'Down', p_up: null } }, why: evil, against: null });
   const row = { ticker: 'AAA', name: 'Pretend AAA', market: 'US', category: 'x', price: 5, currency: 'USD', unit: 'dollars', change_pct: 0, price_time: made, delay_label: null, stale: false, grade: 'B', forecasts: null, suggestion: null };
   const p = await page(1440, path => path === '/api/claude' ? { status, settings, models: [{ key: 'fast', name: 'Fast', id: 'f', line: 'Quick one.' }, { key: 'strong', name: 'Stronger', id: 's', line: 'Careful one.' }],
-    use: { calls: 0, cap: settings.per_5h, frees_at: null, plan_used: null, plan_kind: null, today: { calls: 0, stories: 0, shares: 0, input_tokens: 0, output_tokens: 0 }, seconds: { read: null, view: null } }, queue: { stories: 0, shares: 0 }, reads: [read], agreement: { both: 0, same: 0 }, views: [view()], record: {} }
+    use: { calls: 0, cap: settings.per_5h, frees_at: null, plan_used: null, plan_kind: null, saving: false, ...plan, today: { calls: 0, stories: 0, shares: 0, input_tokens: 0, output_tokens: 0 }, seconds: { read: null, view: null } }, queue: { stories: 0, shares: 0 }, reads: [read], agreement: { both: 0, same: 0 }, views: [view()], record: {} }
     : path === '/api/claude/share/AAA' ? { state: status.state, words: status.words, view: view(), why_none: null, stories: [read], can_ask: canAsk } : path === '/api/share/AAA' ? { share: row, forecasts: [], stories: [], moves: null, sentence: null, plan: null, cases: null } : undefined);
   await p.route('**/api/claude/{settings,ask}', r => { const b = r.request().postDataJSON(); got.push([new URL(r.request().url()).pathname, b]); if (refuse) return r.fulfill({ status: 409, json: { detail: refuse } }); if (r.request().url().endsWith('/settings')) Object.assign(settings, b); return r.fulfill({ json: { ok: true, asked } }); });
   const open = async u => { await p.goto('about:blank'); await p.goto(base + u); await p.waitForTimeout(600); }, line = () => p.locator('.cl-status').innerText();
@@ -206,9 +206,10 @@ for (const w of [1440, 820, 390]) {
     status = { ...status, state, words: 'Pretend words', resets_at: null, ...more }; await open('#/claude'); check((await line()).includes(want), `Claude state ${state}: ${want}`);
   }
   status = { ...status, state: 'ready', busy: { kind: 'read', items: 12 } }; await open('#/claude'); let t = await text(p);
-  check(t.includes('Now reading 12 headlines') && t.includes('Your version of Claude Code does not say') && t.includes('None yet'), 'unknown figures say so');
+  check(t.includes('Now reading 12 headlines') && t.includes('Claude has not reported it yet') && t.includes('None yet'), 'unknown figures say so');
   check(await p.locator('main img').count() === 0 && await p.locator('a[href^="javascript"]').count() === 0 && t.includes(evil) && !/NaN|undefined|Infinity|null/.test(t), 'hostile text from Claude is shown, never run');
-  status.busy = null; await p.waitForTimeout(4400); check(!(await text(p)).includes('Now reading'), 'progress updates by itself');
+  plan = { plan_used: 0.83, plan_kind: 'seven_day', saving: true }; await open('#/claude'); check((await line()).includes('83% of the weekly limit is used, so the app has stopped') && await p.getByRole('button', { name: 'Ask Claude now' }).isEnabled(), 'the page says when the rest of the plan is being saved'); await shot(p, 'claude-saving-1440', '#/claude'); plan = {};
+  await open('#/claude'); status.busy = null; await p.waitForTimeout(4400); check(!(await text(p)).includes('Now reading'), 'progress updates by itself');
   await p.getByLabel('Check news by itself').click(); await p.waitForTimeout(300); check(got.at(-1)[1].auto === true && await p.getByLabel('Check news by itself').isChecked(), 'a switch is saved at once');
   await p.getByLabel('Most calls in 5 hours').fill('501'); check(await p.getByRole('button', { name: 'Save' }).isDisabled() && (await text(p)).includes('from 1 to 500'), 'a bad cap cannot be sent');
   await p.getByLabel('Most calls in 5 hours').fill('60'); await p.getByLabel('Model').selectOption('strong'); refuse = 'Pretend refusal'; await p.getByRole('button', { name: 'Save' }).click(); await p.waitForTimeout(300);

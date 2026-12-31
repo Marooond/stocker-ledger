@@ -75,7 +75,8 @@ The app can ask your own Claude Code for two more forecasts, shown beside the ap
 - **What it never changes:** the app's own forecast, the suggestions, the pretend orders and the saved log. Pick "Claude's view" or "Claude reads the news" as the method
   on a share's page to see its figures.
 - **What it uses:** your plan's normal limits, which your chats and other Claude Code work share. The app stops at 40 calls in five hours unless you change that. That cap
-  counts this app only, not your chats or other apps on the same plan. At your
+  counts this app only, not your chats or other apps on the same plan. Once Claude reports
+  that 80% of a plan limit is used, the app asks Claude only when you press a button, so your chats keep the rest. At your
   plan's limit it waits for the reset. If your account has paid extra usage switched on, the app stops when Claude Code reports it, but one call may already have
   counted. Switch extra usage off in your Claude settings to rule that out.
 - **What is sent:** headlines whose source allows it, company names and the app's own scores. Never prices, Alpaca's news, or your pretend portfolio.

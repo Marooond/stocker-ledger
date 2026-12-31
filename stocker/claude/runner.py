@@ -77,10 +77,10 @@ def find(env: dict) -> Path | None:
 
 
 def child_env(base, effort: str = "low") -> dict[str, str]:
-    """These models always think before they answer, and effort is the only control over how long. Set here and not as an option,
-    because a version of Claude Code from before a setting ignores it, but refuses an option it does not know."""
+    """These models always think before they answer, and effort is the only control Claude Code gives over how long. Set here and not as an
+    option, because an old version ignores a setting it does not know but refuses an option. Version 2.1.62 was no quicker with it."""
     kept = {k: v for k, v in base.items() if k.upper() in _KEEP or not _DROP.match(k.upper())}
-    return {**kept, "MAX_THINKING_TOKENS": "0", "CLAUDE_CODE_EFFORT_LEVEL": effort, "CLAUDE_CODE_ALWAYS_ENABLE_EFFORT": "1"}
+    return {**kept, "MAX_THINKING_TOKENS": "0", "CLAUDE_CODE_EFFORT_LEVEL": effort}
 
 
 @lru_cache(maxsize=1)
