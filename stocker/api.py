@@ -11,6 +11,7 @@ from fastapi.responses import JSONResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from stocker import results
+from stocker.claude.desk import MODELS
 from stocker.lab import brief
 from stocker.lab.plugins import POINTS
 from stocker.portfolio import Refused
@@ -173,6 +174,33 @@ def create_app(service: Service | None = None, background: bool = True) -> FastA
         if not background:
             with_conn(svc.rebuild)
         return {"ok": True, "asked": asked}
+
+    # ---------- Claude through the user's own subscription ----------
+
+    @app.get("/api/claude")
+    def claude_page():
+        return with_conn(svc.claude.page)
+
+    @app.get("/api/claude/share/{ticker}")
+    def claude_share(ticker: str):
+        known(ticker)
+        return with_conn(lambda c: svc.claude.share(c, ticker))
+
+    @app.post("/api/claude/settings")
+    def claude_settings(body: dict = Body(...)):
+        for k, v in body.items():
+            if not (k in ("on", "auto") and type(v) is bool or k == "model" and isinstance(v, str) and v in MODELS or k == "per_5h" and type(v) is int and 1 <= v <= 500):
+                raise HTTPException(422, "Choose on or off, a model from the list, and 1 to 500 calls in five hours")
+        with_conn(lambda c: svc.claude.change(c, body))
+        return {"ok": True}
+
+    @app.post("/api/claude/ask")
+    def claude_ask(body: dict = Body(default={})):
+        ticker = body.get("ticker")
+        if ticker is not None and not isinstance(ticker, str):
+            raise HTTPException(422, "Which share?")
+        known(ticker)
+        return {"ok": True, "asked": lab(lambda c: svc.claude.ask(c, ticker))}
 
     # ---------- the Algorithm Lab ----------
 

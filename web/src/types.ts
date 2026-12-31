@@ -136,6 +136,31 @@ export interface RecordRow {
   calibration?: CalBin[]; strong?: { n: number; share_after_cost: number | null; index_after_cost: number | null };
 }
 export interface RecordData { horizons: Record<Horizon, RecordRow>; saved: number; first: string | null; prior: number }
+export type ClaudeState = 'off' | 'starting' | 'missing' | 'signed_out' | 'api_key' | 'limit' | 'cap' | 'error' | 'ready';
+export type ViewWord = 'strong_up' | 'up' | 'none' | 'down' | 'strong_down';
+export interface ClaudeSettings { on: boolean; auto: boolean; model: 'fast' | 'strong'; per_5h: number }
+/** One story as Claude and the rules read it. Direction runs from -1 (very bad) to 1 (very good). */
+export interface ClaudeRead {
+  id: string; title: string; url: string | null; source: string | null; tickers: string[]; /** When Claude read it. */ at: string | null;
+  claude: { direction: number | null; size: 'none' | 'small' | 'medium' | 'large' | null; reason: string | null } | null; reject_reason: string | null;
+  rules: { direction: number | null; reason: string | null } | null; same: boolean | null;
+}
+export interface ClaudeOpinion {
+  ticker: string; name: string; made_at: string; model: string; why: string | null; against: string | null;
+  views: Partial<Record<Horizon, { word: ViewWord; words: string; p_up: number | null }>>;
+}
+export interface ClaudeScore { n: number; days: number; needed: number; verdict: 'early' | 'better' | 'worse' | 'no_difference'; brier: number | null; app_brier: number | null; gap: number | null; t: number | null }
+export interface ClaudeData {
+  status: { state: ClaudeState; words: string | null; plan: string | null; version: string | null; resets_at: string | null; busy: { kind: 'read' | 'view'; items: number } | null };
+  settings: ClaudeSettings; models: { key: ClaudeSettings['model']; name: string; id: string; line: string }[];
+  use: {
+    calls: number; cap: number; frees_at: string | null; plan_used: number | null; plan_kind: string | null; saving?: boolean;
+    today: { calls: number; stories: number; shares: number; input_tokens: number; output_tokens: number }; seconds: { read: number | null; view: number | null };
+  };
+  queue: { stories: number; shares: number }; reads: ClaudeRead[]; agreement: { both: number; same: number }; views: ClaudeOpinion[];
+  record: Partial<Record<'claude' | 'claude_news', Partial<Record<Horizon, ClaudeScore>>>>;
+}
+export interface ClaudeShare { state: ClaudeState; words: string | null; view: ClaudeOpinion | null; why_none: string | null; stories: ClaudeRead[]; can_ask: boolean }
 export interface AlertsData { alerts: { id: number; created_at: string; kind: string; ticker: string | null; text: string; seen: boolean }[]; unseen: number }
 
 export type Point = 'factor' | 'volatility' | 'combiner' | 'probability' | 'news_scorer' | 'exit_rule';

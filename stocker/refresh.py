@@ -19,7 +19,7 @@ from stocker.adapters.base import Ctx, SourceBusy, SourceError, SourceOff, Story
 from stocker.adapters.text import credibility, headline_tokens, same_event
 
 ROOT = Path(__file__).resolve().parent.parent
-ENV_KEYS = ("SEC_CONTACT", "STOCKER_MODEL", "STOCKER_NEWS_READER", "ALPACA_KEY_ID", "ALPACA_SECRET_KEY", "GUARDIAN_API_KEY")
+ENV_KEYS = ("SEC_CONTACT", "STOCKER_MODEL", "STOCKER_NEWS_READER", "ALPACA_KEY_ID", "ALPACA_SECRET_KEY", "GUARDIAN_API_KEY", "STOCKER_CLAUDE")
 NEWS = {"edgar": edgar.fetch_stories, "gdelt": gdelt.fetch_stories, "gdelt_search": gdelt_search.fetch_stories,
         "alpaca": alpaca.fetch_stories, "x": x.fetch_stories, **{k: (lambda ctx, k=k: feeds.fetch_stories(ctx, k)) for k in feeds.KEYS}}
 CLUSTER_WINDOW = timedelta(hours=48)

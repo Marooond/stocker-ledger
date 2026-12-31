@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import type { Forecast, Horizon, MethodsData, Move, Overview, ShareDetail } from './types';
+import { ClaudeView } from './Claude';
 import { useApi, withQuote, type Quote } from './api';
 import { chance, day, HORIZONS, HORIZON_LABEL, isNum, money, plain, pounds, sig, signedPct, stamp } from './format';
 import { Change, ErrorBox, Loading, NA, Outdated, StoryLine, Tabs, Term, usePersist } from './ui';
@@ -237,6 +238,7 @@ export function SharePage({ ticker, tab, version, ov, quote }: { ticker: string;
             <div className="desk-main">
               <section aria-label="Price and forecast"><PriceChart detail={seen} newsAt={at('news')} /></section>
               <ForecastBlock d={seen} h={h} setH={setH} own={own} />
+              <ClaudeView ticker={d.share.ticker} version={version} h={h} />
               <BothSides d={d} h={h} to={at('why')} />
             </div>
             <div className="desk-side"><Ticket d={d} h={h} reload={q.reload} />

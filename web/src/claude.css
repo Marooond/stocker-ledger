@@ -1,0 +1,16 @@
+/* Only what the Claude page needs beyond styles.css. */
+.cl-status { margin-top: 24px; } .cl-status p { max-width: 760px; font-size: 16px; } .cl-status p + p { margin-top: 6px; }
+.cl-status code { font: 600 14px ui-monospace, Consolas, monospace; background: #f1f1f1; padding: 1px 6px; }
+.cl-ask { display: flex; flex-wrap: wrap; gap: 8px 16px; align-items: center; margin-top: 16px; }
+.cl-sent { margin: 24px 0 0; max-width: 860px; } .cl-sent p + p { margin-top: 6px; }
+.cl-set .tick { max-width: 640px; padding: 5px 0; animation: none; } .cl-set .fields { align-items: end; } .cl-set .fields input { width: 200px; } .cl-set .fields input, .cl-set .fields select { height: 44px; } .cl-set .fields .btn { height: 44px; }
+.cl-top { display: flex; flex-wrap: wrap; gap: 8px 20px; align-items: center; justify-content: space-between; margin-bottom: 4px; }
+.cl-word { white-space: nowrap; font-weight: 600; }
+.cl-reads .log tbody th { width: 40%; } .cl-reads .log td { width: 24%; } .cl-reads .log td:last-child { width: 12%; white-space: nowrap; }
+.cl-reads tr.cl-diff > * { background: var(--amber-bg); } .cl-reads tr.cl-diff th { box-shadow: inset 4px 0 0 var(--amber); padding-left: 16px; } .cl-differ { color: var(--amber); font-weight: 700; }
+.cl-views .log .wide { width: 27%; } .cl-one .pmid { margin-bottom: 2px; } .cl-one h3 { margin: 0 0 4px; }
+@media (max-width: 700px) {
+  .cl-views .log tr { grid-template-columns: repeat(3, minmax(0, 1fr)); } .cl-views .log .wide, .cl-reads .log td:last-child { width: auto; grid-column: 1 / -1; } .cl-word { white-space: normal; }
+  .cl-reads tr.cl-diff { background: var(--amber-bg); border-left: 4px solid var(--amber); padding-left: 12px; padding-right: 8px; } .cl-reads tr.cl-diff > * { background: none; box-shadow: none !important; } .cl-reads .log td, .cl-reads .log tbody th { width: auto; }
+  .cl-set .fields input { width: 100%; } .cl-ask .btn { width: 100%; }
+}

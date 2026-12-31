@@ -119,6 +119,7 @@ export function AboutPage() {
       <div className="prose">
         <section className="block"><h2>What it does</h2>
           <p>Written rules on this computer read each headline as it arrives and label it: which shares it affects, whether it looks good or bad, and how much it matters. Ordinary code then turns those labels, past prices and economic data into a forecast. No AI model is needed, and the reader never gives a price or a probability.</p>
+          <p>If you switch Claude on, it gives a second opinion through your own Claude plan. It is scored beside the app's own forecast and never changes the suggestions, the pretend trades or the official log.</p>
           <p>Most forecasts sit close to 50%. That is on purpose. Even with the strongest signals this model allows, the chance of rising only reaches about 58% to 59%. If you ever see 80% or 90% here, it is a fault.</p>
         </section>
         <section className="block"><h2>How the price range was chosen</h2>

@@ -93,12 +93,13 @@ for (const w of [1440, 820, 390]) {
 }
 { // forecasting methods and past forecasts
   const p = await page(1440), open = opener(p), ans = () => p.locator('.answer .ans').first().innerText(), sig = () => p.locator('.ticket h2').innerText();
-  await open('share/DEMOA'); const a = await ans(), s = await sig(); await open('share/DEMOA/why'); await p.getByLabel('Forecasting method').selectOption('riskmetrics'); await p.waitForTimeout(200); check(await p.locator('.compare tbody tr').count() === 10, 'all ten methods are compared');
+  await open('share/DEMOA'); const a = await ans(), s = await sig(); await open('share/DEMOA/why'); await p.getByLabel('Forecasting method').selectOption('riskmetrics'); await p.waitForTimeout(200); check(await p.locator('.compare tbody tr').count() === 12, 'all twelve methods are compared');
   await open('share/DEMOA'); check(await ans() !== a && await sig() === s, 'another method changes the forecast, never the signal'); check((await text(p)).includes("Go back to the app's own method"), 'another method says so and offers the way back');
   await open('share/DEMOA/past'); const t = await text(p); check(t.includes('using RiskMetrics') && t.includes('These were not saved at the time') && /inside the 80% range \d+ times out of 49/.test(t) && await p.locator('.past tbody tr').count() === 5, 'saved forecasts and the practice run are kept apart');
   await p.locator('.replay .scroll-x').focus(); const r0 = await p.locator('.replay .readout').innerText(); await p.keyboard.press('ArrowLeft'); check(await p.locator('.replay .readout').innerText() !== r0, 'the practice run reads by keyboard');
   await open('share/DEMOB/why'); await p.locator('.compare').getByRole('button', { name: 'Snap-back' }).click(); await open('share/DEMOB'); check((await text(p)).includes('does not have enough price history'), 'a method with no answer says so');
-  await open('lab'); const m = await text(p); check(m.includes('not the private models of any bank') && m.includes('J.P. Morgan gave the method away') && await p.locator('.method').count() === 10, 'methods page explains all ten');
+  await open('lab'); const m = await text(p); check(m.includes('not the private models of any bank') && m.includes('J.P. Morgan gave the method away') && await p.locator('.method').count() === 12, 'methods page explains all twelve');
+  check(await p.getByRole('region', { name: 'Direction methods test' }).locator('td', { hasText: 'No past test' }).count() === 6 && m.includes('Claude may remember what prices did'), 'methods page says the Claude methods have no past test');
   check(clean(m) && !p.errs.length, `methods page is clean ${p.errs}`);
 }
 { // five hundred shares
@@ -164,6 +165,63 @@ for (const w of [1440, 820, 390]) {
   check((await p.locator('.share-head').innerText()).includes('108.50') && /\d\d:00:06/.test(await p.locator('.share-head').innerText()), 'the share page shows the new price and its time to the second');
   await p.evaluate(() => { window.kept = document.querySelector('.chart-box canvas'); }); price = 109; days[days.length - 1].close = 109; send({ type: 'updated' }); await p.waitForTimeout(700);
   check(calls > before && await p.evaluate(() => window.kept && window.kept.isConnected), 'new forecasts arrive by themselves and the chart is moved, not drawn again'); check(!p.errs.filter(e => !/503/.test(e)).length, `live page has no errors ${p.errs}`);
+}
+{ // Claude, in the demo
+  for (const w of [1440, 820, 390]) {
+    const p = await page(w), D = '?demo=1#/';
+    await shot(p, `claude-${w}`, D + 'claude'); const t = await text(p);
+    if (w === 1440) {
+      check((await p.title()).includes('Claude') && await p.locator('nav [aria-current="page"]').first().innerText() === 'More', 'Claude has its own page and link');
+      check(t.includes('Ready.') && t.includes('Pretend plan') && t.includes('11 of 40') && t.includes('22%') && t.includes('66,666'), 'the Claude page shows the plan and what was used');
+      check(t.includes('shared with your chats') && t.includes('Prices and your pretend portfolio are never sent') && t.includes('do not change the suggestions'), 'the Claude page says what is sent and what it cannot change');
+      const rec = await p.getByRole('table', { name: /record against/ }).locator('tbody tr').allInnerTexts();
+      check(rec.length === 6 && rec[0].includes('Claude did better') && rec[0].includes('66 of 60') && rec[3].includes('No clear difference') && rec[5].includes('0 of 210') && rec.filter(x => x.includes('Too early to tell')).length === 4, 'the verdicts come from the app, with the days they need');
+      const rows = p.locator('.cl-reads tbody tr'), all = await rows.count(); await p.getByRole('button', { name: /Where they differ/ }).click();
+      check(all === 7 && await rows.count() === 1 && (await rows.first().innerText()).includes('They differ'), 'disagreements can be shown alone');
+      await p.getByRole('button', { name: 'Ask Claude now' }).click(); await p.waitForTimeout(200); check((await text(p)).includes('nothing was sent'), 'the demo asks nothing');
+      check(!/NaN|undefined|Infinity|null/.test(t) && !t.includes('\u2014'), 'the Claude page is clean');
+    }
+    await shot(p, `claude-share-${w}`, D + 'share/DEMOA', p => p.locator('.cl-one').scrollIntoViewIfNeeded());
+    const block = p.locator('section.block', { has: p.getByRole('button', { name: 'Ask Claude about this share' }) }); await block.locator('summary').click(); await block.screenshot({ path: join(out, `claude-block-${w}.png`) });
+    if (w === 1440) {
+      let b = await block.innerText(); check(b.includes('Strongly up') && b.includes('invented orders are new') && b.includes('Haiku 5.5') && b.includes('Acorn Pretend Chips says'), 'a share page shows the view, why and the headlines');
+      await p.getByRole('button', { name: '1 month', exact: true }).first().click(); b = await block.innerText(); check(b.includes("Claude's view, 1 month") && b.includes('No clear view'), 'the view follows the timeframe');
+      await p.goto('about:blank'); await p.goto(base + D + 'share/DEMOB'); await p.waitForTimeout(800); check((await block.innerText()).includes('has not been asked about this share yet'), 'a share with no view says why');
+    }
+    check(!p.errs.length && !p.ext.length, `${w}: Claude pages have no errors or outside requests ${p.errs} ${p.ext}`);
+  }
+}
+{ // Claude against a pretend server: every state, what is sent, refusals, hostile text
+  const got = []; let refuse = '', asked = 1, plan = {}, made = '2026-10-29T15:00:00Z', canAsk = true, status = { state: 'ready', words: 'Ready', plan: null, version: null, resets_at: null, busy: null };
+  const settings = { on: true, auto: false, model: 'fast', per_5h: 40 }, evil = '<img src=x onerror=alert(1)>';
+  const read = { id: 'a', title: evil, url: 'javascript:alert(1)', source: null, tickers: [], at: null, claude: null, reject_reason: null, rules: null, same: null };
+  const view = () => ({ ticker: 'AAA', name: evil, made_at: made, model: 'odd-model', views: { '1w': { word: 'down', words: 'Down', p_up: null } }, why: evil, against: null });
+  const row = { ticker: 'AAA', name: 'Pretend AAA', market: 'US', category: 'x', price: 5, currency: 'USD', unit: 'dollars', change_pct: 0, price_time: made, delay_label: null, stale: false, grade: 'B', forecasts: null, suggestion: null };
+  const p = await page(1440, path => path === '/api/claude' ? { status, settings, models: [{ key: 'fast', name: 'Fast', id: 'f', line: 'Quick one.' }, { key: 'strong', name: 'Stronger', id: 's', line: 'Careful one.' }],
+    use: { calls: 0, cap: settings.per_5h, frees_at: null, plan_used: null, plan_kind: null, saving: false, ...plan, today: { calls: 0, stories: 0, shares: 0, input_tokens: 0, output_tokens: 0 }, seconds: { read: null, view: null } }, queue: { stories: 0, shares: 0 }, reads: [read], agreement: { both: 0, same: 0 }, views: [view()], record: {} }
+    : path === '/api/claude/share/AAA' ? { state: status.state, words: status.words, view: view(), why_none: null, stories: [read], can_ask: canAsk } : path === '/api/share/AAA' ? { share: row, forecasts: [], stories: [], moves: null, sentence: null, plan: null, cases: null } : undefined);
+  await p.route('**/api/claude/{settings,ask}', r => { const b = r.request().postDataJSON(); got.push([new URL(r.request().url()).pathname, b]); if (refuse) return r.fulfill({ status: 409, json: { detail: refuse } }); if (r.request().url().endsWith('/settings')) Object.assign(settings, b); return r.fulfill({ json: { ok: true, asked } }); });
+  const open = async u => { await p.goto('about:blank'); await p.goto(base + u); await p.waitForTimeout(600); }, line = () => p.locator('.cl-status').innerText();
+  for (const [state, want, more = {}] of [['ready', 'did not say which plan'], ['off', 'switched off in the app'], ['starting', 'Checking that Claude'], ['missing', 'Not installed'], ['signed_out', 'type claude and sign in'], ['api_key', 'billed for each use'], ['limit', 'did not say when'], ['limit', 'until 29 Oct', { resets_at: made }], ['cap', 'your cap of 40 calls'], ['error', 'A pretend fault.', { words: 'A pretend fault.' }]]) {
+    status = { ...status, state, words: 'Pretend words', resets_at: null, ...more }; await open('#/claude'); check((await line()).includes(want), `Claude state ${state}: ${want}`);
+  }
+  status = { ...status, state: 'ready', busy: { kind: 'read', items: 12 } }; await open('#/claude'); let t = await text(p);
+  check(t.includes('Now reading 12 headlines') && t.includes('Claude has not reported it yet') && t.includes('None yet'), 'unknown figures say so');
+  check(await p.locator('main img').count() === 0 && await p.locator('a[href^="javascript"]').count() === 0 && t.includes(evil) && !/NaN|undefined|Infinity|null/.test(t), 'hostile text from Claude is shown, never run');
+  plan = { plan_used: 0.83, plan_kind: 'seven_day', saving: true }; await open('#/claude'); check((await line()).includes('83% of the weekly limit is used, so the app has stopped') && await p.getByRole('button', { name: 'Ask Claude now' }).isEnabled(), 'the page says when the rest of the plan is being saved'); await shot(p, 'claude-saving-1440', '#/claude'); plan = {};
+  await open('#/claude'); status.busy = null; await p.waitForTimeout(4400); check(!(await text(p)).includes('Now reading'), 'progress updates by itself');
+  await p.getByLabel('Check news by itself').click(); await p.waitForTimeout(300); check(got.at(-1)[1].auto === true && await p.getByLabel('Check news by itself').isChecked(), 'a switch is saved at once');
+  await p.getByLabel('Most calls in 5 hours').fill('501'); check(await p.getByRole('button', { name: 'Save' }).isDisabled() && (await text(p)).includes('from 1 to 500'), 'a bad cap cannot be sent');
+  await p.getByLabel('Most calls in 5 hours').fill('60'); await p.getByLabel('Model').selectOption('strong'); refuse = 'Pretend refusal'; await p.getByRole('button', { name: 'Save' }).click(); await p.waitForTimeout(300);
+  check((await text(p)).includes('Pretend refusal.') && settings.per_5h === 40 && await p.getByLabel('Most calls in 5 hours').inputValue() === '60', 'a refused setting is shown and the typing is kept');
+  refuse = ''; await p.getByRole('button', { name: 'Save' }).click(); await p.waitForTimeout(400); check(got.at(-1)[1].per_5h === 60 && got.at(-1)[1].model === 'strong' && (await text(p)).includes('Saved.'), 'the model and the cap are saved');
+  refuse = 'You are at your cap'; await p.getByRole('button', { name: 'Ask Claude now' }).click(); await p.waitForTimeout(300); check((await text(p)).includes('You are at your cap.'), 'a refused ask says why');
+  refuse = ''; asked = 0; await p.getByRole('button', { name: 'Ask Claude now' }).click(); await p.waitForTimeout(300); check((await text(p)).includes('reads the waiting headlines'), 'an ask with no share due says so');
+  asked = 1; await open('#/share/AAA'); await p.getByRole('button', { name: 'Ask Claude about this share' }).click(); await p.waitForTimeout(300);
+  check(got.at(-1)[1].ticker === 'AAA' && await p.getByRole('button', { name: 'Ask Claude about this share' }).isDisabled(), 'one share can be asked about, once at a time');
+  made = '2026-10-29T16:00:00Z'; await p.waitForTimeout(4600); check((await text(p)).includes('A new view has arrived') && await p.getByRole('button', { name: 'Ask Claude about this share' }).isEnabled(), 'the new view appears by itself');
+  canAsk = false; status = { ...status, state: 'off', words: 'Claude is switched off.' }; await open('#/share/AAA'); check((await text(p)).includes('Claude is switched off.') && await p.getByRole('button', { name: 'Ask Claude about this share' }).isDisabled(), 'the button is off when Claude is, and the page says why');
+  check(await p.locator('main img').count() === 0 && !p.errs.filter(e => !/503|409/.test(e)).length, `Claude states have no script errors ${p.errs.filter(e => !/503|409/.test(e))}`);
 }
 { // pretend trading
   const p = await page(1440), D = '?demo=1#/';

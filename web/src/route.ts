@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
 
-export type Page = 'front' | 'shares' | 'news' | 'more' | 'share' | 'log' | 'sources' | 'about' | 'portfolio' | 'record' | 'lab' | 'algorithms' | 'alerts';
+export type Page = 'front' | 'shares' | 'news' | 'more' | 'share' | 'log' | 'sources' | 'about' | 'portfolio' | 'record' | 'lab' | 'algorithms' | 'alerts' | 'claude';
 export type ShareTab = 'overview' | 'news' | 'why' | 'past';
 export interface Route { page: Page; ticker?: string; tab?: ShareTab; cat?: string; show?: string; name?: string; version?: string }
-const PAGES: Page[] = ['shares', 'news', 'more', 'log', 'sources', 'about', 'portfolio', 'record', 'lab', 'algorithms', 'alerts'];
+const PAGES: Page[] = ['shares', 'news', 'more', 'log', 'sources', 'about', 'portfolio', 'record', 'lab', 'algorithms', 'alerts', 'claude'];
 const TABS: ShareTab[] = ['overview', 'news', 'why', 'past'];
 
 /** Hash links, so the server only ever has to serve one page. */

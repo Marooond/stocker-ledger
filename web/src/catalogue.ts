@@ -3,7 +3,11 @@ import { HORIZONS } from './format';
 
 export type Kind = 'own' | 'range' | 'direction';
 export interface Source { url: string; text: string; strength: 'Strong' | 'Mixed' | 'Weak' | 'Background' }
-export interface Method { key: string; name: string; kind: Kind; line: string; how: string; formula: string; who: string; weak: string; sources: Source[] }
+export interface Method { key: string; name: string; kind: Kind; line: string; how: string; formula: string; who: string; weak: string; sources: Source[];
+  /** True when no past test is possible, so only the live record counts. */
+  untestable?: boolean;
+  /** Why this method has nothing for a share, when the reason is not a short price history. */
+  none?: string }
 
 export const OWN = 'ledger';
 
@@ -70,6 +74,18 @@ export const METHODS: Method[] = [
     formula: 'signal = 0, middle = 0.02% a day',
     who: 'The usual starting point in honest testing.',
     weak: 'It can never tell one share from another.', sources: [] },
+  { key: 'claude', name: "Claude's view", kind: 'direction', line: 'Claude reads the headlines and scores, then says which way it leans.', untestable: true,
+    none: 'Claude has no current view on this share. It is only asked about shares with recent news, and only while it is switched on.',
+    how: "Claude, through your own Claude plan, sees the share's recent headlines and four of the app's scores. It picks one word for each timeframe, from strong down to strong up, with its reason and the strongest reason against. It never gives a price or a chance. The app turns the word into a number and does the rest.",
+    formula: 'signal = strong up +2, up +1, none 0, down -1, strong down -2, middle = drift + IC x volatility x signal',
+    who: 'A general AI model made by Anthropic. It was not built to forecast shares, and nobody has shown that it can.',
+    weak: 'No past test is possible, because Claude may remember what prices did. Only the live record counts. The same question can also get a different answer on another day.', sources: [] },
+  { key: 'claude_news', name: 'Claude reads the news', kind: 'direction', line: "The app's own formula, with Claude's reading of each story in place of the rules' reading.", untestable: true,
+    none: 'Claude has read no recent story about this share, so there is nothing to compare.',
+    how: "The app's written rules label each headline as good or bad and say how much it matters. This method swaps in Claude's labels wherever Claude has read the story, and changes nothing else. So any difference in results comes from the reading alone.",
+    formula: "signal = the app's own weighted factors, with news scores from Claude's labels where there are any",
+    who: "This app's own design. Claude is made by Anthropic and runs through your own Claude plan.",
+    weak: 'No past test is possible, because Claude may remember what prices did. Only the live record counts. Reading a headline well is also not the same as predicting a price.', sources: [] },
 ];
 
 export const methodOf = (key: string) => METHODS.find(m => m.key === key) ?? METHODS[0];
@@ -80,7 +96,7 @@ const WHY = 'This method does not have enough price history for this share.';
 export function shareBy(s: ShareRow, key: string): ShareRow {
   if (key === OWN || !s.forecasts) return s;
   const by = s.by_method?.[key];
-  return { ...s, forecast_reason: WHY, forecasts: Object.fromEntries(HORIZONS.map(h => [h, by?.[h] ?? null])) as ShareRow['forecasts'] };
+  return { ...s, forecast_reason: methodOf(key).none ?? WHY, forecasts: Object.fromEntries(HORIZONS.map(h => [h, by?.[h] ?? null])) as ShareRow['forecasts'] };
 }
 export function detailBy(d: ShareDetail, key: string): ShareDetail {
   if (key === OWN || !d.forecasts) return d;

@@ -14,6 +14,7 @@ import httpx
 from scipy.stats import t as student_t
 
 from stocker import accounts, calendars, db, labeller, methods, portfolio, ranges, reader, refresh, results, shortlist
+from stocker.claude.desk import Desk
 from stocker.lab.manager import Lab
 from stocker.quant import methods as maths
 from stocker.quant import FactorScore, NotAvailable, combine, events, factors, load_config, load_geo, moves, record, suggest, vol
@@ -115,6 +116,7 @@ class Service:
         self.snap: dict[str, float | None] = {}
         self.replays: dict[str, dict] = {}
         self.lab = Lab(self, algorithms)
+        self.claude = Desk(self)
         self.in_use: tuple[str, ...] = ()  # the added algorithms that made the current forecasts
         self.built: tuple | None = None    # what they were made from, for the shadow forecasts
         self.before: dict | None = None  # what the app showed when it was last closed
@@ -514,6 +516,7 @@ class Service:
         surprise = self.range_model.fitted.surprise.get((me, h)) if self.range_model else None
         scores = {"trend": z["trend"].z if hasattr(z["trend"], "z") else z["trend"], "snapback": self.snap.get(me)}
         f["by_method"] = {k: methods.variant(f, k, x["got"][h], x["simple"], surprise, scores.get(k), self.model["params"]["t_df"]["value"]) for k in methods.METHODS}
+        self.claude.add(f, me)
         f["target_date"] = calendars.add_sessions(market, _local(db.from_iso(x["quote"]["price_time"]), market), f["h"]).isoformat()
         f["model_version"] = self.model_version()
         return f
@@ -720,7 +723,7 @@ class Service:
         saved: dict[int, dict] = {}
         for r in conn.execute("SELECT f.id, f.horizon, f.made_at, f.base_price, f.target_date, f.payload, r.status, r.final_price, r.reason, m.method, m.p_up, m.low80, m.high80 "
                               "FROM forecasts f LEFT JOIN results r ON r.forecast_id=f.id LEFT JOIN method_forecasts m ON m.forecast_id=f.id "
-                              "WHERE f.ticker=? AND f.official=1 ORDER BY f.id DESC LIMIT 6000", (ticker,)):
+                              "WHERE f.ticker=? AND f.official=1 ORDER BY f.id DESC LIMIT 7200", (ticker,)):
             if r["id"] not in saved:
                 p = json.loads(r["payload"])
                 saved[r["id"]] = {**{k: r[k] for k in ("horizon", "made_at", "base_price", "target_date", "status", "final_price", "reason")},
@@ -749,7 +752,7 @@ class Service:
             news = stories.mark(t, s["category"])
             busy = t in book.held or t in book.pending
             depends = (base, round(z.z, 1) if z and z.z is not None else None, bool(q) and q["stale"], busy, self.lab.exits.get(t),
-                       tuple(self.unread.get(k, 0) > shortlist.MAX_WAITING for k in ("share:" + t, "sector:" + s["category"], "world")))
+                       tuple(self.unread.get(k, 0) > shortlist.MAX_WAITING for k in ("share:" + t, "sector:" + s["category"], "world")), self.claude.mark(t, s["category"]))
             marks[t] = (depends, news, q["price"] if q else None, now)
             if full or not old or t not in self.pages:
                 order.append((0, not s.get("core"), i, t))
@@ -785,6 +788,7 @@ class Service:
         self.snap = self._once(("snap",), lambda: self._snap_back(conn))
         self.lab.find_exits(conn, book)
         status = self._news_status(conn, "US", now)
+        self.claude.look(conn, stories, now)
         todo, marks = self._out_of_date(conn, book, stories, now, full, status)
         began, waiting = time.monotonic(), []
         if not full:
@@ -801,10 +805,10 @@ class Service:
                 why[t] = str(e)
         made, chosen = self.lab.make(conn, found, stories, now)
         self.in_use = tuple(a.key for _, a in sorted(chosen.items()))
-        for t in todo:
-            self.inputs_now.pop(t, None)
-        self.inputs_now |= found
+        remade = set(todo)
+        self.inputs_now = {t: x for t, x in self.inputs_now.items() if t not in remade} | found  # a new one, because other workers may be reading the old one
         self.built = (self.inputs_now, stories, chosen)
+        self.claude.take(conn, found, now)
         done = {t: self.build_share(conn, t, now, stories, book, found.get(t), made.get(t), why.get(t)) for t in todo}
         pages = {t: done.get(t) or self.pages[t] for t in self.shares}
         self.marks |= {t: marks[t] for t in todo}
@@ -916,7 +920,7 @@ class Service:
         """A saved forecast can never be corrected, so just after a start it waits for the models and this share's news, for up to 15 minutes."""
         if self.started is None or now - self.started > timedelta(minutes=15):
             return True
-        return {"news", "ranges"} <= self.tried and self.unread.get("share:" + ticker, 0) <= 0.3
+        return {"news", "ranges"} <= self.tried and self.unread.get("share:" + ticker, 0) <= 0.3 and not self.claude.expected(ticker, now)
 
     def _closed(self, market: str, now: datetime) -> datetime | None:
         """The close that a forecast made now would follow, or None outside the hours when forecasts are saved."""
@@ -957,6 +961,7 @@ class Service:
                                  "VALUES(?,?,?,1,?,?,?,?,?)", (t, f["horizon"], db.to_iso(now), f["price"], p["share"]["price_time"], f["target_date"],
                                                                f["model_version"], json.dumps(payload, allow_nan=False)))
                     methods.save(conn, cur.lastrowid, f["by_method"])
+                    self.claude.used(conn, cur.lastrowid, f)
                     self.lab.save_shadow(conn, cur.lastrowid, t, f["horizon"], shadows)
                 saved.add(t)
         return saved
@@ -1017,15 +1022,16 @@ class Service:
         if self.rules:
             refresh.read_by_rules(conn, self.cfg)
         self._remember(conn, now)
+        self.started = now  # before the first pages, so that no forecast is saved until the models and the news are ready
         self.rebuild(conn)
         conn.close()
-        self.started = now
         # Every source has its own worker, and so has the making of forecasts, so nothing waits for anything slower than itself.
         jobs = [(self._price_step, 3, self.wakes["prices"], "prices"), (self._build_step, 1, self.fresh, "forecasts"),
                 (self._range_step, 300, self.stop, "ranges"), (self._accounts_step, 600, self.stop, "accounts"), (self._alive_step, 30, self.stop, "alive")]
         jobs += [(partial(self._news_step, k), 15 if k == "alpaca" else 10, self.wakes[k], k) for k in self.sources]
         if not self.rules:
             jobs.append((self._label_step, 1, self.stop, "labels"))
+        jobs += self.claude.jobs()
         for step, seconds, wake, name in jobs:
             t = threading.Thread(target=self._loop, args=(step, seconds, wake), name=name, daemon=True)
             t.start()
@@ -1035,6 +1041,7 @@ class Service:
     def close(self) -> None:
         self.stop.set()
         self.lab.stop.set()
+        self.claude.close()
         for e in (self.fresh, *self.wakes.values()):
             e.set()
         for t in self.threads:

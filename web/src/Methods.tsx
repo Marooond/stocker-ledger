@@ -48,9 +48,9 @@ export function Compare({ d, h, method, pick, q }: { d: ShareDetail; h: Horizon;
           return (
             <tr key={m.key} role="row" className={m.key === method ? 'sel' : ''}>
               <th role="rowheader" scope="row"><button type="button" className="link" aria-pressed={m.key === method} onClick={() => pick(m.key)}>{m.name}</button><small>{m.kind === 'own' ? 'Makes the suggestions' : m.kind === 'range' ? 'Changes the range' : 'Changes the direction'}</small></th>
-              <td role="cell" data-l="Chance of rising">{v ? chance(v.p_up) : <NA reason="Not enough price history." />}</td>
+              <td role="cell" data-l="Chance of rising">{v ? chance(v.p_up) : <NA reason={m.none ?? 'Not enough price history.'} />}</td>
               <td role="cell" data-l="80% range">{v ? `${money(v.ranges['80'][0], d.share.unit)} to ${money(v.ranges['80'][1], d.share.unit)}` : '-'}</td>
-              <td role="cell" data-l={`In our test, ${HORIZON_LABEL[h]}`}>{!t || !own ? (q.error ? <NA reason={q.error} /> : 'Loading') : m.key === 'drift' ? 'The yardstick' : m.kind === 'direction' ? <>{t.study[h]?.passes ? 'Passed' : 'Did not pass'}</> : m.kind === 'own' ? <>Held {pct(t.study[h]!.in80!)}</> : <>Held {pct(t.study[h]!.in80!)}<span className="meta"><Against v={against(t.study, own.study, h)} /></span></>}</td>
+              <td role="cell" data-l={`In our test, ${HORIZON_LABEL[h]}`}>{m.untestable ? <>No past test<span className="meta">Only its live record counts</span></> : !t || !own ? (q.error ? <NA reason={q.error} /> : 'Loading') : m.key === 'drift' ? 'The yardstick' : m.kind === 'direction' ? <>{t.study[h]?.passes ? 'Passed' : 'Did not pass'}</> : m.kind === 'own' ? <>Held {pct(t.study[h]!.in80!)}</> : <>Held {pct(t.study[h]!.in80!)}<span className="meta"><Against v={against(t.study, own.study, h)} /></span></>}</td>
               <td role="cell">{v && <svg className="dots" viewBox="0 0 200 20" preserveAspectRatio="none" aria-hidden="true"><rect x={X(v.ranges['80'][0])} width={X(v.ranges['80'][1]) - X(v.ranges['80'][0])} y="4" height="12" fill={m.key === method ? BAND['50'] : BAND['80']} /><line x1={X(f.price)} x2={X(f.price)} y1="0" y2="20" stroke="#121212" strokeWidth="1.5" vectorEffect="non-scaling-stroke" /><line x1={X(v.mid)} x2={X(v.mid)} y1="3" y2="17" stroke={BLUE} strokeWidth="2" strokeDasharray="3 2" vectorEffect="non-scaling-stroke" /></svg>}</td>
             </tr>);
         })}</tbody></table>
@@ -115,7 +115,7 @@ export function Past({ ticker, h, method, now, version }: { ticker: string; h: H
           {(all ? rows : rows.slice(0, FEW)).map(r => { const b = r.by[method], end = r.final_price; return (
             <tr role="row" key={r.made_at}>
               <th role="rowheader" scope="row">{stamp(r.made_at, true)}</th><td role="cell" data-l="Price then">{money(r.base_price, u)}</td>
-              <td role="cell" data-l="Chance of rising">{b ? chance(b[0]) : <NA reason="This method was not in the app then." />}</td><td role="cell" data-l="80% range">{b ? `${money(b[1], u)} to ${money(b[2], u)}` : '-'}</td>
+              <td role="cell" data-l="Chance of rising">{b ? chance(b[0]) : <NA reason={m.untestable ? 'Claude had nothing for this share then.' : 'This method was not in the app then.'} />}</td><td role="cell" data-l="80% range">{b ? `${money(b[1], u)} to ${money(b[2], u)}` : '-'}</td>
               <td role="cell" data-l="Ends on">{day(r.target_date)}</td>
               <td role="cell" data-l="What happened">{r.status === 'no_price' ? <NA reason={r.reason} /> : isNum(end) ? <><Change v={100 * (end / r.base_price - 1)} /><span className="meta">{money(end, u)}{b ? `, ${end >= b[1] && end <= b[2] ? 'inside' : 'outside'} the range` : ''}</span></> : 'Waiting'}</td>
             </tr>); })}
@@ -148,13 +148,13 @@ export function MethodsPage({ version }: { version: number }) {
   const q = useApi<MethodsData>('/api/methods', version), by = new Map(q.data?.methods.map(x => [x.key, x])), own = by.get(OWN);
   return (
     <>
-      <header className="page-head"><h1 tabIndex={-1}>Forecasting methods</h1><p className="sentence">Ten ways to forecast the same share, worked out side by side on this computer. Pick one under Why on any share page.</p></header>
+      <header className="page-head"><h1 tabIndex={-1}>Forecasting methods</h1><p className="sentence">Twelve ways to forecast the same share, side by side. Ten are worked out on this computer, and two use Claude through your own Claude plan. Pick one under Why on any share page.</p></header>
       <div className="prose">
-        <p className="notice"><strong>These are not the private models of any bank or trading firm.</strong> Firms such as JPMorgan and Jane Street do not publish what they trade with, and they have faster data and lower costs. Each method here comes from public research or a document a firm chose to publish.</p>
+        <p className="notice"><strong>These are not the private models of any bank or trading firm.</strong> Firms such as JPMorgan and Jane Street do not publish what they trade with, and they have faster data and lower costs. Apart from the two that use Claude, each method here comes from public research or a document a firm chose to publish.</p>
         <p>Jane Street did once run a public forecasting contest, using data it had disguised. That shows the kind of problem it works on, but not its answers. <Ext url="https://anilkeshwani.github.io/garden/Clippings/Jane-Street-Real-Time-Market-Data-Forecasting--Kaggle">See a saved copy of the contest page</Ext></p>
         <ul className="plain">
           <li><strong>Range methods</strong> judge how far the price may move. This is the part that can be forecast fairly well.</li>
-          <li><strong>Direction methods</strong> judge whether it goes up or down. This is close to a coin toss for every method tested.</li>
+          <li><strong>Direction methods</strong> judge whether it goes up or down. This is close to a coin toss for every method tested. The two Claude methods have no past test.</li>
           <li><strong>The app&rsquo;s own method</strong> makes every suggestion and pretend trade. The others are saved and scored beside it, so a better one can take over later if its live record earns it.</li>
         </ul>
       </div>
@@ -170,8 +170,9 @@ export function MethodsPage({ version }: { version: number }) {
           <section className="block"><h2>Which direction method was best?</h2>
             <div className="scroll" tabIndex={0} role="region" aria-label="Direction methods test"><table className="data weights"><caption>Ranking skill, January 2024 to December 2026. Zero is pure luck, and a strength below 2 could easily be luck</caption>
               <thead><tr><th scope="col">Method</th>{HORIZONS.map(h => <th key={h} scope="col">{HORIZON_LABEL[h]}</th>)}</tr></thead>
-              <tbody>{METHODS.filter(m => m.kind === 'direction' && m.key !== 'drift').map(m => <tr key={m.key}><th scope="row">{m.name}</th>{HORIZONS.map(h => <td key={h}><Skill x={by.get(m.key)?.study[h]} /></td>)}</tr>)}</tbody></table></div>
-            <p>Neither passed. To pass, a method had to show clear skill in both periods. The only one that did was the app&rsquo;s own mix of price factors, at 1 day, and even that was too small to pay for trading. <a href={go({ page: 'about' })}>See the full test</a></p>
+              <tbody>{METHODS.filter(m => m.kind === 'direction' && m.key !== 'drift').map(m => <tr key={m.key}><th scope="row">{m.name}</th>{HORIZONS.map(h => <td key={h}>{m.untestable ? 'No past test' : <Skill x={by.get(m.key)?.study[h]} />}</td>)}</tr>)}</tbody></table></div>
+            <p>Trend and snap-back did not pass. To pass, a method had to show clear skill in both periods. The only one that did was the app&rsquo;s own mix of price factors, at 1 day, and even that was too small to pay for trading. <a href={go({ page: 'about' })}>See the full test</a></p>
+            <p>The two Claude methods cannot be tested on the past, because Claude may remember what prices did. Only their live record counts.</p>
           </section>
           {METHODS.map(m => <Card key={m.key} m={m} x={by.get(m.key)} />)}
           <section className="block"><h2>Adding your own</h2><p>The <a href={go({ page: 'algorithms' })}>Algorithm Lab</a> lets you add an algorithm of your own, test it, run it beside the app and switch it on once it has earned it.</p>

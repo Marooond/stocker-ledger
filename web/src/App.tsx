@@ -11,6 +11,7 @@ import { PLACES, Search } from './Search';
 import { SharePage } from './Share';
 import { AboutPage, LogPage, SourcesPage } from './Pages';
 import { MethodsPage } from './Methods';
+import { ClaudePage } from './Claude';
 import { AlgorithmsPage } from './Algorithms';
 import { AlertsPage, PortfolioPage, RecordPage } from './Trading';
 
@@ -107,6 +108,7 @@ export function App() {
             : route.page === 'about' ? <AboutPage />
             : route.page === 'portfolio' ? <PortfolioPage version={version} cats={new Map(cats.map(c => [c.key, c.label]))} />
             : route.page === 'record' ? <RecordPage version={version} />
+            : route.page === 'claude' ? <ClaudePage version={version} />
             : route.page === 'algorithms' ? <AlgorithmsPage name={route.name} version={route.version} tick={version} />
             : route.page === 'alerts' ? <AlertsPage version={version} /> : <MethodsPage version={version} />}
         </Boundary>

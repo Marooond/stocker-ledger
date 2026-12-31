@@ -274,11 +274,11 @@ def test_the_better_range_model_is_used_when_it_can_be_trained(svc):
     f = svc.pages["PFE"]["forecasts"][1]
     assert f["range_model"]["name"].startswith("Average") and f["model_version"].endswith("ranges-4")
     assert 0.010 < f["sigma_d"] < 0.022  # the made-up prices move 1.5% a day
-    assert all(f["by_method"].values()) and set(f["by_method"]) == set(methods.METHODS)
+    assert all(v for k, v in f["by_method"].items() if k not in methods.CLAUDE) and set(f["by_method"]) == set(methods.METHODS)
     by = svc.pages["PFE"]["share"]["by_method"]
     assert "ledger" not in by and by["har"]["1w"]["range80"] == pytest.approx(f["by_method"]["har"]["ranges"]["80"], rel=1e-6)
     saved = {r["method"]: r["p_up"] for r in svc.conn.execute("SELECT m.* FROM method_forecasts m JOIN forecasts f ON f.id=m.forecast_id WHERE f.ticker='PFE' AND f.horizon='1w'")}
-    assert saved == {k: v["p_up"] for k, v in f["by_method"].items()}
+    assert saved == {k: v["p_up"] for k, v in f["by_method"].items() if v}
     # The replay learns only from the time before it starts, and its answers match the real later price.
     svc.replays = ranges.replay(svc.conn, svc.cfg["shares"], 0.0002, svc._shape)
     past = svc.past_page(svc.conn, "PFE")
@@ -286,7 +286,7 @@ def test_the_better_range_model_is_used_when_it_can_be_trained(svc):
     assert set(past["replay"]["1w"]) == set(ranges.REPLAYED) and len(past["replay"]["1m"]["har"]) > 40
     for made, due, price, low, high, end in past["replay"]["1w"]["ledger"]:
         assert low < price < high and close[made] == price and close[due] == end and made < due
-    assert len(past["saved"]) == 3 and set(past["saved"][0]["by"]) == set(methods.METHODS) and past["saved"][0]["status"] is None
+    assert len(past["saved"]) == 3 and set(past["saved"][0]["by"]) == set(methods.METHODS) - set(methods.CLAUDE) and past["saved"][0]["status"] is None
     # One share a week behind must fall back, not use old inputs.
     day, x = svc.range_model.last["MRK"]
     svc.range_model.last["MRK"] = ("2026-12-01", x)

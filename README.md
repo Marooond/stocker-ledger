@@ -2,7 +2,7 @@
 
 A private practice app that shows sourced news beside 497 US shares, explains past price moves, and gives fully worked
 1-day, 1-week and 1-month forecasts. A pretend £10,000 portfolio follows the suggestions, and a track record checks every
-forecast against what happened. Ten forecasting methods can be compared side by side, and the Algorithm Lab
+forecast against what happened. Twelve forecasting methods, two of them using Claude, can be compared side by side, and the Algorithm Lab
 lets you add, test and switch to algorithms of your own. It uses pretend money only.
 
 **Practice tool. Forecasts are often wrong. Not financial advice.**
@@ -61,8 +61,30 @@ data to be collected automatically without permission, and no free official sour
 places of the 20 UK ones, because a share needs at least five others in its sector to be compared with. Saved UK forecasts stay in the log. One whose
 timeframe had not ended is marked as having no closing price, and does not count in the track record.
 
-**The news reader.** Written rules read each headline. An AI model is optional: install [Ollama](https://ollama.com/download), run
-`ollama pull qwen2.5:7b`, and set `STOCKER_NEWS_READER=ai` and `STOCKER_MODEL=qwen2.5:7b` in `.env`. It takes seconds a story.
+**The news reader.** Written rules read every headline as it arrives. The app's own forecast and suggestions use only these.
+
+## Claude, through your own plan
+
+The app can ask your own Claude Code for two more forecasts, shown beside the app's own and scored against it. No API key is needed.
+
+1. Install [Claude Code](https://code.claude.com/docs/en/setup), open a terminal, type `claude` and sign in with your Claude account.
+2. Start the app and open **More**, then **Claude**. The page says whether Claude was found, what it has read, how much was used, and how it is doing.
+
+- **What it does:** it reads a short list of the most important headlines and gives an up, down or no view for shares in the news, at 1 day, 1 week and 1 month.
+  Claude picks words. The app's own formula turns them into chances and ranges.
+- **What it never changes:** the app's own forecast, the suggestions, the pretend orders and the saved log. Pick "Claude's view" or "Claude reads the news" as the method
+  on a share's page to see its figures.
+- **What it uses:** your plan's normal limits, which your chats and other Claude Code work share. The app stops at 40 calls in five hours unless you change that. That cap
+  counts this app only, not your chats or other apps on the same plan. Once Claude reports
+  that 80% of a plan limit is used, the app asks Claude only when you press a button, so your chats keep the rest. At your
+  plan's limit it waits for the reset. If your account has paid extra usage switched on, the app stops when Claude Code reports it, but one call may already have
+  counted. Switch extra usage off in your Claude settings to rule that out.
+- **What is sent:** headlines whose source allows it, company names and the app's own scores. Never prices, Alpaca's news, or your pretend portfolio.
+- **Your sign-in:** Claude Code keeps it. The app never reads or stores it, and stops if Claude Code is set up with an API key.
+- **To switch it off:** use the switch on the Claude page, or put `STOCKER_CLAUDE=off` in `.env`. If the app cannot find Claude Code, put its full path there instead.
+
+This is for your own use. A Claude plan may not be used to serve other people, so sharing this app would need an API key and
+[Anthropic's commercial terms](https://code.claude.com/docs/en/legal-and-compliance).
 
 ## Add your own algorithm
 
@@ -86,11 +108,12 @@ other programs. It could still have a fault nobody has found, so read the code f
 | `stocker/adapters`, `refresh.py` | Fetch prices and news, within each source's limits |
 | `stocker/permissions.py`, `config/sources.json` | What each source may be used for. Nothing is allowed unless it says so |
 | `stocker/reader.py` | The written rules that read headlines |
-| `stocker/labeller.py` | Runs the rules, or the optional local AI, on stories that may be scored. It never gives a price or a probability |
+| `stocker/claude` | Asks your own Claude Code, within your cap, and checks its answers. `CONTRACT.md` has the details |
+| `stocker/labeller.py` | Runs the rules, or an optional local AI (`STOCKER_NEWS_READER=ai`), on stories that may be scored. It never gives a price or a probability |
 | `research/news_study.py` | The test of ways to read news, its hand-marked headlines and its results |
 | `stocker/quant` | The forecast formulas. `REVIEW.md` lists their weak points |
 | `stocker/ranges.py` | The price-range model: four models averaged, and the practice run over the past year |
-| `stocker/methods.py`, `quant/methods.py` | The ten forecasting methods, saved and scored beside each other |
+| `stocker/methods.py`, `quant/methods.py` | The twelve forecasting methods, saved and scored beside each other |
 | `research/volatility_study.py`, `methods_study.py` | The tests that chose the price-range model, and their results |
 | `research/direction_study.py` | The test of ten ways to guess up or down, and its results |
 | `stocker/filings.py`, `accounts.py`, `quant/quality.py` | Company accounts read from SEC filings, and the quality and value score |

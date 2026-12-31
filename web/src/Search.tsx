@@ -8,7 +8,8 @@ import { go, type Page } from './route';
 export const PLACES: { page: Page; title: string; line: string }[] = [
   { page: 'record', title: 'Track record', line: 'How the forecasts have done, hits and misses alike' },
   { page: 'alerts', title: 'Alerts', line: 'Pretend trades, results and breaking news' },
-  { page: 'lab', title: 'Forecasting methods', line: 'Ten ways to forecast, explained and compared' },
+  { page: 'lab', title: 'Forecasting methods', line: 'Twelve ways to forecast, explained and compared' },
+  { page: 'claude', title: 'Claude', line: 'What Claude thinks, through your own plan, and how much it uses' },
   { page: 'algorithms', title: 'Algorithm Lab', line: 'Add, test and switch to an algorithm of your own' },
   { page: 'log', title: 'Forecast log', line: 'Every saved forecast, none of them edited' },
   { page: 'sources', title: 'Sources', line: 'Where prices and news come from, and whether each is working' },

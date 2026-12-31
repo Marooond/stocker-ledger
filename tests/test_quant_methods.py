@@ -83,25 +83,25 @@ def app_forecast():
 def test_each_method_changes_one_step_only():
     f, got = app_forecast(), {"har": 0.018, "trees": 0.02, "net": 0.021, "garch": 0.025, "sigma_d": 0.02}
     z = maths.past_surprises(np.random.default_rng(1).standard_normal(3000) * 0.02, np.full(3000, 0.0004), 1)
-    by = {k: methods.variant(f, k, got, 0.03, z, {"trend": 1.0, "snapback": -2.0}.get(k), 5) for k in methods.METHODS}
+    by = {k: methods.variant(f, k, got, 0.03, z, {"trend": 1.0, "snapback": -2.0, "claude": 2.0, "claude_news": -1.0}.get(k), 5) for k in methods.METHODS}
     width = {k: math.log(v["ranges"]["80"][1] / v["ranges"]["80"][0]) for k, v in by.items()}
     assert by["ledger"]["p_up"] == f["p_up"] and by["ledger"]["ranges"] == f["ranges"]
     for k in ("har", "trees", "net", "garch"):  # a range method makes the range wider or narrower in step with its own volatility
         assert width[k] / width["ledger"] == pytest.approx(got[k] / 0.02)
     assert width["riskmetrics"] / width["ledger"] == pytest.approx(1.5)
-    for k in ("trend", "snapback", "drift"):  # a direction method keeps the width and moves the middle
+    for k in ("trend", "snapback", "drift", *methods.CLAUDE):  # a direction method keeps the width and moves the middle
         assert width[k] == pytest.approx(width["ledger"])
     assert by["trend"]["mid"] > by["drift"]["mid"] > by["snapback"]["mid"] and by["drift"]["mid"] == pytest.approx(200 * math.exp(0.001))
 
 
 def test_a_method_with_nothing_to_go_on_gives_nothing():
     f = app_forecast()
-    assert all(methods.variant(f, k, None, 0.02, None, None, 5) is None for k in ("har", "trees", "net", "garch", "history", "trend", "snapback"))
+    assert all(methods.variant(f, k, None, 0.02, None, None, 5) is None for k in ("har", "trees", "net", "garch", "history", "trend", "snapback", *methods.CLAUDE))
     assert methods.variant(f, "riskmetrics", None, 0.02, None, None, 5) and methods.variant(f, "drift", None, 0.02, None, None, 5)
 
 
 def test_every_method_has_a_saved_test_result():
     s = methods.study()
-    assert set(s) == set(methods.METHODS) and s["drift"] == {}
-    assert all(set(s[k]) == {"1d", "1w", "1m"} for k in s if k != "drift")
+    assert set(s) == set(methods.METHODS) and s["drift"] == s["claude"] == s["claude_news"] == {}
+    assert all(set(s[k]) == {"1d", "1w", "1m"} for k in s if s[k])
     assert all(0.7 < x["in80"] < 0.9 for k, (kind, _) in methods.METHODS.items() if kind != "direction" for x in s[k].values())

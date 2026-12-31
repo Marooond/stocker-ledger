@@ -104,6 +104,29 @@ CREATE TRIGGER IF NOT EXISTS lab_forecasts_no_update BEFORE UPDATE ON lab_foreca
 CREATE TRIGGER IF NOT EXISTS lab_forecasts_no_delete BEFORE DELETE ON lab_forecasts BEGIN SELECT RAISE(ABORT, 'forecasts are never deleted'); END;
 CREATE TABLE IF NOT EXISTS lab_exits(
   forecast_id INTEGER NOT NULL REFERENCES forecasts(id), name TEXT NOT NULL, version TEXT NOT NULL, day TEXT NOT NULL, reason TEXT NOT NULL, PRIMARY KEY(forecast_id, name, version));
+-- What the user's own Claude has read and said. labeller_version is the wording of the question, model is who answered.
+CREATE TABLE IF NOT EXISTS claude_labels(
+  cluster_id TEXT PRIMARY KEY, event_type TEXT, category TEXT, tickers TEXT, direction REAL, relevance REAL, novelty REAL,
+  materiality REAL, driver TEXT, reason TEXT, evidence_quote TEXT, labeller_version TEXT NOT NULL, labelled_at TEXT NOT NULL,
+  status TEXT NOT NULL CHECK(status IN ('ok','rejected')), reject_reason TEXT, model TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_claude_labels ON claude_labels(labelled_at);
+CREATE TABLE IF NOT EXISTS claude_views(
+  id INTEGER PRIMARY KEY, ticker TEXT NOT NULL, made_at TEXT NOT NULL, model TEXT NOT NULL, prompt TEXT NOT NULL, views TEXT NOT NULL,
+  why TEXT NOT NULL, against TEXT NOT NULL, story_ids TEXT NOT NULL);
+CREATE INDEX IF NOT EXISTS ix_claude_views ON claude_views(made_at);
+CREATE TRIGGER IF NOT EXISTS claude_views_no_update BEFORE UPDATE ON claude_views BEGIN SELECT RAISE(ABORT, 'views are never edited'); END;
+CREATE TRIGGER IF NOT EXISTS claude_views_no_delete BEFORE DELETE ON claude_views BEGIN SELECT RAISE(ABORT, 'views are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS claude_views_no_replace BEFORE INSERT ON claude_views WHEN NEW.id IS NOT NULL AND EXISTS(SELECT 1 FROM claude_views WHERE id = NEW.id)
+  BEGIN SELECT RAISE(ABORT, 'views are never replaced'); END;
+CREATE TABLE IF NOT EXISTS claude_used(forecast_id INTEGER PRIMARY KEY REFERENCES forecasts(id), view_id INTEGER NOT NULL REFERENCES claude_views(id));
+CREATE TRIGGER IF NOT EXISTS claude_used_no_update BEFORE UPDATE ON claude_used BEGIN SELECT RAISE(ABORT, 'views are never edited'); END;
+CREATE TRIGGER IF NOT EXISTS claude_used_no_delete BEFORE DELETE ON claude_used BEGIN SELECT RAISE(ABORT, 'views are never deleted'); END;
+CREATE TRIGGER IF NOT EXISTS claude_used_no_replace BEFORE INSERT ON claude_used WHEN EXISTS(SELECT 1 FROM claude_used WHERE forecast_id = NEW.forecast_id)
+  BEGIN SELECT RAISE(ABORT, 'views are never replaced'); END;
+CREATE TABLE IF NOT EXISTS claude_calls(
+  id INTEGER PRIMARY KEY, at TEXT NOT NULL, kind TEXT NOT NULL CHECK(kind IN ('read','view')), model TEXT NOT NULL, items INTEGER NOT NULL, seconds REAL,
+  input_tokens INTEGER, output_tokens INTEGER, status TEXT NOT NULL CHECK(status IN ('running','ok','limit','failed')), error TEXT);
+CREATE INDEX IF NOT EXISTS ix_claude_calls ON claude_calls(at);
 CREATE TABLE IF NOT EXISTS settings(key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS alerts(id INTEGER PRIMARY KEY, key TEXT NOT NULL UNIQUE, created_at TEXT NOT NULL, kind TEXT NOT NULL, ticker TEXT,
   text TEXT NOT NULL, seen INTEGER NOT NULL DEFAULT 0);
